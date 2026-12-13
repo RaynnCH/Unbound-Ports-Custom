@@ -1,10 +1,22 @@
 {
   "origin": "Generated adaptation of the Linkzenic ship icon",
-  "approved_changes": "Flowing U on the sail; purple ship, purple water and purple sky",
+  "approved_changes": "Flowing U on a cream sail; rich royal purple ship, water and sky",
   "files": [
     "Unbound-Icon.png",
     "Unbound-Ship.png",
     "Unbound-Water-Sky.png"
   ],
-  "publication_status": "Project-owner approved"
+  "publication_status": "Project-owner approved",
+  "palette": [
+    "#5B21B6",
+    "#4C1D95",
+    "#2E1065",
+    "#7C3AED",
+    "#C4B5FD"
+  ],
+  "sha256": {
+    "Unbound-Icon.png": "8a5ecc3d1be6710a6edf7ed8033afc08562ea8c0001f50d1bc618dc51515fb4c",
+    "Unbound-Ship.png": "7f1501a4a54c287281b7e9189b626ce154e770e97ca08f39eeb8f8724152a689",
+    "Unbound-Water-Sky.png": "5056a728a855e42152f811e713b6909f93c1707b20cf1a101518744fa04f2e5c"
+  }
 }

@@ -186,8 +186,8 @@
   },
   "application_version": {
     "version": "0.13.12",
-    "build_number": 45,
-    "channel": "beta.2"
+    "build_number": 47,
+    "channel": "beta.3"
   },
   "last_platform_update": {
     "release": "v9.3.2-ports.2",
@@ -237,5 +237,32 @@
       "primary_device": "startup, Missing Link HD loading, ML/NMQ existing slots, ML save load, file selection/pause inputs and verified autosave passed",
       "secondary_device": "not launched"
     }
+  },
+  "ios_touch_face_button_fix": {
+    "build": 46,
+    "status": "iOS build and touch face-button checks passed",
+    "scope": "Classic touch face labels A/B/X/Y retain their logical SDL identities across Nintendo, Xbox and GameCube layouts"
+  },
+  "mobile_touch_controls": {
+    "build": 46,
+    "default": "Modern on Android and iOS; explicit style preferences preserved",
+    "modern_item_routing": "Retains PR/WW Ocarina D-pad shortcut and item rules; default X/Y/R/ZR match controller HUD; explicit bindings preserved",
+    "independent_presets": "N64 and GameCube retain their own item layouts and bindings",
+    "ios_dpad": "Rounded outer and inner corners and transparent outline match the Android Modern D-pad",
+    "validation": "iOS device build and gameplay checks passed for Modern item placement and rounded D-pad. Android build and Odin hardware checks passed. Shared item-routing, custom-icon, layout and logical-button regressions passed."
+  },
+  "controller_hud_input_fix": {
+    "scope": "Android, iOS and tvOS physical controller input",
+    "behavior": "Existing PR/WW setups enable matching HUD bindings once. Re-selecting a theme enables matching bindings. Explicit saved-mapping override remains available with a warning. ABXY/BAYX bindings follow the displayed labels. Each compatible controller uses the preset independently; partial and virtual devices retain saved mappings. Stick, gyro, modifier, manual-jump and keyboard mappings are preserved. Modern touch can coexist with a matching physical controller.",
+    "validation": "Mixed-controller regressions and full iOS/tvOS/Android builds passed. Android signature/resource/privacy checks and Odin hardware checks passed.",
+    "remaining_exception": "Simulated input lag retains the existing saved-mapping fallback, with a menu warning.",
+    "device_installation": "Build 47 installed on iOS and Android. tvOS hardware testing deferred; shared Apple behavior covered by iOS testing.",
+    "build": 47
+  },
+  "royal_purple_icon": {
+    "status": "Owner-approved royal-purple adaptation applied to Android, iOS and tvOS masters/exports",
+    "validation": "iOS and tvOS device builds passed; Android resources passed; all icon dimensions/alpha modes verified. Icons are included in source-control visibility rules.",
+    "device_installation": "Build 47 artwork verified on iOS and Android; tvOS layered artwork and asset build verified.",
+    "build": 47
   }
 }

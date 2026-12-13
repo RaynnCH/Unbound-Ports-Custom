@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Unified-diff context lines contain required whitespace.
+CMake/patches/libultraship-hud-bindings.patch -whitespace

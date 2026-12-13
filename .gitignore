@@ -466,3 +466,6 @@ soh/properties.h
 
 # Local repository instructions
 AGENTS.md
+
+# Approved Unbound launcher artwork
+!/Android/app/src/main/res/mipmap-*/ic_launcher*.png

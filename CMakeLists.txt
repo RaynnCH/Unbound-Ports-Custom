@@ -553,6 +553,7 @@ endif() # NOT EMSCRIPTEN
 ################################################################################
 include(CMake/TextureReferenceSupport.cmake)
 include(CMake/MobilePlatformSupport.cmake)
+include(CMake/ControllerHudInputSupport.cmake)
 add_subdirectory(libultraship ${CMAKE_BINARY_DIR}/libultraship SYSTEM)
 if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
     find_package(Python3 COMPONENTS Interpreter REQUIRED)

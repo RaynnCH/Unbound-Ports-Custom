@@ -411,3 +411,13 @@ ReleaseObj/*
 
 # Junk from App Bundle
 appsupport
+
+# Approved Unbound app icon masters and platform exports
+!/branding/Unbound-Icon.png
+!/branding/Unbound-Ship.png
+!/branding/Unbound-Water-Sky.png
+!/ios/AppIcon.png
+!/ios/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+!/ios/Assets.xcassets/AppIconTV.brandassets/**/Foreground*.png
+!/ios/Assets.xcassets/AppIconTV.brandassets/**/Background*.png
+!/ios/TVIconSources/AppIconTV-*.png
