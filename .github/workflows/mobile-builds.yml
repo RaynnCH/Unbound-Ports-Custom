@@ -1,0 +1,141 @@
+name: Mobile builds
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  support:
+    if: github.repository == 'linkzenic/Unbound-Ports'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Check source privacy and controller regressions
+        run: |
+          cmake -P CMake/ControllerHudInputSupport.cmake
+          python3 scripts/verify-release-privacy.py --source "$PWD" --report "$RUNNER_TEMP/source-privacy.json"
+          python3 tests/controller_hud/mixed_controllers.py --scratch "$RUNNER_TEMP/controllers"
+          python3 tests/controller_hud/touch_items.py --scratch "$RUNNER_TEMP/items"
+          python3 tests/android_touch_hud/ios_face_buttons.py --scratch "$RUNNER_TEMP/touch"
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/ci/apt-deps.txt)
+      - name: Generate ROM-free support archive
+        run: |
+          cmake -S . -B build-host-tools -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-host-tools --target GenerateSohOtr --parallel 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Unbound-Support
+          path: build-host-tools/soh/soh.o2r
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    needs: support
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          name: Unbound-Support
+          path: build-host-tools/soh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: unbound-gradle-${{ runner.os }}-${{ hashFiles('Android/**/*.gradle', 'Android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: unbound-gradle-${{ runner.os }}-
+      - name: Install Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" "cmake;3.31.5" "platforms;android-31" "build-tools;35.0.0"
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > Android/local.properties
+      - name: Prepare matching Android signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          install -d -m 700 "$HOME/.android"
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+      - name: Build update-compatible ARM64 APK
+        working-directory: Android
+        run: ./gradlew :app:assembleDebug --console=plain --max-workers=2
+      - name: Check identity, signing and privacy
+        run: python3 scripts/ci-package.py android
+      - name: Remove signing key
+        if: always()
+        run: python3 -c "from pathlib import Path; (Path.home()/'.android/debug.keystore').unlink(missing_ok=True)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Unbound-Android
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  apple:
+    needs: support
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: iOS
+            mode: --device
+            app: build-ios-device/soh/Release-iphoneos/Unbound.app
+          - platform: tvOS
+            mode: --tvos-device
+            app: build-tvos-device/soh/Release-appletvos/Unbound.app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          name: Unbound-Support
+          path: soh
+      - name: Install build tools
+        run: brew install cmake ninja pkg-config
+      - name: Build unsigned app
+        env:
+          SOH_ENABLE_ICLOUD: 'OFF'
+          CMAKE_BUILD_PARALLEL_LEVEL: '3'
+        run: |
+          cp soh/soh.o2r soh.o2r
+          scripts/build-ios.sh '${{ matrix.mode }}'
+      - name: Package and check privacy
+        run: |
+          scripts/package-ios-unsigned.sh '${{ matrix.app }}' 'dist/Unbound-${{ matrix.platform }}.ipa'
+          python3 scripts/ci-package.py '${{ matrix.platform }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Unbound-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
