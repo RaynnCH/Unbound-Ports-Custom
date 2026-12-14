@@ -13,6 +13,8 @@
 #include <ship/Context.h>
 #include <ship/window/Window.h>
 #include <ship/window/gui/Gui.h>
+#include <fast/Fast3dWindow.h>
+#include <fast/interpreter.h>
 #include <jni.h>
 #include <array>
 #include <atomic>
@@ -28,6 +30,7 @@ int gfx_create_framebuffer(uint32_t, uint32_t, uint32_t, uint32_t, uint8_t, bool
 namespace {
 constexpr int Width = 640, Height = 480;
 std::atomic<bool> surface{false}, enabled{false}, focusRequest{false}, focused{false}, releaseInput{false};
+std::atomic<bool> gameSupported{false};
 bool hudTarget = false, capturing = false, readPending = false;
 int framebuffer = -1;
 std::array<uint16_t, Width * Height> rawPixels{};
@@ -50,6 +53,7 @@ bool Safe() {
 }
 void Update() {
     enabled = CVarGetInteger(CVAR_SETTING("DualScreen.Enabled"), 0) != 0;
+    gameSupported = gPlayState && gSaveContext.gameMode == GAMEMODE_NORMAL && Supported();
     const auto gui = Ship::Context::GetRawInstance()->GetWindow()->GetGui();
     const bool available = enabled && surface && Safe() && !gui->IsMenuInputCaptured();
     focused = available && focusRequest;
@@ -122,7 +126,7 @@ RegisterShipInitFunc init([] {
 });
 }
 extern "C" int DualScreen_HudTarget() { return hudTarget; }
-extern "C" int DualScreen_UsingBottom() { return enabled && surface && gPlayState && Supported() && gSaveContext.gameMode == GAMEMODE_NORMAL; }
+extern "C" int DualScreen_UsingBottom() { return enabled && surface && gameSupported; }
 extern "C" int DualScreen_ShowMap() { return CVarGetInteger(CVAR_SETTING("DualScreen.LiveMap"), 1); }
 extern "C" int DualScreen_IsAssigning() { return focusRequest && surface && enabled; }
 extern "C" void DualScreen_FilterPad(OSContPad* pad) {
@@ -177,7 +181,6 @@ extern "C" void DualScreen_EndHud(PlayState* play) {
                                    G_TX_RENDERTILE, 0, 0, (32 << 10) / 22, (32 << 10) / 22);
         }
     }
-    gDPReadFB(OVERLAY_DISP++, framebuffer, rawPixels.data(), 0, 0, Width, Height, false);
     CLOSE_DISPS(play->state.gfxCtx);
     readPending = true;
     DualScreen_Top(play);
@@ -185,6 +188,11 @@ extern "C" void DualScreen_EndHud(PlayState* play) {
 }
 extern "C" void DualScreen_PublishFrame() {
     if (!readPending) return;
+    // Read once after interpolation finishes, rather than stalling the GPU on every interpolated frame.
+    auto window = std::dynamic_pointer_cast<Fast::Fast3dWindow>(Ship::Context::GetRawInstance()->GetWindow());
+    auto interpreter = window ? window->GetInterpreterWeak().lock() : nullptr;
+    if (!interpreter) { readPending = false; return; }
+    interpreter->GetCurrentRenderingAPI()->ReadFramebufferToCPU(framebuffer, Width, Height, rawPixels.data());
     std::lock_guard lock(snapshotMutex);
     for (int y = 0; y < Height; ++y) for (int x = 0; x < Width; ++x) {
         const uint16_t v = rawPixels[(Height - 1 - y) * Width + x];

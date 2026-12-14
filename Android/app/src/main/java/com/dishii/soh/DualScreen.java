@@ -143,6 +143,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
     boolean motion(MotionEvent event) {
         if (!navigating || (event.getSource() & InputDevice.SOURCE_JOYSTICK) == 0) return false;
         float x = event.getAxisValue(MotionEvent.AXIS_X), y = event.getAxisValue(MotionEvent.AXIS_Y);
+        float hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X), hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
+        if (Math.abs(hatX) > .5f || Math.abs(hatY) > .5f) { x = hatX; y = hatY; }
         if (Math.abs(x) < .35f && Math.abs(y) < .35f) stickNeutral = true;
         else if (stickNeutral) {
             stickNeutral = false;
