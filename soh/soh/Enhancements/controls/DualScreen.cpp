@@ -13,6 +13,7 @@
 #include <ship/Context.h>
 #include <ship/window/Window.h>
 #include <ship/window/gui/Gui.h>
+#include <ship/window/gui/GuiWindow.h>
 #include <fast/Fast3dWindow.h>
 #include <fast/interpreter.h>
 #include <jni.h>
@@ -33,11 +34,12 @@ namespace {
 constexpr int Width = 1280, Height = 960;
 std::atomic<bool> surface{false}, enabled{false}, focusRequest{false}, focused{false}, releaseInput{false};
 std::atomic<bool> gameSupported{false};
+std::atomic<int> menuFocusWaitFrames{0};
 bool hudTarget = false, capturing = false, readPending = false;
 int framebuffer = -1;
 std::array<uint16_t, Width * Height> rawPixels{};
 std::array<jint, Width * Height> pixels{};
-std::array<jint, 8> status{};
+std::array<jint, 9> status{};
 std::array<std::string, 7> labels;
 std::mutex snapshotMutex, commandMutex;
 int pendingSlot = -1, pendingButton = -1, pendingScene = -1;
@@ -58,8 +60,13 @@ void Update() {
     gameSupported = gPlayState && gSaveContext.gameMode == GAMEMODE_NORMAL && Supported();
     const auto gui = Ship::Context::GetRawInstance()->GetWindow()->GetGui();
     const bool available = enabled && surface && Safe() && !gui->IsMenuInputCaptured();
+    bool menuFocusAccepted = false;
+    if (menuFocusWaitFrames > 0) {
+        if (available) { menuFocusAccepted = true; menuFocusWaitFrames = 0; }
+        else --menuFocusWaitFrames;
+    }
+    if (!available && menuFocusWaitFrames <= 0 && focusRequest.exchange(false)) releaseInput = true;
     focused = available && focusRequest;
-    if (!available) focusRequest = false;
     eligible = targets = 0;
     if (available) {
         for (int slot = 0; slot < 24; ++slot) {
@@ -95,7 +102,8 @@ void Update() {
                     DualScreenPolicy::SwapDuplicate(inventorySlot, destination, gSaveContext.equips.buttonItems,
                                                 gSaveContext.equips.cButtonSlots, [&](int button) {
                     CustomItemRegistry_CopyEquippedKey(pendingButton, button);
-                    Interface_LoadItemIcon2(gPlayState, button);
+                    if (gSaveContext.equips.buttonItems[button] != ITEM_NONE)
+                        Interface_LoadItemIcon2(gPlayState, button);
                 });
                 CustomItemRegistry_Unequip(pendingButton);
                 gSaveContext.equips.buttonItems[pendingButton] = item;
@@ -107,17 +115,19 @@ void Update() {
         }
     }
     std::lock_guard lock(snapshotMutex);
-    status[0] = enabled;
+    status[0] = enabled ? (CVarGetInteger(CVAR_SETTING("DualScreen.ControllerShortcut"), 0) ? 3 : 1) : 0;
     status[1] = available;
     status[2] = focused;
     status[3] = eligible;
     status[4] = targets;
     status[5] = result;
     status[6] = gPlayState && gSaveContext.gameMode == GAMEMODE_NORMAL && Supported() ? gPlayState->sceneNum : -1;
+    if (menuFocusAccepted) ++status[8];
     for (int i = 0; i < 7; ++i) labels[i] = ControllerHud_SlotLabel(i + 1);
 }
 void ResetSession(int32_t) {
     focusRequest = focused = false;
+    menuFocusWaitFrames = 0;
     releaseInput = true;
     std::lock_guard lock(commandMutex);
     pendingSlot = pendingButton = -1;
@@ -240,11 +250,11 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_dishii_soh_MainActivity_dualS
 }
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenSurface(JNIEnv*, jobject, jboolean ready) {
     surface = ready;
-    if (!ready) { focusRequest = focused = false; releaseInput = true; }
+    if (!ready) { focusRequest = focused = false; menuFocusWaitFrames = 0; releaseInput = true; }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenFocus(JNIEnv*, jobject, jboolean value) {
     focusRequest = value;
-    if (!value) { focused = false; releaseInput = true; }
+    if (!value) { focused = false; menuFocusWaitFrames = 0; releaseInput = true; }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenAssign(JNIEnv*, jobject, jint slot, jint button, jint scene) {
     std::lock_guard lock(commandMutex);
@@ -272,7 +282,20 @@ void DrawDualScreenOptions() {
     ImGui::BeginDisabled(!value);
     bool map = CVarGetInteger(CVAR_SETTING("DualScreen.LiveMap"), 1);
     if (ImGui::Checkbox("Show live map", &map)) { CVarSetInteger(CVAR_SETTING("DualScreen.LiveMap"), map); changed = true; }
-    ImGui::TextWrapped("HUD and map move to the lower display. Touch Assign Items or press L3 to navigate the lower screen. B returns to gameplay. Item assignment pauses gameplay.");
+    int shortcut = CVarGetInteger(CVAR_SETTING("DualScreen.ControllerShortcut"), 0);
+    if (ImGui::Combo("Controller shortcut", &shortcut, "Menu / touch only\0L3\0")) {
+        CVarSetInteger(CVAR_SETTING("DualScreen.ControllerShortcut"), shortcut); changed = true;
+    }
+    if (shortcut) ImGui::TextWrapped("L3 replaces its gameplay action while dual-screen mode is active. Leave this off to retain L3 for Manual Jump.");
+    ImGui::BeginDisabled(!surface || !Safe());
+    if (ImGui::Button("Navigate Lower Screen")) {
+        focusRequest = true;
+        menuFocusWaitFrames = 10;
+        const auto gui = Ship::Context::GetRawInstance()->GetWindow()->GetGui();
+        if (gui->GetMenu()) gui->GetMenu()->Hide();
+    }
+    ImGui::EndDisabled();
+    ImGui::TextWrapped("HUD and map move to the lower display. Touch Assign Items or choose Navigate Lower Screen here. A confirms; B returns to gameplay. Item assignment pauses gameplay.");
     ImGui::TextWrapped("Supports Ocarina of Time, Master Quest and New Master Quest.");
     ImGui::EndDisabled();
     ImGui::TextWrapped(surface ? "Lower display connected." : "Waiting for a second display. The regular HUD stays available.");

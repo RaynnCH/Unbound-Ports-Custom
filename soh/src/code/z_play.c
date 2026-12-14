@@ -697,6 +697,7 @@ void Play_Init(GameState* thisx) {
 
 void Play_Update(PlayState* play) {
     FleetRuntime_SetLoading(0);
+    if (DualScreen_IsAssigning()) return;
     Input* input = play->state.input;
     s32 isPaused;
     s32 pad1;
@@ -737,7 +738,7 @@ void Play_Update(PlayState* play) {
     gSegments[5] = VIRTUAL_TO_PHYSICAL(play->objectCtx.status[play->objectCtx.subKeepIndex].segment);
     gSegments[2] = VIRTUAL_TO_PHYSICAL(play->sceneSegment);
 
-    if (FrameAdvance_Update(&play->frameAdvCtx, &input[1]) && !DualScreen_IsAssigning()) {
+    if (FrameAdvance_Update(&play->frameAdvCtx, &input[1])) {
         if ((play->transitionMode == TRANS_MODE_OFF) && (play->transitionTrigger != TRANS_TRIGGER_OFF)) {
             play->transitionMode = TRANS_MODE_SETUP;
         }

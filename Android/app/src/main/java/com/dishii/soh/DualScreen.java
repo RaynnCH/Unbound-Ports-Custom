@@ -24,10 +24,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
     private final DisplayManager displays;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private DashboardWindow window;
-    private int[] state = new int[8];
+    private int[] state = new int[9];
     private String[] labels = { "C-left", "C-down", "C-right", "D-up", "D-down", "D-left", "D-right" };
     private boolean resumed, navigating, selectingTarget;
     private int cell, target, sequence = -1;
+    private int navigationRequest = -1;
     private boolean stickNeutral = true;
     private static final int FRAME_WIDTH = 1280, FRAME_HEIGHT = 960;
     private final int[] frame = new int[FRAME_WIDTH * FRAME_HEIGHT];
@@ -49,6 +50,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
                 }
             }
             if (navigating && state[1] == 0) setNavigating(false);
+            if (navigationRequest < 0) navigationRequest = state[8];
+            else if (navigationRequest != state[8]) {
+                navigationRequest = state[8];
+                setNavigating(true);
+            }
             activity.setDualScreenOverlayHidden(window != null && state[6] >= 0 && sequence > 0);
             if (window != null) {
                 if (sequence != state[7] && activity.dualScreenPixels(frame)) {
@@ -118,7 +124,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
     boolean key(KeyEvent event) {
         if (window == null) return false;
         final int code = event.getKeyCode();
-        if (code == KeyEvent.KEYCODE_BUTTON_THUMBL) {
+        if (code == KeyEvent.KEYCODE_BUTTON_THUMBL && (state[0] & 2) != 0) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && state[1] != 0)
                 setNavigating(!navigating);
             return true;
@@ -193,7 +199,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
         @Override protected void onDraw(Canvas canvas) {
             canvas.save(); canvas.translate(left, top); canvas.scale(scale, scale);
             text(canvas, "UNBOUND", 12, 15, 0xffcdb6ff, 11);
-            text(canvas, navigating ? "Done / B" : "Assign Items / L3", 218, 15, Color.WHITE, 9);
+            text(canvas, navigating ? "Done / B" : ((state[0] & 2) != 0 ? "Assign Items / L3" : "Assign Items"), 218, 15, Color.WHITE, 9);
             if (sequence > 0 && state[6] >= 0) canvas.drawBitmap(bitmap, null, new RectF(0, 24, 320, 264), paint);
             else text(canvas, "Load Ocarina of Time or a supported Master Quest", 12, 140, Color.WHITE, 10);
             if (navigating && !selectingTarget) {
@@ -210,7 +216,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
                     text(canvas, labels[i].isEmpty() ? "Slot " + (i + 1) : labels[i], 18 + i * 41, 244, color, 9);
                 }
             }
-            text(canvas, navigating ? "Choose item → choose slot • A confirms • B returns" : "Live HUD & map • Touch Assign Items or press L3",
+            text(canvas, navigating ? "Choose item → choose slot • A confirms • B returns" : "Live HUD & map • Touch Assign Items or use Dual Screen settings",
                     12, 280, 0xffd4c7e5, 9);
             canvas.restore();
         }
