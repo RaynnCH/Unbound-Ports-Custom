@@ -124,6 +124,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
     boolean key(KeyEvent event) {
         if (window == null) return false;
         final int code = event.getKeyCode();
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                code == KeyEvent.KEYCODE_VOLUME_MUTE) return false;
         if (code == KeyEvent.KEYCODE_BUTTON_THUMBL && (state[0] & 2) != 0) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && state[1] != 0)
                 setNavigating(!navigating);

@@ -27,12 +27,14 @@ jobs:
       - name: Check source privacy and controller regressions
         run: |
           cmake -P CMake/ControllerHudInputSupport.cmake
+          cmake -P CMake/DualScreenRenderSupport.cmake
           python3 scripts/verify-release-privacy.py --source "$PWD" --report "$RUNNER_TEMP/source-privacy.json"
           python3 tests/controller_hud/mixed_controllers.py --scratch "$RUNNER_TEMP/controllers"
           python3 tests/controller_hud/touch_items.py --scratch "$RUNNER_TEMP/items"
           python3 tests/android_touch_hud/ios_face_buttons.py --scratch "$RUNNER_TEMP/touch"
           c++ -std=c++17 -I. tests/controller_hud/dual_screen.cpp -o "$RUNNER_TEMP/dual-screen-check"
           "$RUNNER_TEMP/dual-screen-check"
+          python3 tests/controller_hud/dual_screen_renderer.py --scratch "$RUNNER_TEMP/dual-renderer"
       - name: Install host dependencies
         run: |
           sudo apt-get update

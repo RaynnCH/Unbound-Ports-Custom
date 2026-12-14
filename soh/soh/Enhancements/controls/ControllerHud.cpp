@@ -395,7 +395,12 @@ extern "C" int ControllerHud_IsActive() {
 extern "C" const char* ControllerHud_SlotLabel(int slot) {
     static const char* names[] = { "B", "C-left", "C-down", "C-right", "D-up", "D-down", "D-left", "D-right" };
     if (slot < 0 || slot > 7) return "";
-    return slot >= 1 && slot <= 3 && ItemStyle() != ControllerHud::Original ? Label(ItemStyle(), slot) : names[slot];
+    if (slot >= 1 && slot <= 3 && ItemStyle() != ControllerHud::Original) {
+        const char* label = Label(ItemStyle(), slot);
+        static const char* defaults[] = { "B", "Y", "X", "R" };
+        return label[0] ? label : defaults[slot];
+    }
+    return names[slot];
 }
 
 extern "C" int ControllerHud_DpadEquipsEnabled() {

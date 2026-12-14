@@ -2,3 +2,4 @@
 
 # Unified-diff context lines contain required whitespace.
 CMake/patches/libultraship-hud-bindings.patch -whitespace
+CMake/patches/libultraship-dual-screen.patch -whitespace
