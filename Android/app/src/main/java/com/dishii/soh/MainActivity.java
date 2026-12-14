@@ -57,6 +57,19 @@ import android.os.VibrationEffect;
 
 //This class is the main SDLActivity and just sets up a bunch of default files
 public class MainActivity extends SDLActivity{
+    private DualScreen dualScreen;
+    private boolean dualScreenOverlayHidden;
+    void setDualScreenOverlayHidden(boolean hidden) {
+        if (dualScreenOverlayHidden == hidden) return;
+        dualScreenOverlayHidden = hidden;
+        applyTouchControlsVisibility();
+    }
+    native int[] dualScreenState();
+    native String[] dualScreenLabels();
+    native boolean dualScreenPixels(int[] pixels);
+    native void dualScreenSurface(boolean ready);
+    native void dualScreenFocus(boolean focused);
+    native void dualScreenAssign(int slot, int button, int scene);
     private ControllerMotion controllerMotion;
 
     // Called by the native gyro mapping for the controller assigned to its port.
@@ -172,6 +185,8 @@ public class MainActivity extends SDLActivity{
 
         setupControllerOverlay();
         attachController();
+
+        dualScreen = new DualScreen(this);
 
         Log.i("SoH", "onCreate complete");
     }
@@ -1091,12 +1106,14 @@ public class MainActivity extends SDLActivity{
 
     @Override
     protected void onDestroy() {
+        if (dualScreen != null) dualScreen.pause();
         activitySetupGate.close();
         super.onDestroy();
     }
 
     @Override
     protected void onPause() {
+        if (dualScreen != null) dualScreen.pause();
         if (controllerMotion != null) controllerMotion.pause();
         if (integratedTouchView != null) integratedTouchView.suspend();
         super.onPause();
@@ -1110,6 +1127,7 @@ public class MainActivity extends SDLActivity{
         if (controllerMotion == null) controllerMotion = new ControllerMotion(this);
         controllerMotion.resume();
         if (integratedTouchView != null) integratedTouchView.resume();
+        if (dualScreen != null) dualScreen.resume();
     }
 
     @Override
@@ -1119,6 +1137,7 @@ public class MainActivity extends SDLActivity{
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (dualScreen != null && dualScreen.key(event)) return true;
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             int keyCode = event.getKeyCode();
             // SDL loses controller tracking after activity transitions; catch BACK at the activity level.
@@ -1130,6 +1149,12 @@ public class MainActivity extends SDLActivity{
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (dualScreen != null && dualScreen.motion(event)) return true;
+        return super.dispatchGenericMotionEvent(event);
     }
 
     private Button button1, button2, button3, button4;
@@ -1412,7 +1437,7 @@ public class MainActivity extends SDLActivity{
             return;
         }
 
-        boolean touchControlsDisabled = preferences.getBoolean(PREF_TOUCH_CONTROLS_DISABLED, false);
+        boolean touchControlsDisabled = dualScreenOverlayHidden || preferences.getBoolean(PREF_TOUCH_CONTROLS_DISABLED, false);
         boolean transparentSticks = preferences.getBoolean("touchTransparentSticks", false);
         if (leftJoystick != null && leftJoystick.getBackground() != null) {
             leftJoystick.getBackground().mutate().setAlpha(

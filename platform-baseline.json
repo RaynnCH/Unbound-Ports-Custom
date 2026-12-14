@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "repository": "linkzenic/Shipwright-Ports",
-  "release": "v9.3.2-ports.2",
-  "commit": "5081ab811fcc63937e4431f75f2395c3860fedae",
-  "release_url": "https://github.com/linkzenic/Shipwright-Ports/releases/tag/v9.3.2-ports.2",
-  "checked_on": "2026-12-11",
-  "scope": "Shared mobile improvements from ports.2: controller HUD, gyro defaults/source selection, Manual Jump settings and Android setup diagnostics; Unbound engine and mod ABI preserved.",
+  "release": "v9.3.2-ports.3",
+  "commit": "efc8f53dd41f85baa94993ae52efa6fc978777c6",
+  "release_url": "https://github.com/linkzenic/Shipwright-Ports/releases/tag/v9.3.2-ports.3",
+  "checked_on": "2026-12-14",
+  "scope": "Compared ports.3 against ports.2: shared controller HUD, Modern touch defaults and Apple touch fixes are already present in Unbound build 47. Thor dual-screen support is an additional Android feature; Unbound engine and mod ABI preserved.",
   "unbound_engine_commit": "608ebc7b89d985484d43fb2b344f9f072aaaeb16",
   "engine_core_version": "9.3.0",
   "android_platform_release_files": [

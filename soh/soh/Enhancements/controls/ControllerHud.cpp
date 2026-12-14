@@ -392,6 +392,12 @@ extern "C" int ControllerHud_IsActive() {
     return Ready(VisualStyle());
 }
 
+extern "C" const char* ControllerHud_SlotLabel(int slot) {
+    static const char* names[] = { "B", "C-left", "C-down", "C-right", "D-up", "D-down", "D-left", "D-right" };
+    if (slot < 0 || slot > 7) return "";
+    return slot >= 1 && slot <= 3 && ItemStyle() != ControllerHud::Original ? Label(ItemStyle(), slot) : names[slot];
+}
+
 extern "C" int ControllerHud_DpadEquipsEnabled() {
     const int style = CVarGetInteger(kStyle, ControllerHud::Original);
     return style == ControllerHud::Restoration || style == ControllerHud::WindWaker ||

@@ -2,6 +2,7 @@
 #include "ios/TVOSStorage.h"
 #endif
 #include "SohMenu.h"
+#include "soh/Enhancements/controls/DualScreen.h"
 #include "soh/Notification/Notification.h"
 #include "soh/Enhancements/enhancementTypes.h"
 #include "SohModals.h"
@@ -338,6 +339,9 @@ void SohMenu::AddMenuSettings() {
     WidgetPath path = { "Settings", "General", SECTION_COLUMN_1 };
 
     // General - Settings
+#ifdef __ANDROID__
+    AddWidget(path, "Dual Screen", WIDGET_CUSTOM).CustomFunction([](WidgetInfo&) { DrawDualScreenOptions(); });
+#endif
     AddWidget(path, "Menu Settings", WIDGET_SEPARATOR_TEXT);
     AddWidget(path, "Menu Theme", WIDGET_CVAR_COMBOBOX)
         .CVar(CVAR_SETTING("Menu.Theme"))

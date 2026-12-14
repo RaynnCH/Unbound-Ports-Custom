@@ -1,4 +1,5 @@
 #include "TouchHud.h"
+#include "DualScreen.h"
 #if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
 #include "TouchHudGeometry.h"
 #include "TouchHudBindings.h"
@@ -165,7 +166,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_integratedTou
 #endif
 extern "C" int TouchHud_NaviUtilityIcon() { return TouchHud_IsActive() && naviUtilityIcon; }
 extern "C" int TouchHud_RegularHudVisible() {
-    return regularHudVisible;
+    return regularHudVisible || DualScreen_UsingBottom();
 }
 extern "C" int TouchHud_IsActive() { return active && !TouchHud_RegularHudVisible() && !(state.load() & 1); }
 extern "C" void TouchHud_MarkContent(int slot) {

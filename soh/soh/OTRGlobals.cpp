@@ -1,4 +1,5 @@
 #include "OTRGlobals.h"
+#include "soh/Enhancements/controls/DualScreen.h"
 #include <cstdlib>
 #include "soh/unbound/ActorRegistry.h"
 #include "soh/unbound/UnboundExporter.h"
@@ -2446,6 +2447,7 @@ extern "C" void Graph_ProcessGfxCommands(Gfx* commands) {
     }
 
     RunCommands(commands, start_time, step, next_original_frame, count);
+    DualScreen_PublishFrame();
 #ifdef __EMSCRIPTEN__
     Soh_EmbedderCountDraws(count);
 #endif
@@ -2812,6 +2814,7 @@ extern "C" void OTRControllerCallback(uint8_t rumble) {
 }
 
 extern "C" float OTRGetAspectRatio() {
+    if (DualScreen_HudTarget()) return 4.0f / 3.0f;
     return Ship::Context::GetRawInstance()->GetWindow()->GetAspectRatio();
 }
 

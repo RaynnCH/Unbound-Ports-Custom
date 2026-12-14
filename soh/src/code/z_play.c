@@ -1,5 +1,6 @@
 #include "soh/Enhancements/romhacks/NativeHackProfile.h"
 #include "global.h"
+#include "soh/Enhancements/controls/DualScreen.h"
 #include "soh/Fleet/FleetRuntimeBridge.h"
 #include "soh/unbound/SceneDB.h"
 #include "soh/unbound/EntranceTransition.h"
@@ -736,7 +737,7 @@ void Play_Update(PlayState* play) {
     gSegments[5] = VIRTUAL_TO_PHYSICAL(play->objectCtx.status[play->objectCtx.subKeepIndex].segment);
     gSegments[2] = VIRTUAL_TO_PHYSICAL(play->sceneSegment);
 
-    if (FrameAdvance_Update(&play->frameAdvCtx, &input[1])) {
+    if (FrameAdvance_Update(&play->frameAdvCtx, &input[1]) && !DualScreen_IsAssigning()) {
         if ((play->transitionMode == TRANS_MODE_OFF) && (play->transitionTrigger != TRANS_TRIGGER_OFF)) {
             play->transitionMode = TRANS_MODE_SETUP;
         }
