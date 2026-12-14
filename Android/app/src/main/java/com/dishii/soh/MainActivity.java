@@ -1137,7 +1137,11 @@ public class MainActivity extends SDLActivity{
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (dualScreen != null && dualScreen.key(event)) return true;
+        if (dualScreen != null && dualScreen.key(event)) {
+            // SDL must receive releases for buttons held before entering the lower panel.
+            if (event.getAction() == KeyEvent.ACTION_UP) super.dispatchKeyEvent(event);
+            return true;
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             int keyCode = event.getKeyCode();
             // SDL loses controller tracking after activity transitions; catch BACK at the activity level.
@@ -1153,7 +1157,11 @@ public class MainActivity extends SDLActivity{
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        if (dualScreen != null && dualScreen.motion(event)) return true;
+        if (dualScreen != null && dualScreen.motion(event)) {
+            // Keep SDL's physical stick/hat state current; native gameplay input is gated while assigning.
+            super.dispatchGenericMotionEvent(event);
+            return true;
+        }
         return super.dispatchGenericMotionEvent(event);
     }
 
