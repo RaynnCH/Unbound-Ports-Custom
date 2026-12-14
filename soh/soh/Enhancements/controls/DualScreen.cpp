@@ -343,8 +343,6 @@ extern "C" void DualScreen_PublishFrame() {
 
 void DrawDualScreenOptions() {
 #ifdef __ANDROID__
-    if (!ImGui::CollapsingHeader("Dual Screen"))
-        return;
     bool value = CVarGetInteger(CVAR_SETTING("DualScreen.Enabled"), 0);
     bool changed = ImGui::Checkbox("Enable Dual Screen", &value);
     if (changed)

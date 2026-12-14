@@ -339,9 +339,6 @@ void SohMenu::AddMenuSettings() {
     WidgetPath path = { "Settings", "General", SECTION_COLUMN_1 };
 
     // General - Settings
-#ifdef __ANDROID__
-    AddWidget(path, "Dual Screen", WIDGET_CUSTOM).CustomFunction([](WidgetInfo&) { DrawDualScreenOptions(); });
-#endif
     AddWidget(path, "Menu Settings", WIDGET_SEPARATOR_TEXT);
     AddWidget(path, "Menu Theme", WIDGET_CVAR_COMBOBOX)
         .CVar(CVAR_SETTING("Menu.Theme"))
@@ -620,6 +617,14 @@ void SohMenu::AddMenuSettings() {
     for (uint32_t i = 0; i < ResourceMgr_GetNumGameVersions(); i++) {
         AddWidget(path, GetGameVersionString(i), WIDGET_TEXT);
     }
+
+#ifdef __ANDROID__
+    AddSidebarEntry("Settings", "Dual Screen", 1);
+    WidgetPath dualScreenPath = { "Settings", "Dual Screen", SECTION_COLUMN_1 };
+    AddWidget(dualScreenPath, "Dual Screen", WIDGET_CUSTOM)
+        .RaceDisable(false)
+        .CustomFunction([](WidgetInfo&) { DrawDualScreenOptions(); });
+#endif
 
     // Audio Settings
     path.sidebarName = "Audio";
