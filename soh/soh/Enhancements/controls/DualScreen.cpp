@@ -79,17 +79,20 @@ void Update() {
             if (DualScreenPolicy::CanAssign(focused, gPlayState && pendingScene == gPlayState->sceneNum,
                                             eligible, targets, pendingSlot, pendingButton)) {
                 const int destination = pendingButton - 1;
-                DualScreenPolicy::SwapDuplicate(pendingSlot, destination, gSaveContext.equips.buttonItems,
+                int item = gSaveContext.inventory.items[pendingSlot];
+                const bool arrow = item == ITEM_ARROW_FIRE || item == ITEM_ARROW_ICE || item == ITEM_ARROW_LIGHT;
+                const int inventorySlot = arrow && !CVarGetInteger(CVAR_ENHANCEMENT("SeparateArrows"), 0)
+                                              ? SLOT_BOW : pendingSlot;
+                DualScreenPolicy::SwapDuplicate(inventorySlot, destination, gSaveContext.equips.buttonItems,
                                                 gSaveContext.equips.cButtonSlots, [&](int button) {
                     CustomItemRegistry_CopyEquippedKey(pendingButton, button);
                     Interface_LoadItemIcon2(gPlayState, button);
                 });
-                int item = gSaveContext.inventory.items[pendingSlot];
-                if (item == ITEM_ARROW_FIRE || item == ITEM_ARROW_ICE || item == ITEM_ARROW_LIGHT)
+                if (arrow)
                     item = ITEM_BOW_ARROW_FIRE + (item == ITEM_ARROW_FIRE ? 0 : item == ITEM_ARROW_ICE ? 1 : 2);
                 CustomItemRegistry_Unequip(pendingButton);
                 gSaveContext.equips.buttonItems[pendingButton] = item;
-                gSaveContext.equips.cButtonSlots[destination] = pendingSlot;
+                gSaveContext.equips.cButtonSlots[destination] = inventorySlot;
                 Interface_LoadItemIcon1(gPlayState, pendingButton);
                 result = 1;
             }

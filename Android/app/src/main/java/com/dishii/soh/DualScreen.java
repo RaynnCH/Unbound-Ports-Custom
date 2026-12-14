@@ -191,7 +191,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
             canvas.save(); canvas.translate(left, top); canvas.scale(scale, scale);
             text(canvas, "UNBOUND", 12, 15, 0xffcdb6ff, 11);
             text(canvas, navigating ? "Done / B" : "Assign Items / L3", 218, 15, Color.WHITE, 9);
-            if (sequence > 0) canvas.drawBitmap(bitmap, null, new RectF(0, 24, 320, 264), paint);
+            if (sequence > 0 && state[6] >= 0) canvas.drawBitmap(bitmap, null, new RectF(0, 24, 320, 264), paint);
             else text(canvas, "Load Ocarina of Time or a supported Master Quest", 12, 140, Color.WHITE, 10);
             if (navigating && !selectingTarget) {
                 paint.setColor(0xffcfadff); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.5f);
