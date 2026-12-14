@@ -26,6 +26,7 @@ extern "C" {
 #include "overlays/misc/ovl_kaleido_scope/z_kaleido_scope.h"
 extern PlayState* gPlayState;
 int gfx_create_framebuffer(uint32_t, uint32_t, uint32_t, uint32_t, uint8_t, bool);
+u8 BombArrows_HandleEquipCommit(PlayState*, u16, u16*, u16*);
 }
 namespace {
 constexpr int Width = 640, Height = 480;
@@ -83,17 +84,18 @@ void Update() {
             if (DualScreenPolicy::CanAssign(focused, gPlayState && pendingScene == gPlayState->sceneNum,
                                             eligible, targets, pendingSlot, pendingButton)) {
                 const int destination = pendingButton - 1;
-                int item = gSaveContext.inventory.items[pendingSlot];
+                u16 item = gSaveContext.inventory.items[pendingSlot];
                 const bool arrow = item == ITEM_ARROW_FIRE || item == ITEM_ARROW_ICE || item == ITEM_ARROW_LIGHT;
-                const int inventorySlot = arrow && !CVarGetInteger(CVAR_ENHANCEMENT("SeparateArrows"), 0)
+                u16 inventorySlot = arrow && !CVarGetInteger(CVAR_ENHANCEMENT("SeparateArrows"), 0)
                                               ? SLOT_BOW : pendingSlot;
-                DualScreenPolicy::SwapDuplicate(inventorySlot, destination, gSaveContext.equips.buttonItems,
+                if (arrow)
+                    item = ITEM_BOW_ARROW_FIRE + (item == ITEM_ARROW_FIRE ? 0 : item == ITEM_ARROW_ICE ? 1 : 2);
+                if (!BombArrows_HandleEquipCommit(gPlayState, pendingButton, &item, &inventorySlot))
+                    DualScreenPolicy::SwapDuplicate(inventorySlot, destination, gSaveContext.equips.buttonItems,
                                                 gSaveContext.equips.cButtonSlots, [&](int button) {
                     CustomItemRegistry_CopyEquippedKey(pendingButton, button);
                     Interface_LoadItemIcon2(gPlayState, button);
                 });
-                if (arrow)
-                    item = ITEM_BOW_ARROW_FIRE + (item == ITEM_ARROW_FIRE ? 0 : item == ITEM_ARROW_ICE ? 1 : 2);
                 CustomItemRegistry_Unequip(pendingButton);
                 gSaveContext.equips.buttonItems[pendingButton] = item;
                 gSaveContext.equips.cButtonSlots[destination] = inventorySlot;
@@ -195,7 +197,8 @@ extern "C" void DualScreen_PublishFrame() {
     interpreter->GetCurrentRenderingAPI()->ReadFramebufferToCPU(framebuffer, Width, Height, rawPixels.data());
     std::lock_guard lock(snapshotMutex);
     for (int y = 0; y < Height; ++y) for (int x = 0; x < Width; ++x) {
-        const uint16_t v = rawPixels[(Height - 1 - y) * Width + x];
+        // The engine's offscreen OpenGL framebuffers invert Y while drawing, so CPU rows are already top-down.
+        const uint16_t v = rawPixels[y * Width + x];
         const int r = (v >> 11) & 31, g = (v >> 6) & 31, b = (v >> 1) & 31;
         pixels[y * Width + x] = 0xff000000u | ((r * 255 / 31) << 16) | ((g * 255 / 31) << 8) | (b * 255 / 31);
     }

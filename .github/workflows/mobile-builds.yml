@@ -52,6 +52,10 @@ jobs:
     needs: support
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      CCACHE_DIR: /tmp/unbound-ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,6 +80,16 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" "cmake;3.31.5" "platforms;android-31" "build-tools;35.0.0"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > Android/local.properties
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: unbound-arm64-ccache-ndk26-${{ github.run_id }}
+          restore-keys: unbound-arm64-ccache-ndk26-
+      - name: Prepare native compiler cache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache
+          ccache --max-size=5G
       - name: Prepare matching Android signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -86,12 +100,17 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
       - name: Build update-compatible ARM64 APK
         working-directory: Android
-        run: UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=2
+        run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=2
       - name: Check identity, signing and privacy
         run: python3 scripts/ci-package.py android
       - name: Remove signing key
         if: always()
         run: python3 -c "from pathlib import Path; (Path.home()/'.android/debug.keystore').unlink(missing_ok=True)"
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: unbound-arm64-ccache-ndk26-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         with:
           name: Unbound-Android
