@@ -1,0 +1,372 @@
+--- a/soh/soh/Enhancements/controls/ControllerHud.cpp
++++ b/soh/soh/Enhancements/controls/ControllerHud.cpp
+@@ -2,12 +2,14 @@
+ #include "ControllerHudLayout.h"
+ #include "ControllerHudBindings.h"
+ #include "TouchHud.h"
++#include "TouchHudBindings.h"
+ #include "soh/cvar_prefixes.h"
+ #include "soh/frame_interpolation.h"
+ #include <libultraship/bridge/consolevariablebridge.h>
+ #include <ship/Context.h>
+ #include <ship/controller/controldeck/ControlDeck.h>
+ #include <ship/controller/controldevice/controller/mapping/sdl/SDLAxisDirectionToButtonMapping.h>
++#include <ship/controller/controldevice/controller/mapping/sdl/SDLButtonToButtonMapping.h>
+ #include <ship/resource/File.h>
+ #include <ship/resource/ResourceManager.h>
+ #include <ship/resource/archive/ArchiveManager.h>
+@@ -62,6 +64,16 @@
+ #endif
+     const int style = CVarGetInteger(kStyle, ControllerHud::Original);
+     return style >= ControllerHud::Original && style <= ControllerHud::WindWaker ? style : ControllerHud::Original;
++}
++
++// Modern replaces HUD artwork while retaining the selected theme's item slots.
++// N64 and GameCube keep their independent control layouts.
++static int ItemStyle() {
++    if (TouchHud_IsActive() && CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 3) {
++        const int style = CVarGetInteger(kStyle, ControllerHud::Original);
++        return style >= ControllerHud::Original && style <= ControllerHud::WindWaker ? style : ControllerHud::Original;
++    }
++    return SelectedStyle();
+ }
+ 
+ static int VisualStyle() {
+@@ -387,7 +399,7 @@
+ }
+ 
+ extern "C" int ControllerHud_RestorationUtilities() {
+-    return SelectedStyle() == ControllerHud::Restoration;
++    return ItemStyle() == ControllerHud::Restoration;
+ }
+ 
+ extern "C" int ControllerHud_CompactMagicBar() {
+@@ -395,7 +407,7 @@
+ }
+ 
+ extern "C" int ControllerHud_ItemHidden(int slot) {
+-    if (VisualStyle() == ControllerHud::Original)
++    if (ItemStyle() == ControllerHud::Original)
+         return 0;
+     if (ControllerHud_OcarinaSlot() < 0 || slot < 0 || slot > 7 || slot == ControllerHud_OcarinaSlot())
+         return 0;
+@@ -404,7 +416,7 @@
+ }
+ 
+ extern "C" int ControllerHud_OcarinaSlot() {
+-    return ControllerHud::OcarinaSlot(SelectedStyle());
++    return ControllerHud::OcarinaSlot(ItemStyle());
+ }
+ 
+ extern "C" int ControllerHud_MirrorItem(int slot) {
+@@ -412,13 +424,13 @@
+ }
+ 
+ extern "C" uint16_t ControllerHud_AssignableDpadButtons() {
+-    if (SelectedStyle() == ControllerHud::WindWaker)
++    if (ItemStyle() == ControllerHud::WindWaker)
+         return BTN_DDOWN | BTN_DLEFT;
+     return ControllerHud_RestorationUtilities() ? BTN_DUP | BTN_DDOWN : BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT;
+ }
+ 
+ extern "C" uint8_t ControllerHud_EffectiveItem(int slot, uint8_t original, int forUse) {
+-    if (!forUse && VisualStyle() == ControllerHud::Original)
++    if (!forUse && ItemStyle() == ControllerHud::Original)
+         return original;
+     if (ControllerHud_OcarinaSlot() < 0)
+         return original;
+@@ -688,27 +700,26 @@
+     return 1;
+ }
+ 
++static bool MatchHudBindings() {
++    return CVarGetInteger(kPreset, 0) != 0;
++}
++
+ extern "C" uint32_t ControllerHud_MapButtons(uint32_t buttons) {
+-    const int style = SelectedStyle();
+-    if (style == ControllerHud::Original || !sArtworkReady[style]) {
++    const int style = ItemStyle();
++    if (style == ControllerHud::Original || (!TouchHud_IsActive() && !sArtworkReady[style])) {
+         sNaviRequest = false;
+         sNaviRightHeld = false;
+         return buttons;
+     }
+-    if (CVarGetInteger(kPreset, 0) && CVarGetInteger("gSimulatedInputLag", 0) == 0) {
++    if (MatchHudBindings() && CVarGetInteger("gSimulatedInputLag", 0) == 0) {
+         const auto deck = Ship::Context::GetRawInstance()->GetControlDeck();
+         auto gamepads = deck->GetConnectedPhysicalDeviceManager()->GetConnectedSDLGamepadsForPort(0);
+-        for (auto it = gamepads.begin(); it != gamepads.end();) {
+-            if (SDL_GameControllerGetType(it->second) == SDL_CONTROLLER_TYPE_VIRTUAL)
+-                it = gamepads.erase(it);
+-            else
+-                ++it;
+-        }
++        const bool swapped = CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0) == 1;
+         const std::pair<SDL_GameControllerButton, uint32_t> bindings[] = {
+-            { SDL_CONTROLLER_BUTTON_A, BTN_A },
+-            { SDL_CONTROLLER_BUTTON_B, BTN_B },
+-            { SDL_CONTROLLER_BUTTON_X, BTN_CDOWN },
+-            { SDL_CONTROLLER_BUTTON_Y, BTN_CLEFT },
++            { SDL_CONTROLLER_BUTTON_A, swapped ? BTN_B : BTN_A },
++            { SDL_CONTROLLER_BUTTON_B, swapped ? BTN_A : BTN_B },
++            { SDL_CONTROLLER_BUTTON_X, swapped ? BTN_CLEFT : BTN_CDOWN },
++            { SDL_CONTROLLER_BUTTON_Y, swapped ? BTN_CDOWN : BTN_CLEFT },
+             { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, BTN_L },
+             { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, ControllerHud::Shoulder(true, false) },
+             { SDL_CONTROLLER_BUTTON_START, BTN_START },
+@@ -717,26 +728,29 @@
+             { SDL_CONTROLLER_BUTTON_DPAD_LEFT, BTN_DLEFT },
+             { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, BTN_DRIGHT }
+         };
+-        bool supported = !gamepads.empty();
+-        for (const auto& [id, pad] : gamepads) {
+-            supported &= SDL_GameControllerGetType(pad) != SDL_CONTROLLER_TYPE_VIRTUAL &&
+-                         SDL_GameControllerHasAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) &&
+-                         SDL_GameControllerHasAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) &&
+-                         (SDL_GameControllerHasButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK) ||
+-                          SDL_GameControllerHasButton(pad, SDL_CONTROLLER_BUTTON_BACK)) &&
+-                         std::all_of(std::begin(bindings), std::end(bindings), [pad](const auto& entry) {
+-                             return SDL_GameControllerHasButton(pad, entry.first);
+-                         });
+-        }
+-        if (supported) {
++        auto presetGamepads = gamepads;
++        for (auto it = presetGamepads.begin(); it != presetGamepads.end();) {
++            auto* pad = it->second;
++            const bool supported = SDL_GameControllerGetType(pad) != SDL_CONTROLLER_TYPE_VIRTUAL &&
++                SDL_GameControllerHasAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) &&
++                SDL_GameControllerHasAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) &&
++                (SDL_GameControllerHasButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK) ||
++                 SDL_GameControllerHasButton(pad, SDL_CONTROLLER_BUTTON_BACK)) &&
++                std::all_of(std::begin(bindings), std::end(bindings), [pad](const auto& entry) {
++                    return SDL_GameControllerHasButton(pad, entry.first);
++                });
++            if (supported) ++it;
++            else it = presetGamepads.erase(it);
++        }
++        if (!presetGamepads.empty()) {
+             static size_t reportedCount = 0;
+-            if (reportedCount != gamepads.size()) {
+-                reportedCount = gamepads.size();
+-                SPDLOG_INFO("Controller HUD preset applied to {} physical controller(s)", gamepads.size());
++            if (reportedCount != presetGamepads.size()) {
++                reportedCount = presetGamepads.size();
++                SPDLOG_INFO("Controller HUD preset applied to {} physical controller(s)", presetGamepads.size());
+             }
+             uint32_t mapped = ControllerHud::PreserveCustomButtons(buttons);
+             if (!deck->GamepadGameInputBlocked()) {
+-                for (const auto& [id, pad] : gamepads) {
++                for (const auto& [id, pad] : presetGamepads) {
+                     for (const auto& [physical, logical] : bindings)
+                         if (SDL_GameControllerGetButton(pad, physical))
+                             mapped |= logical;
+@@ -754,8 +768,18 @@
+             for (const auto& [mask, button] : deck->GetControllerByPort(0)->GetAllButtons()) {
+                 for (const auto& [id, mapping] : button->GetAllButtonMappings()) {
+                     const auto axis = std::dynamic_pointer_cast<Ship::SDLAxisDirectionToButtonMapping>(mapping);
+-                    if (mapping->GetPhysicalDeviceType() != Ship::SDLGamepad || (axis && axis->AxisIsStick()))
++                    const auto digital = std::dynamic_pointer_cast<Ship::SDLButtonToButtonMapping>(mapping);
++                    if (mapping->GetPhysicalDeviceType() != Ship::SDLGamepad ||
++                        (axis && axis->AxisIsStick()) || ControllerHud::PreserveCustomButtons(mask)) {
+                         mapping->UpdatePad(mapped);
++                    } else {
++                        // Keep saved mappings only for devices that are not using the preset.
++                        for (const auto& [instanceId, pad] : gamepads) {
++                            if (presetGamepads.find(instanceId) != presetGamepads.end()) continue;
++                            if (digital) digital->UpdatePadForDevice(mapped, pad);
++                            else if (axis) axis->UpdatePadForDevice(mapped, pad);
++                        }
++                    }
+                 }
+             }
+             buttons = mapped;
+@@ -809,8 +833,8 @@
+             }
+         }
+     }
+-    bool preset = CVarGetInteger(kPreset, 0);
+-    if (ImGui::Checkbox("Use preset controller bindings", &preset)) {
++    bool preset = MatchHudBindings();
++    if (ImGui::Checkbox("Match controller buttons to HUD", &preset)) {
+         CVarSetInteger(kPreset, preset);
+         Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
+     }
+@@ -819,7 +843,7 @@
+             ImGui::TextWrapped("Preset bindings are inactive while simulated input lag is enabled.");
+         ImGui::TextWrapped("X/Y: items; ZL: target; right-stick click: C-up/Look/Navi. "
+                            "Saved stick, gyro, modifier, and manual-jump bindings remain active. "
+-                           "Remotes and partial controllers retain their saved mappings.");
++                           "Each compatible controller uses the HUD bindings. Remotes and partial controllers keep their saved mappings.");
+         ImGui::TextWrapped("R: third item; ZR: shield.");
+     }
+     if (style == ControllerHud::Restoration) {
+@@ -829,8 +853,10 @@
+         ImGui::TextWrapped("D-pad up: ocarina. Right: Navi / Look / C-up note. Left/down: assignable items. "
+                            "Saved up/right items return with the Original HUD. Pause navigation is unchanged.");
+     }
+-    ImGui::TextWrapped("Turn preset bindings off to use your saved controller mappings unchanged. "
+-                       "Button labels are cosmetic and do not change assignments.");
++    if (!preset)
++        ImGui::TextWrapped("Saved controller mappings are active. HUD letters may differ from the buttons in your input settings.");
++    if (CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0) == 2)
++        ImGui::TextWrapped("Custom button labels are display-only; configure custom assignments in Controller Settings.");
+ #if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
+ #ifdef __ANDROID__
+     ImGui::TextWrapped(
+--- a/soh/soh/Enhancements/controls/TouchHudBindings.h
++++ b/soh/soh/Enhancements/controls/TouchHudBindings.h
+@@ -5,6 +5,8 @@
+ #include "soh/cvar_prefixes.h"
+ 
+ namespace TouchHud {
++// Only used when no layout preference has been saved.
++constexpr int DefaultStyle = 3;
+ // Kept in sync with Android's TouchBindings. These are game actions, not SDL
+ // controller bindings; changing them must never edit ControlDeck mappings.
+ enum Action { Disabled, ActionA, SwordB, Target, Shield, Navi, ItemLeft, ItemDown,
+@@ -29,6 +31,13 @@
+     DpadUp, DpadDown, DpadLeft, DpadRight, Pause, Disabled, Disabled
+ };
+ inline int DefaultAction(int style, int index) {
++    if (style == 3) {
++        // Match PR/WW: X=C-down, Y=C-left, R=C-right, ZR=shield.
++        if (index == 2) return ItemDown;
++        if (index == 3) return ItemLeft;
++        if (index == 4) return Shield;
++        if (index == 8) return ItemRight;
++    }
+     if ((style == 1 || style == 3) && index == 15) return ToggleMap;
+     if (style == 2) {
+         if (index == 5 || index == 7) return Disabled;
+--- a/soh/soh/SohGui/SohMenuSettings.cpp
++++ b/soh/soh/SohGui/SohMenuSettings.cpp
+@@ -136,7 +136,7 @@
+     jclass type = env->GetObjectClass(activity);
+     jmethodID method = env->GetMethodID(type, "setIntegratedTouchFromNative", "(IFFZZ)V");
+     if (method) env->CallVoidMethod(activity, method,
+-        std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0), 0, 3),
++        std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle), 0, 3),
+         CVarGetFloat(CVAR_SETTING("TouchControls.Scale"), 1),
+         CVarGetFloat(CVAR_SETTING("TouchControls.Opacity"), .55f),
+         static_cast<jboolean>(CVarGetInteger(CVAR_SETTING("TouchControls.TransparentSticks"), 0) != 0),
+@@ -144,7 +144,7 @@
+     if (env->ExceptionCheck()) env->ExceptionClear();
+     env->DeleteLocalRef(type); env->DeleteLocalRef(activity);
+ #else
+-    SOHiOS_ConfigureIntegratedTouch(CVarGetInteger(CVAR_SETTING("TouchControls.Style"),0),
++    SOHiOS_ConfigureIntegratedTouch(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle),
+         CVarGetFloat(CVAR_SETTING("TouchControls.Scale"),1),CVarGetFloat(CVAR_SETTING("TouchControls.Opacity"),.55f),
+         CVarGetInteger(CVAR_SETTING("TouchControls.FloatingLeftStick"),1),
+         CVarGetInteger(CVAR_SETTING("TouchControls.FloatingRightStick"),1),
+@@ -801,24 +801,24 @@
+         .CVar(CVAR_SETTING("TouchControls.Style"))
+         .RaceDisable(false)
+         .Callback([](WidgetInfo&) { SetMobileIntegratedTouch(); })
+-        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(touchStyleMap).Tooltip(
++        .Options(ComboboxOptions().DefaultIndex(TouchHud::DefaultStyle).ComboMap(touchStyleMap).Tooltip(
+             "Classic preserves the existing controls and HUD. Integrated presets place live item icons on the touch buttons."));
+     AddWidget(path, "Edit Integrated Touch Layout", WIDGET_BUTTON)
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) == 0; })
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
+         .RaceDisable(false).Callback([](WidgetInfo&) { EditMobileIntegratedTouch(); });
+     AddWidget(path, "Size", WIDGET_CVAR_SLIDER_FLOAT)
+         .CVar(CVAR_SETTING("TouchControls.Scale"))
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) == 0; })
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
+         .RaceDisable(false).Callback([](WidgetInfo&) { SetMobileIntegratedTouch(); })
+         .Options(FloatSliderOptions().Min(.75f).Max(1.5f).DefaultValue(1).IsPercentage());
+     AddWidget(path, "Opacity", WIDGET_CVAR_SLIDER_FLOAT)
+         .CVar(CVAR_SETTING("TouchControls.Opacity"))
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) == 0; })
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
+         .RaceDisable(false).Callback([](WidgetInfo&) { SetMobileIntegratedTouch(); })
+         .Options(FloatSliderOptions().Min(.15f).Max(1).DefaultValue(.55f).IsPercentage());
+     AddWidget(path, "Touch Face Buttons", WIDGET_CVAR_COMBOBOX)
+         .CVar(CVAR_SETTING("TouchControls.FaceButtonLayout"))
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) != 0; })
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) != 0; })
+         .RaceDisable(false)
+         .Callback([](WidgetInfo& info) {
+             SetMobileTouchFaceButtonLayout(
+@@ -874,18 +874,18 @@
+ 
+     path.column = SECTION_COLUMN_2;
+     AddWidget(path, "Touch Button Assignments", WIDGET_SEPARATOR_TEXT)
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) == 0; });
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; });
+     static const std::map<int32_t,const char*> touchCStickModes = {{0,"C-buttons"},{1,"Camera"}};
+     AddWidget(path,"C-stick Mode",WIDGET_CVAR_COMBOBOX)
+         .CVar(CVAR_SETTING("TouchControls.GameCubeStickCamera"))
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"),0) != 2; })
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) != 2; })
+         .Callback([](WidgetInfo&) { SetMobileIntegratedTouch(); })
+         .Options(ComboboxOptions().DefaultIndex(0).ComboMap(touchCStickModes).Tooltip(
+             "C-buttons or camera, never both. Camera requires Free Camera in Controls. "
+             "During ocarina play, follows Right Stick Ocarina Playback."));
+     AddWidget(path, "Enable Manual Jump (Experimental)", WIDGET_CVAR_CHECKBOX)
+         .CVar(CVAR_ENHANCEMENT("ManualJump"))
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) == 0; })
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
+         .Callback([](WidgetInfo&) { SetMobileIntegratedTouch(); })
+         .Options(CheckboxOptions().Tooltip(
+             "The existing Manual Jump enhancement. Enables grounded jumps and disables automatic ledge jumps. "
+@@ -898,7 +898,7 @@
+     for (int style=1; style<=3; ++style) {
+         AddWidget(path,"Jump Button##TouchJump"+std::to_string(style),WIDGET_CVAR_COMBOBOX)
+             .CVar(TouchHud::JumpCvar(style))
+-            .PreFunc([style](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"),0) != style; })
++            .PreFunc([style](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) != style; })
+             .RaceDisable(false)
+             .Callback([](WidgetInfo&) {
+                 SetMobileIntegratedTouch();
+@@ -912,14 +912,14 @@
+     static const std::map<int32_t,const char*> touchVaultModes = {{0,"Automatic"},{1,"Manual"}};
+     AddWidget(path,"Vaulting Mode",WIDGET_CVAR_COMBOBOX)
+         .CVar(CVAR_ENHANCEMENT("ManualJumpVaultMode"))
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"),0) == 0; })
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
+         .Options(ComboboxOptions().DefaultIndex(1).ComboMap(touchVaultModes).Tooltip(
+             "The shared Manual Jump gameplay option: Automatic keeps native vaults and short step-ups. "
+             "Manual requires Jump while moving into these obstacles, with a 180 ms buffer. "
+             "Tall climbs and A-button climbing remain unchanged. Manual Jump must be enabled."));
+     AddWidget(path, "Navi Button", WIDGET_CVAR_COMBOBOX)
+         .CVar(CVAR_SETTING("TouchControls.GameCubeNaviLocation"))
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) != 2; })
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) != 2; })
+         .RaceDisable(false)
+         .Callback([](WidgetInfo&) {
+             int location = CVarGetInteger(CVAR_SETTING("TouchControls.GameCubeNaviLocation"), 0);
+@@ -949,7 +949,7 @@
+         AddWidget(path, std::string(labels[style-1][i]) + "##TouchBinding" + std::to_string(style) + "_" + TouchHud::Keys[i], WIDGET_CVAR_COMBOBOX)
+             .CVar(TouchHud::BindingCvar(style, i))
+             .PreFunc([style, i](WidgetInfo& info) {
+-                info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) != style ||
++                info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) != style ||
+                     (i == 14 && style != 2) ||
+                     (i == 15 && style == 1 && !CVarGetInteger(CVAR_CHEAT("MoonJumpOnL"),0));
+                 bool jumpOverride = CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"),0) &&
+@@ -976,10 +976,10 @@
+                 "check Settings > General > Reset Button Combination before assigning it."));
+     }
+     AddWidget(path, "Restore Default Assignments", WIDGET_BUTTON)
+-        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) == 0; })
++        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
+         .RaceDisable(false)
+         .Callback([](WidgetInfo&) {
+-            int style = std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0), 1, 3);
++            int style = std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle), 1, 3);
+             for (int i=0; i<TouchHud::BindingCount; ++i)
+                 CVarSetInteger(TouchHud::BindingCvar(style, i), TouchHud::DefaultAction(style, i));
+             CVarSetInteger(TouchHud::JumpCvar(style), 0);
+--- a/tests/android_touch_hud/bindings.cpp
++++ b/tests/android_touch_hud/bindings.cpp
+@@ -15,6 +15,8 @@
+     assert(DefaultAction(2,14) == Navi && DefaultAction(2,15) == ToggleMap);
+     assert(DefaultAction(1,15) == ToggleMap && DefaultAction(1,14) == Disabled);
+     assert(DefaultAction(3,15) == ToggleMap);
++    assert(DefaultAction(3,2) == ItemDown && DefaultAction(3,3) == ItemLeft);
++    assert(DefaultAction(3,4) == Shield && DefaultAction(3,8) == ItemRight);
+     assert(DefaultAction(2,2) == ItemLeft && DefaultAction(2,3) == ItemDown && DefaultAction(2,4) == ItemRight);
+     for (int style=1; style<=3; ++style) {
+         std::set<int> actions;

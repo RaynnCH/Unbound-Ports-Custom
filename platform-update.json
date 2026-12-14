@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "source_repository": "linkzenic/Shipwright-Ports",
+  "base_commit": "5081ab811fcc63937e4431f75f2395c3860fedae",
+  "proposed_commit": "efc8f53dd41f85baa94993ae52efa6fc978777c6",
+  "release": "v9.3.2-ports.3",
+  "release_url": "https://github.com/linkzenic/Shipwright-Ports/releases/tag/v9.3.2-ports.3",
+  "applied_paths": [
+    "Android/app/src/main/java/com/dishii/soh/MainActivity.java",
+    "soh/soh/Enhancements/controls/TouchHud.cpp"
+  ],
+  "conflict_paths": [
+    "soh/soh/Enhancements/controls/ControllerHud.cpp",
+    "soh/soh/Enhancements/controls/TouchHudBindings.h",
+    "soh/soh/SohGui/SohMenuSettings.cpp",
+    "tests/android_touch_hud/bindings.cpp"
+  ],
+  "manual_paths": [
+    ".github/workflows/android-standard-release.yml",
+    ".github/workflows/ports-release.yml",
+    "Android/app/build.gradle",
+    "CMake/ControllerHudInputSupport.cmake",
+    "CMake/patches/libultraship-hud-bindings.patch",
+    "CMakeLists.txt",
+    "docs/releases/9.3.2-ports.3.md",
+    "tests/android_touch_hud/ios_face_buttons.py",
+    "tests/controller_hud/default_preferences.py",
+    "tests/controller_hud/mixed_controllers.py",
+    "tests/controller_hud/touch_items.py"
+  ],
+  "private_paths_omitted": 0,
+  "validation": "Pending mobile builds, device checks, and reviewer approval. The verified baseline is unchanged."
+}
