@@ -29,8 +29,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
     private boolean resumed, navigating, selectingTarget;
     private int cell, target, sequence = -1;
     private boolean stickNeutral = true;
-    private final int[] frame = new int[640 * 480];
-    private final Bitmap bitmap = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888);
+    private static final int FRAME_WIDTH = 1280, FRAME_HEIGHT = 960;
+    private final int[] frame = new int[FRAME_WIDTH * FRAME_HEIGHT];
+    private final Bitmap bitmap = Bitmap.createBitmap(FRAME_WIDTH, FRAME_HEIGHT, Bitmap.Config.ARGB_8888);
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             if (!resumed) return;
@@ -51,7 +52,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
             activity.setDualScreenOverlayHidden(window != null && state[6] >= 0 && sequence > 0);
             if (window != null) {
                 if (sequence != state[7] && activity.dualScreenPixels(frame)) {
-                    bitmap.setPixels(frame, 0, 640, 0, 0, 640, 480);
+                    bitmap.setPixels(frame, 0, FRAME_WIDTH, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
                     sequence = state[7];
                 }
                 window.dashboard.invalidate();

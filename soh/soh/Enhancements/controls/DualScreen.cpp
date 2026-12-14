@@ -21,6 +21,7 @@
 #include <mutex>
 #include <cstring>
 #include <string>
+#include <chrono>
 extern "C" {
 #include "global.h"
 #include "overlays/misc/ovl_kaleido_scope/z_kaleido_scope.h"
@@ -29,7 +30,7 @@ int gfx_create_framebuffer(uint32_t, uint32_t, uint32_t, uint32_t, uint8_t, bool
 u8 BombArrows_HandleEquipCommit(PlayState*, u16, u16*, u16*);
 }
 namespace {
-constexpr int Width = 640, Height = 480;
+constexpr int Width = 1280, Height = 960;
 std::atomic<bool> surface{false}, enabled{false}, focusRequest{false}, focused{false}, releaseInput{false};
 std::atomic<bool> gameSupported{false};
 bool hudTarget = false, capturing = false, readPending = false;
@@ -190,10 +191,15 @@ extern "C" void DualScreen_EndHud(PlayState* play) {
 }
 extern "C" void DualScreen_PublishFrame() {
     if (!readPending) return;
+    readPending = false;
+    static auto lastRead = std::chrono::steady_clock::time_point{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now - lastRead < std::chrono::milliseconds(33)) return;
+    lastRead = now;
     // Read once after interpolation finishes, rather than stalling the GPU on every interpolated frame.
     auto window = std::dynamic_pointer_cast<Fast::Fast3dWindow>(Ship::Context::GetRawInstance()->GetWindow());
     auto interpreter = window ? window->GetInterpreterWeak().lock() : nullptr;
-    if (!interpreter) { readPending = false; return; }
+    if (!interpreter) return;
     interpreter->GetCurrentRenderingAPI()->ReadFramebufferToCPU(framebuffer, Width, Height, rawPixels.data());
     std::lock_guard lock(snapshotMutex);
     for (int y = 0; y < Height; ++y) for (int x = 0; x < Width; ++x) {
