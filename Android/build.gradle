@@ -2,8 +2,11 @@
 
 buildscript {
     repositories {
-        mavenCentral()
         google()
+        if (System.getenv('GITHUB_ACTIONS') == 'true') {
+            maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2') }
+        }
+        mavenCentral()
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.10.1'
@@ -15,8 +18,11 @@ buildscript {
 
 allprojects {
     repositories {
-        mavenCentral()
         google()
+        if (System.getenv('GITHUB_ACTIONS') == 'true') {
+            maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2') }
+        }
+        mavenCentral()
     }
 }
 
