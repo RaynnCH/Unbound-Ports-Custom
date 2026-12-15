@@ -6,7 +6,9 @@ extern "C" {
 #endif
 struct PlayState;
 int DualScreen_HudTarget(void);
+int DualScreen_MirrorHud(void);
 int DualScreen_UsingBottom(void);
+void DualScreen_DrawMap(struct PlayState* play);
 int DualScreen_ShowMap(void);
 int DualScreen_IsAssigning(void);
 void DualScreen_FilterPad(OSContPad* pad);

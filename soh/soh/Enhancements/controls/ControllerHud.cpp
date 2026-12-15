@@ -1,5 +1,6 @@
 #include "ControllerHud.h"
 #include "ControllerHudLayout.h"
+#include "DualScreen.h"
 #include "ControllerHudBindings.h"
 #include "TouchHud.h"
 #include "TouchHudBindings.h"
@@ -177,7 +178,9 @@ static ControllerHud::Rect ScreenRect(int style, int slot, bool item) {
         rect.size = smaller;
     }
     if (!paused && slot >= 4 && slot <= 7) {
-        if (gSaveContext.isMagicAcquired)
+        // Stage the cluster in the unused left margin below the HUD for independent composition.
+        if (DualScreen_HudTarget()) rect.y += 80;
+        else if (gSaveContext.isMagicAcquired)
             rect.y += style == ControllerHud::Restoration ? (gSaveContext.healthCapacity > 0xA0 ? 9 : 1) : 10;
         else if (style == ControllerHud::Restoration && gSaveContext.healthCapacity > 0xA0)
             rect.y += 5;
@@ -457,6 +460,16 @@ extern "C" uint8_t ControllerHud_EffectiveItem(int slot, uint8_t original, int f
     if (forUse && (!gPlayState || gPlayState->interfaceCtx.restrictions.ocarina != 0))
         return ITEM_NONE;
     return item;
+}
+
+extern "C" int ControllerHud_PlateRect(int slot, int16_t* x, int16_t* y, int16_t* size) {
+    if (slot < 0 || slot > 7 || !ControllerHud_IsActive())
+        return 0;
+    const auto rect = ScreenRect(SelectedStyle(), slot, false);
+    *x = rect.x;
+    *y = rect.y;
+    *size = rect.size;
+    return 1;
 }
 
 extern "C" int ControllerHud_ItemRect(int slot, int16_t* x, int16_t* y, int16_t* size) {

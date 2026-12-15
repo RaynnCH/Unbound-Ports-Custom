@@ -64,11 +64,15 @@ public class MainActivity extends SDLActivity{
         dualScreenOverlayHidden = hidden;
         applyTouchControlsVisibility();
     }
+    native void dualScreenFloor(int slot);
+    native void dualScreenPage(int page);
+    native void dualScreenRotate(int delta);
+    native void dualScreenGear(int cell, int scene);
     native int[] dualScreenState();
     native String[] dualScreenLabels();
     native boolean dualScreenPixels(int[] pixels);
     native void dualScreenSurface(boolean ready);
-    native void dualScreenFocus(boolean focused);
+    native void dualScreenFocus(boolean focused, boolean controller);
     native void dualScreenAssign(int slot, int button, int scene);
     private ControllerMotion controllerMotion;
 

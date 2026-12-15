@@ -990,6 +990,16 @@ void FillQuad(Vtx* vertices, const SOHLayoutCell& cell, int textureWidth, int te
 
 } // namespace
 
+#ifdef __ANDROID__
+extern "C" void ModLayout_EquipDashboardCell(PlayState* play, int cell) {
+    if (cell < 0 || cell >= 12 || !CHECK_OWNED_EQUIP(cell / 3, cell % 3)) return;
+    Entry entry{};
+    entry.sourceKind = SOH_LAYOUT_EQUIPMENT;
+    entry.source = cell / 3 * 4 + cell % 3 + 1;
+    ActivateEquipment(play, entry);
+}
+#endif
+
 static void DrawEquippedOutlines(PlayState* play, const Page& page, const std::vector<Entry>& entries) {
     auto& pause = play->pauseCtx;
     auto* vertices = static_cast<Vtx*>(Graph_Alloc(play->state.gfxCtx, sizeof(Vtx) * page.cells.size() * 4));

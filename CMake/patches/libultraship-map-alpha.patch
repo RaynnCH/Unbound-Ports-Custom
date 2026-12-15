@@ -1,0 +1,61 @@
+diff --git a/src/fast/backends/gfx_opengl.cpp b/src/fast/backends/gfx_opengl.cpp
+index 1ad42759..e59d6553 100644
+--- a/src/fast/backends/gfx_opengl.cpp
++++ b/src/fast/backends/gfx_opengl.cpp
+@@ -28,6 +28,21 @@
+ #include "ship/config/ConsoleVariable.h"
+ 
+ namespace Fast {
++#ifdef __ANDROID__
++static int alphaCaptureTarget = -1;
++static GLuint alphaCaptureFbo = 0;
++void SetAlphaCaptureTarget(int id) {
++    alphaCaptureTarget = id;
++    alphaCaptureFbo = 0;
++}
++void ReadAlphaCapture(int width, int height, uint8_t* pixels) {
++    GLint previous;
++    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previous);
++    glBindFramebuffer(GL_READ_FRAMEBUFFER, alphaCaptureFbo);
++    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
++    glBindFramebuffer(GL_READ_FRAMEBUFFER, previous);
++}
++#endif
+ int GfxRenderingAPIOGL::GetMaxTextureSize() {
+     GLint max_texture_size;
+     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_size);
+@@ -876,6 +891,21 @@ void GfxRenderingAPIOGL::StartDrawToFramebuffer(int fb_id, float noise_scale) {
+         mCurrentNoiseScale = 1.0f / noise_scale;
+     }
+     glBindFramebuffer(GL_FRAMEBUFFER, fb.fbo);
++#ifdef __ANDROID__
++    if (fb_id == alphaCaptureTarget) {
++        if (alphaCaptureFbo != fb.fbo) {
++            GLint previous;
++            glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
++            glBindTexture(GL_TEXTURE_2D, fb.clrbuf);
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, fb.width, fb.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
++            glBindTexture(GL_TEXTURE_2D, previous);
++            alphaCaptureFbo = fb.fbo;
++        }
++        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
++    } else if (mCurrentFrameBuffer == alphaCaptureTarget) {
++        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
++    }
++#endif
+     mCurrentFrameBuffer = fb_id;
+ }
+ 
+@@ -885,6 +915,12 @@ void GfxRenderingAPIOGL::ClearFramebuffer(bool color, bool depth) {
+         glDisable(GL_SCISSOR_TEST);
+     }
+     glDepthMask(GL_TRUE);
++#ifdef __ANDROID__
++    if (mCurrentFrameBuffer == alphaCaptureTarget) {
++        color = true;
++        glClearColor(0, 0, 0, 0);
++    } else
++#endif
+     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+     glClear((color ? GL_COLOR_BUFFER_BIT : 0) | (depth ? GL_DEPTH_BUFFER_BIT : 0));
+     glDepthMask(mCurrentDepthMask ? GL_TRUE : GL_FALSE);

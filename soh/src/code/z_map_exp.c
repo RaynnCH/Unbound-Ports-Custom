@@ -1,5 +1,9 @@
 #include "global.h"
 #include "vt.h"
+#include "soh/Enhancements/controls/DualScreen.h"
+#ifdef __ANDROID__
+void DualScreen_MapBounds(int x, int y, int w, int h);
+#endif
 #include "objects/gameplay_keep/gameplay_keep.h"
 #include "textures/parameter_static/parameter_static.h"
 #include "textures/map_i_static/map_i_static.h"
@@ -782,7 +786,8 @@ void Minimap_DrawCompassIcons(PlayState* play) {
 
 void Minimap_Draw(PlayState* play) {
     s32 pad[2];
-    const int touchMapPressed = TouchHud_MapPressed();
+    const int handleInput = !DualScreen_MirrorHud();
+    const int touchMapPressed = handleInput && TouchHud_MapPressed();
     InterfaceContext* interfaceCtx = &play->interfaceCtx;
     s32 mapIndex = gSaveContext.mapIndex;
     Color_RGB8 minimapColor = { 0, 255, 255 };
@@ -793,9 +798,9 @@ void Minimap_Draw(PlayState* play) {
     OPEN_DISPS(play->state.gfxCtx);
 
     // If any of these CVars are enabled, disable toggling the minimap with L, unless gEnableMapToggle is set
-    bool enableMapToggle =
+    bool enableMapToggle = handleInput && (
         !(CVarGetInteger(CVAR_DEVELOPER_TOOLS("DebugEnabled"), 0) || CVarGetInteger(CVAR_CHEAT("MoonJumpOnL"), 0)) ||
-        CVarGetInteger(CVAR_DEVELOPER_TOOLS("EnableMapToggle"), 0);
+        CVarGetInteger(CVAR_DEVELOPER_TOOLS("EnableMapToggle"), 0));
 
     if (play->pauseCtx.state < 4) {
         // Minimap margins
@@ -867,6 +872,9 @@ void Minimap_Draw(PlayState* play) {
                             sValue = 96 << 5;
                         }
 
+#ifdef __ANDROID__
+                        DualScreen_MapBounds(dgnMiniMapX, dgnMiniMapY, 96, 85);
+#endif
                         gSPWideTextureRectangle(OVERLAY_DISP++, dgnMiniMapX << 2, dgnMiniMapY << 2,
                                                 (dgnMiniMapX + 96) << 2, (dgnMiniMapY + 85) << 2, G_TX_RENDERTILE,
                                                 sValue, 0, 1 << 10, 1 << 10);
@@ -954,6 +962,9 @@ void Minimap_Draw(PlayState* play) {
                         sValue = gMapData->owMinimapWidth[mapIndex] << 5;
                     }
 
+#ifdef __ANDROID__
+                    DualScreen_MapBounds(oWMiniMapX, oWMiniMapY, gMapData->owMinimapWidth[mapIndex], gMapData->owMinimapHeight[mapIndex]);
+#endif
                     gSPWideTextureRectangle(OVERLAY_DISP++, oWMiniMapX << 2, oWMiniMapY << 2,
                                             (oWMiniMapX + gMapData->owMinimapWidth[mapIndex]) << 2,
                                             (oWMiniMapY + gMapData->owMinimapHeight[mapIndex]) << 2, G_TX_RENDERTILE,

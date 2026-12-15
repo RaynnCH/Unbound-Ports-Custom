@@ -5305,7 +5305,7 @@ const char* digitTextures[] = { gCounterDigit0Tex, gCounterDigit1Tex, gCounterDi
                                 gCounterDigit2Tex, gCounterDigit3Tex, gCounterDigit4Tex, gCounterDigit5Tex,
                                 gCounterDigit6Tex, gCounterDigit7Tex, gCounterDigit8Tex };
 
-void Interface_Draw(PlayState* play) {
+static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
     static s16 magicArrowEffectsR[] = { 255, 100, 255 };
     static s16 magicArrowEffectsG[] = { 0, 100, 255 };
     static s16 magicArrowEffectsB[] = { 0, 255, 100 };
@@ -5371,13 +5371,7 @@ void Interface_Draw(PlayState* play) {
     }
     // #endregion
 
-    if (GameInteractor_NoUIActive()) {
-        return;
-    }
-
     OPEN_DISPS(play->state.gfxCtx);
-
-    DualScreen_BeginHud(play);
     gSPSegment(OVERLAY_DISP++, 0x02, interfaceCtx->parameterSegment);
     gSPSegment(OVERLAY_DISP++, 0x07, interfaceCtx->doActionSegment);
     gSPSegment(OVERLAY_DISP++, 0x08, interfaceCtx->iconItemSegment);
@@ -5453,7 +5447,7 @@ void Interface_Draw(PlayState* play) {
                     Y_Margins_RC = 0;
                 }
                 s16 PosX_RC_ori = OTRGetRectDimensionFromLeftEdge(26 + X_Margins_RC);
-                s16 PosY_RC_ori = 206 + Y_Margins_RC;
+                s16 PosY_RC_ori = (DualScreen_HudTarget() ? 214 : 206) + Y_Margins_RC;
                 if (CVarGetInteger(CVAR_COSMETIC("HUD.Rupees.PosType"), 0) != ORIGINAL_LOCATION) {
                     PosY_RC = CVarGetInteger(CVAR_COSMETIC("HUD.Rupees.PosY"), 0) + Y_Margins_RC;
                     if (CVarGetInteger(CVAR_COSMETIC("HUD.Rupees.PosType"), 0) == ANCHOR_LEFT) {
@@ -5635,9 +5629,16 @@ void Interface_Draw(PlayState* play) {
             Interface_DrawMagicBar(play);
         }
 
-        if (!DualScreen_HudTarget() || DualScreen_ShowMap()) Minimap_Draw(play);
+        #ifdef __ANDROID__
+        if (DualScreen_HudTarget()) {
+            if (DualScreen_ShowMap()) DualScreen_DrawMap(play);
+        } else
+#endif
+        {
+            Minimap_Draw(play);
+        }
 
-        if ((R_PAUSE_MENU_MODE != 2) && (R_PAUSE_MENU_MODE != 3)) {
+        if (!dashboardCopy && (R_PAUSE_MENU_MODE != 2) && (R_PAUSE_MENU_MODE != 3)) {
             if (CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"), 0)) {
                 gSPMatrix(OVERLAY_DISP++, interfaceCtx->view.projectionFlippedPtr,
                           G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_PROJECTION);
@@ -6007,6 +6008,7 @@ void Interface_Draw(PlayState* play) {
         gDPPipeSync(OVERLAY_DISP++);
 
         func_8008A994(interfaceCtx);
+        if (dashboardCopy) goto finishHudPass;
         svar3 = 16;
 
         if ((pauseCtx->state == 6) && (pauseCtx->unk_1E4 == 3) && !DualScreen_HudTarget()) {
@@ -6638,6 +6640,7 @@ void Interface_Draw(PlayState* play) {
         }
     }
 
+    if (dashboardCopy) goto finishHudPass;
     if (pauseCtx->debugState == 3) {
         FlagSet_Update(play);
     }
@@ -6650,9 +6653,22 @@ void Interface_Draw(PlayState* play) {
         gDPFillRectangle(OVERLAY_DISP++, 0, 0, gScreenWidth - 1, gScreenHeight - 1);
     }
 
+finishHudPass:
     CLOSE_DISPS(play->state.gfxCtx);
 
-    GameInteractor_ExecuteOnInterfaceDrawEnd(play);
+    if (!dashboardCopy) GameInteractor_ExecuteOnInterfaceDrawEnd(play);
+}
+
+void Interface_Draw(PlayState* play) {
+    if (GameInteractor_NoUIActive()) return;
+    DualScreen_BeginHud(play);
+    if (DualScreen_MirrorHud()) {
+        // Capture the lower dashboard artwork before drawing the usual gameplay HUD.
+        // Targeting, timers, and draw-end hooks run once in the regular pass.
+        Interface_DrawPass(play, true);
+        DualScreen_EndHud(play);
+    }
+    Interface_DrawPass(play, false);
 }
 
 void Interface_DrawTotalGameplayTimer(PlayState* play) {
