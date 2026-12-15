@@ -6009,8 +6009,8 @@ void Interface_Draw(PlayState* play) {
         func_8008A994(interfaceCtx);
         svar3 = 16;
 
-        if ((pauseCtx->state == 6) && (pauseCtx->unk_1E4 == 3)) {
-            // Inventory Equip Effects
+        if ((pauseCtx->state == 6) && (pauseCtx->unk_1E4 == 3) && !DualScreen_HudTarget()) {
+            // The flying icon connects inventory and HUD only when they share a screen.
             gSPSegment(OVERLAY_DISP++, 0x08, pauseCtx->iconItemSegment);
             Gfx_SetupDL_42Overlay(play->state.gfxCtx);
             gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
