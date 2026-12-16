@@ -1,0 +1,150 @@
+"""Release the packages from one successful Mobile builds run with the approved notes."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+REPO = "linkzenic/Unbound-Ports"
+ROOT = Path(__file__).resolve().parents[1]
+FILES = Path("release-files")
+PLATFORMS = {"Android": "apk", "iOS": "ipa", "tvOS": "ipa"}
+
+
+def api(path):
+    return json.loads(subprocess.check_output(["gh", "api", f"repos/{REPO}" + path]))
+
+
+def require(condition, message):
+    if not condition:
+        sys.exit(message)
+
+
+def release_parts():
+    tag = os.environ["RELEASE_TAG"]
+    match = re.fullmatch(r"v(\d+\.\d+\.\d+)(?:-([a-z]+)\.(\d+))?", tag)
+    require(match, "Invalid mobile release tag")
+    return match.groups()
+
+
+def wait():
+    run_id = os.environ["BUILD_RUN"]
+    require(re.fullmatch(r"[1-9][0-9]*", run_id), "Expected a numeric Actions run ID")
+    release_parts()
+    while True:
+        run = api(f"/actions/runs/{run_id}")
+        require(run["path"] == ".github/workflows/mobile-builds.yml"
+                and run["head_repository"]["full_name"] == REPO and run["head_branch"] == "main"
+                and run["event"] in ("push", "workflow_dispatch"), "Expected a main-branch Mobile builds run")
+        if run["status"] == "completed":
+            break
+        time.sleep(45)
+    require(run["conclusion"] == "success", "Mobile builds did not pass")
+    jobs = api(f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")["jobs"]
+    for name in ("support", "android", "apple (iOS,", "apple (tvOS,"):
+        require(any((j["name"] == name or (name.endswith(",") and j["name"].startswith(name)))
+                    and j["conclusion"] == "success" for j in jobs), f"Missing successful {name} job")
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print("commit=" + run["head_sha"], file=output)
+
+
+def verify():
+    version, channel, iteration = release_parts()
+    metadata = json.loads(Path("candidate/port-version.json").read_text())
+    require(metadata["version"] == version and (metadata["channel"] or "") ==
+            (f"{channel}.{iteration}" if channel else ""), "Tag does not match the selected build")
+    suffix = channel + iteration if channel else version
+    values = os.environ.pop("PRIVATE_VALUES")
+    patterns = json.loads(values or "{}")
+    require(isinstance(patterns, dict) and any(patterns.values()),
+            "Release privacy patterns must be configured")
+    notes = os.environ["RELEASE_NOTES"]
+    require(notes.strip(), "Missing approved notes")
+    FILES.mkdir()
+    with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+        stage = Path(tmp)
+        private = stage / "privacy-values.json"
+        private.write_text(values)
+        private.chmod(0o600)
+        note_file = stage / "notes.md"
+        note_file.write_bytes(notes.encode())
+        checksums = []
+        for platform, ext in PLATFORMS.items():
+            name = "Unbound-" + platform
+            folder = stage / name
+            subprocess.run(["gh", "run", "download", os.environ["BUILD_RUN"], "-R", REPO,
+                            "-n", name, "-D", folder], check=True)
+            package = folder / f"{name}.{ext}"
+            digest = hashlib.sha256(package.read_bytes()).hexdigest()
+            require((folder / (package.name + ".sha256")).read_text().split() == [digest, package.name],
+                    f"{platform} checksum failed")
+            report_platform = "android" if platform == "Android" else platform
+            require(json.loads((folder / f"privacy-{report_platform}.json")
+                               .read_text())["passed"] is True, f"{platform} build privacy check failed")
+            target = FILES / f"{name}-{suffix}.{ext}"
+            shutil.move(package, target)
+            checksums.append(f"{digest}  {target.name}\n")
+        (FILES / "SHA256SUMS.txt").write_text("".join(checksums))
+        # Reports can identify a matching file. Keep them on the temporary runner.
+        subprocess.run([sys.executable, ROOT / "scripts/verify-release-privacy.py", "--source", "candidate",
+                        "--private-values", private, "--report", stage / "privacy.json", FILES, note_file],
+                       stdout=subprocess.DEVNULL, check=True)
+    print("Package checksums and release privacy checks passed.")
+
+
+def publish():
+    version, channel, iteration = release_parts()
+    tag = os.environ["RELEASE_TAG"]
+    commit = os.environ["RELEASE_COMMIT"]
+    notes = os.environ["RELEASE_NOTES"]
+    suffix = channel + iteration if channel else version
+    files = {f"Unbound-{p}-{suffix}.{ext}" for p, ext in PLATFORMS.items()}
+    files.add("SHA256SUMS.txt")
+    require({p.name for p in FILES.iterdir()} == files, "Unexpected release assets")
+    subprocess.run(["sha256sum", "--check", "SHA256SUMS.txt"], cwd=FILES, check=True)
+    hashes = {name: "sha256:" + hashlib.sha256((FILES / name).read_bytes()).hexdigest() for name in files}
+    require(re.fullmatch("[0-9a-f]{40}", commit) and api("")["full_name"] == REPO, "Wrong release destination")
+    # The API includes drafts for the authenticated repository token.
+    def current():
+        pages = json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp",
+                                                    f"repos/{REPO}/releases?per_page=100"]))
+        return next((r for page in pages for r in page if r["tag_name"] == tag), None)
+
+    title = "Unbound " + tag
+    release = current()
+    if not release:
+        refs = api("/git/matching-refs/tags/" + tag)
+        require(all(r["ref"] != "refs/tags/" + tag for r in refs), "Release tag already exists")
+        subprocess.run(["gh", "release", "create", tag, "-R", REPO, "--draft", "--target", commit,
+                        "--title", title, "--notes-file", "-", "--prerelease=" + str(bool(channel)).lower()],
+                       input=notes.encode(), check=True)
+        release = current()
+    require(release and release["target_commitish"] == commit and release["name"] == title
+            and release["prerelease"] == bool(channel)
+            and release["body"].replace("\r\n", "\n") == notes.replace("\r\n", "\n"),
+            "Existing release differs from the approved release")
+    existing = {asset["name"]: asset["digest"] for asset in release["assets"]}
+    require(all(hashes.get(name) == digest for name, digest in existing.items()), "Conflicting release assets")
+    if release["draft"]:
+        missing = sorted(files - existing.keys())
+        if missing:
+            subprocess.run(["gh", "release", "upload", tag, "-R", REPO, *(FILES / name for name in missing)], check=True)
+        require({a["name"]: a["digest"] for a in current()["assets"]} == hashes, "Uploaded asset mismatch")
+        subprocess.run(["gh", "release", "edit", tag, "-R", REPO, "--draft=false",
+                        "--latest=" + str(not channel).lower()], check=True)
+    published = current()
+    require(not published["draft"] and {a["name"]: a["digest"] for a in published["assets"]} == hashes
+            and api("/commits/" + tag)["sha"] == commit, "Published release verification failed")
+    print(published["html_url"])
+
+
+if __name__ == "__main__":
+    require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main"
+            and os.environ["GITHUB_ACTOR"] == os.environ["GITHUB_TRIGGERING_ACTOR"] == "linkzenic",
+            "Expected an approved Linkzenic release run")
+    {"wait": wait, "verify": verify, "publish": publish}[sys.argv[1]]()

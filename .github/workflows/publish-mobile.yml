@@ -1,0 +1,90 @@
+name: Publish mobile release
+run-name: ${{ inputs.publish && 'Publish' || 'Check' }} mobile release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Mobile builds run ID on main (may still be running)
+        required: true
+        type: string
+      tag:
+        description: Exact version tag for this build
+        required: true
+        type: string
+      notes:
+        description: Exact approved release notes (Markdown)
+        required: true
+        type: string
+      publish:
+        description: I approve publishing this build with these exact notes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BUILD_RUN: ${{ inputs.build_run }}
+  RELEASE_TAG: ${{ inputs.tag }}
+  GH_REPO: linkzenic/Unbound-Ports
+
+jobs:
+  verify:
+    if: github.repository == 'linkzenic/Unbound-Ports' && github.ref == 'refs/heads/main' && github.actor == 'linkzenic' && github.triggering_actor == 'linkzenic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    outputs:
+      commit: ${{ steps.build.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: build
+        name: Wait for the selected mobile build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish-mobile.py wait
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.build.outputs.commit }}
+          path: candidate
+          persist-credentials: false
+      - name: Check packages, approved notes and source privacy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+          PRIVATE_VALUES: ${{ secrets.RELEASE_PRIVACY_VALUES }}
+        run: python3 scripts/publish-mobile.py verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Verified-mobile-release
+          path: release-files/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    if: inputs.publish
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: publish-mobile-${{ inputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-mobile-release
+          path: release-files
+      - name: Publish verified files with the approved notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_COMMIT: ${{ needs.verify.outputs.commit }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: python3 scripts/publish-mobile.py publish
