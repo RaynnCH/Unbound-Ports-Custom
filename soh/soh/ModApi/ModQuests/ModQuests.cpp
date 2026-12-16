@@ -7,17 +7,20 @@
 #include <fstream>
 #include <list>
 #include <memory>
+#include <set>
 
 #include <fast/interpreter.h>
 #include <libultraship/libultraship.h>
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
+#include <ship/resource/File.h>
 
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/ModApi/Labels/ModLabels.h"
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/SaveManager.h"
+#include "soh/unbound/SceneDB.h"
 #include "soh/cvar_prefixes.h"
 #include "soh/z_message_OTR.h"
 
@@ -44,6 +47,9 @@ struct ModQuest {
     std::string logoPath;
     bool isOnTop;
     bool isAwake;
+    bool hasCutsceneTable = false;
+    std::list<std::string> cutscenePaths;
+    std::vector<EntranceCutscene> cutscenes;
 };
 
 // A list, not a vector: gated hooks keep pointers to isAwake.
@@ -189,6 +195,28 @@ void SetAwake(ModQuest& quest, bool isAwake) {
     GameInteractor::Instance->ExecuteHooks<GameInteractor::OnModQuestAwake>(quest.declaration.key.c_str(), isAwake);
 }
 
+void SwitchEntranceRoutes(const std::string& world) {
+    static std::string routedWorld;
+    static std::vector<ModQuestEntrance> originals;
+    if (routedWorld == world) return;
+    routedWorld = world;
+    for (const auto& route : originals) {
+        gEntranceTable[route.index].scene = route.scene;
+        gEntranceTable[route.index].spawn = route.spawn;
+        gEntranceTable[route.index].field = route.field;
+    }
+    originals.clear();
+    const ModQuest* quest = FindQuest(world);
+    if (!quest) return;
+    for (const auto& route : quest->declaration.entrances) {
+        auto& entry = gEntranceTable[route.index];
+        originals.push_back({route.index, entry.scene, entry.spawn, entry.field});
+        entry.scene = route.scene;
+        entry.spawn = route.spawn;
+        if (route.field >= 0) entry.field = route.field;
+    }
+}
+
 // Sleepers first and newest first, so each puts back the labels it found when it woke.
 void RefreshAwakeQuests() {
     for (auto quest = sQuests.rbegin(); quest != sQuests.rend(); ++quest) {
@@ -196,6 +224,7 @@ void RefreshAwakeQuests() {
             SetAwake(*quest, false);
         }
     }
+    SwitchEntranceRoutes(sWorld);
     for (ModQuest& quest : sQuests) {
         if (ShouldBeAwake(quest)) {
             SetAwake(quest, true);
@@ -296,6 +325,22 @@ void AdoptOriginalFilesInto(const ModQuest& quest) {
 
 } // namespace
 
+extern "C" size_t ModQuests_SelectEntranceCutscenes(const EntranceCutscene** table, size_t count) {
+    const auto* quest = FindQuest(sWorld);
+    if (!quest || !quest->hasCutsceneTable) return count;
+    *table = quest->cutscenes.data();
+    return quest->cutscenes.size();
+}
+
+int ModQuests_ResolveSceneSource(int scene) {
+    const auto* quest = FindQuest(sWorld);
+    if (!quest) return scene;
+    auto source = quest->declaration.sceneSources.find(scene);
+    if (source == quest->declaration.sceneSources.end()) return scene;
+    int id = SceneDB::Instance->RetrieveId(source->second);
+    return id >= 0 ? id : scene;
+}
+
 void ModQuests_Init() {
     SaveManager::Instance->AddInitFunction(ClearActiveOnNewFile);
     SaveManager::Instance->AddLoadFunction(kSaveSection, 1, LoadActive);
@@ -307,6 +352,14 @@ bool ModQuests_Declare(const ModQuestDeclaration& declaration, const std::string
     if (!IsValidKey(declaration.key) || declaration.name.empty()) {
         SPDLOG_ERROR("[ModQuests] Mod '{}' declares a quest without a valid key or name", owner);
         return false;
+    }
+    std::set<int> indexes;
+    for (const auto& route : declaration.entrances) {
+        if (route.index < 0 || route.index >= ENTR_MAX || route.scene < 0 || route.scene >= SCENE_ID_MAX ||
+            route.spawn < 0 || route.spawn > INT8_MAX || !indexes.insert(route.index).second) {
+            SPDLOG_ERROR("[ModQuests] Invalid or repeated entrance {} in '{}'", route.index, declaration.key);
+            return false;
+        }
     }
     if (sQuests.size() >= kMaxQuests) {
         SPDLOG_ERROR("[ModQuests] Mod '{}' declares the quest '{}', past the {} the quest menu holds", owner,
@@ -337,6 +390,25 @@ bool ModQuests_Declare(const ModQuestDeclaration& declaration, const std::string
             if (std::find(quest.archives.begin(), quest.archives.end(), archive) == quest.archives.end()) {
                 quest.archives.push_back(archive);
             }
+        }
+    }
+    if (declaration.isRomhack) {
+        const std::string path = "unbound/quests/" + declaration.key + "/entrance-cutscenes.json";
+        auto archive = FindMountedArchive(ownArchivePath);
+        if (archive && archive->HasFile(path)) {
+            const auto file = archive->LoadFile(path);
+            if (!file || !file->IsLoaded || !file->Buffer) return false;
+            const auto rows = nlohmann::json::parse(file->Buffer->begin(), file->Buffer->end());
+            if (!rows.is_array() || rows.size() > ENTR_MAX) return false;
+            for (const auto& row : rows) {
+                if (!row.is_array() || row.size() != 4 || !row[0].is_number_unsigned() || row[0] >= ENTR_MAX ||
+                    !row[1].is_number_unsigned() || row[1] > 2 || !row[2].is_number_unsigned() || row[2] >= 224 ||
+                    !row[3].is_string() || !archive->HasFile(row[3].get<std::string>())) return false;
+                auto& name = quest.cutscenePaths.emplace_back("__OTR__" + row[3].get<std::string>());
+                quest.cutscenes.push_back({row[0].get<uint16_t>(), row[1].get<uint8_t>(), row[2].get<uint8_t>(),
+                                           name.data()});
+            }
+            quest.hasCutsceneTable = true;
         }
     }
     sQuests.push_back(std::move(quest));

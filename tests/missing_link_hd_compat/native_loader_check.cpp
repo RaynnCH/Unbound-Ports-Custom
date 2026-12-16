@@ -28,8 +28,8 @@ extern "C" int VerifyCompatibility(const char* configPath){
   }
   if(config.contains("bundle_index")){
    const auto packs=BundledMlGraphics::Read(config["bundle_index"].get<std::string>());
-   require(packs.size()==6 && std::count_if(packs.begin(),packs.end(),[](const auto& pack){return pack.kind=="graphics";})==5,
-           "bundled index must contain five graphics packs and one code pack");
+   require(packs.size()==7 && std::count_if(packs.begin(),packs.end(),[](const auto& pack){return pack.kind=="graphics";})==6,
+           "bundled index must contain six graphics packs and one code pack");
    auto order=BundledMlGraphics::Order(config["bundle_user_order"].get<std::vector<std::string>>(),packs);
    auto names=config["bundle_user_paths"].get<std::map<std::string,std::string>>();
    for(const auto& pack:packs)names[pack.name]=pack.path.generic_string();

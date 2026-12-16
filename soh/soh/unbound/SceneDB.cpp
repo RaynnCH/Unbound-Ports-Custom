@@ -1,3 +1,4 @@
+#include "soh/ModApi/ModQuests/ModQuests.h"
 #include "SceneDB.h"
 #include "global.h" // gSaveContext
 
@@ -794,6 +795,13 @@ extern "C" const char* SceneDB_GetDisplayName(int32_t id) {
 }
 
 extern "C" const char* SceneDB_GetTitleCardTexture(int32_t id) {
+    int32_t source = ModQuests_ResolveSceneSource(id);
+    if (source != id) {
+        const auto& replacement = SceneDB::Instance->RetrieveEntry(source);
+        if (replacement.valid && !replacement.titleCardTexture.empty()) {
+            return replacement.titleCardTexture.c_str();
+        }
+    }
     const SceneDB::Entry& entry = SceneDB::Instance->RetrieveEntry(id);
     if (!entry.valid || entry.titleCardTexture.empty()) {
         return nullptr;

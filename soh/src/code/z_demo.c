@@ -2186,13 +2186,17 @@ void func_8006907C(PlayState* play) {
     }
 }
 
+extern size_t ModQuests_SelectEntranceCutscenes(const EntranceCutscene** table, size_t count);
+
 void Cutscene_HandleEntranceTriggers(PlayState* play) {
-    EntranceCutscene* entranceCutscene;
+    const EntranceCutscene* table = sEntranceCutsceneTable;
+    size_t count = ModQuests_SelectEntranceCutscenes(&table, ARRAY_COUNT(sEntranceCutsceneTable));
+    const EntranceCutscene* entranceCutscene;
     u8 requiredAge;
     s16 i;
 
-    for (i = 0; i < ARRAY_COUNT(sEntranceCutsceneTable); i++) {
-        entranceCutscene = &sEntranceCutsceneTable[i];
+    for (i = 0; i < count; i++) {
+        entranceCutscene = &table[i];
         requiredAge = entranceCutscene->ageRestriction;
         if (GameInteractor_Should(VB_ALLOW_ENTRANCE_CS_FOR_EITHER_AGE, requiredAge == 2, entranceCutscene->entrance)) {
             requiredAge = gSaveContext.linkAge;

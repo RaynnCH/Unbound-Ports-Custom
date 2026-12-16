@@ -29,9 +29,9 @@ For supported OoT ROM hashes, see [supportedHashes.json](docs/supportedHashes.js
 
 Sign and sideload the appropriate IPA using your usual Apple installation tool. Each app has its own data folder and save files.
 
-On iOS, import your supported game archives and texture packs into Unbound’s folder in Files. On tvOS, use the app’s file-transfer page to upload them from a browser on the same network. Game archives go in the game-data folder; graphics packs go in `mods` or `mods/graphics`.
+On iOS, place your OoT ROM in Unbound’s folder in Files. On tvOS, upload it as game data through the app’s file-transfer page from a browser on the same network. Open Unbound and follow the base game setup. Existing game archives also go in the game-data folder. Graphics packs go in `mods` or `mods/graphics`.
 
-For The Missing Link, provide an existing converted `MissingLink_Unbound.o2r`. New Master Quest support and the managed compatibility/UI packs are included. Bring your own base game data and Missing Link world archive. External native gameplay plugins and NEI-Store downloads are available on Android; Apple builds support texture packs and the game support compiled into the app. The in-app Missing Link HD downloader is currently Android-only.
+External native gameplay plugins and NEI-Store downloads are available on Android; Apple builds support texture packs and the game support compiled into the app. The in-app Missing Link HD downloader is currently Android-only.
 
 ## Mods and NEI-Store
 
@@ -59,11 +59,11 @@ Use a controller or the included touch controls. Controller bindings and touch l
 
 Menus and floating editors capture touch input while you’re using them, so the gameplay controls do not interfere.
 
-## The Missing Link and New Master Quest
+## Setting up ROM hacks
 
-This port also supports **The Missing Link** and **New Master Quest**. Choose the game when creating a save file; existing saves remember their game.
+After setting up the base game, open **Settings → ROM Hacks** and choose **Dawn & Dusk** or **The Missing Link**. Both use an original, unmodified **Ocarina of Time USA 1.0** ROM in `.z64`, `.n64`, or `.v64` format. On Android, select the ROM if prompted. On iOS, place it in the Unbound data folder in Files. On tvOS, upload it as game data using the transfer page.
 
-NMQ’s native overlay is included. To play ML, add its Unbound-compatible game archive to `mods`—the tested archive is named `MissingLink_Unbound.o2r`. ML’s Android code and compatibility support are managed automatically by the app. An emulator ROM patch is not a substitute for the Unbound game archive.
+Unbound downloads the selected game's patch from its creators and builds the O2R on your device. After setup finishes, close and reopen Unbound and choose the quest when creating a save. **New Master Quest** is included and can be selected as soon as base game setup is complete.
 
 ## Saves, updates, and bug reports
 

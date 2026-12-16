@@ -44,6 +44,7 @@ typedef struct {
 } MlRomFiles;
 
 // ML's files from its ROM (.z64 order, CRC checked by the caller), decompressed.
+bool Rom_UnpackDma(const uint8_t* rom, size_t size, size_t table, uint8_t* donor, size_t capacity);
 bool MlRomFiles_Load(MlRomFiles* files, const uint8_t* rom, size_t size);
 // The bytes at a ROM view path ("missinglink-rom/<view>/<index>"), or NULL if it names none.
 const MlRomFile* MlRomFiles_View(MlRomFiles* files, const char* path);

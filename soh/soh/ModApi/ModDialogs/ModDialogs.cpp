@@ -81,6 +81,12 @@ bool AskFor(const ModIdentity* mod, const char* title, const std::string& messag
         SPDLOG_INFO("[ModApi] {} asked during Fleet's asset setup, answered '{}': {}", fullTitle, yes, message);
         return true;
     }
+#if defined(__ANDROID__) || defined(__IOS__) || defined(__TVOS__)
+    // Mobile setup downloads the patch when the player selects the game in Settings.
+    if (mod->name == "missinglink" && title && std::string(title) == "Make The Missing Link") {
+        return false;
+    }
+#endif
     if (IsNobodyWatching()) {
         SPDLOG_INFO("[ModApi] {} asked with nobody watching, answered '{}': {}", fullTitle, no, message);
         return false;

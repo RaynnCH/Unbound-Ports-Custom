@@ -40,6 +40,14 @@ bool ModQuests_IsPathAsleep(const char* path);
 
 #include <string>
 #include <vector>
+#include <map>
+
+struct ModQuestEntrance {
+    int index;
+    int scene;
+    int spawn;
+    int field = -1; // Absent in older quest archives.
+};
 
 struct ModQuestDeclaration {
     std::string key;
@@ -50,6 +58,8 @@ struct ModQuestDeclaration {
     std::string logo;
     bool adoptsOriginalFiles;
     bool ocarinaSongAutosaveGuard = true;
+    std::vector<ModQuestEntrance> entrances;
+    std::map<int, std::string> sceneSources;
 };
 
 struct ModQuestWorld {
@@ -57,6 +67,7 @@ struct ModQuestWorld {
     std::string name;
 };
 
+int ModQuests_ResolveSceneSource(int scene);
 void ModQuests_Init();
 bool ModQuests_Declare(const ModQuestDeclaration& declaration, const std::string& owner,
                        const std::string& ownArchivePath);

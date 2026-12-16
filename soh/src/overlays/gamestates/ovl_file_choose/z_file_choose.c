@@ -1917,18 +1917,24 @@ static void FileChoose_DrawQuestLabelText(FileChooseContext* this, Vtx* labelVtx
 
     CLOSE_DISPS(this->state.gfxCtx);
 }
-// Reuse the approved title artwork: its two-line wordmark fits the existing disk-label inset.
+// Crop each title's wordmark to fit the existing disk-label inset.
 // UVs are in the logo's original 160x160 coordinates; installed HD replacements retain their detail.
 static bool FileChoose_DrawQuestBadge(FileChooseContext* this, Vtx* labelVtx, const char* fileQuest, u8 alpha) {
     const char* logo = ModQuests_GetFileLogo(fileQuest);
-    if (logo == NULL || strcmp(logo, "__OTR__objects/object_ml_mag/gMlTitleLogoTex") != 0) return false;
+    if (logo == NULL) return false;
+    const bool dawnDusk = strcmp(logo, "__OTR__textures/dawndusk/file_select/title_wordmark") == 0;
+    if (!dawnDusk && strcmp(logo, "__OTR__objects/object_ml_mag/gMlTitleLogoTex") != 0) return false;
+    const s16 left = dawnDusk ? 12 : 67;
+    const s16 right = dawnDusk ? 148 : 130;
+    const s16 top = dawnDusk ? 55 : 105;
+    const s16 bottom = dawnDusk ? 104 : 126;
     Vtx* vtx = Graph_Alloc(this->state.gfxCtx, 4 * sizeof(Vtx));
     for (int j = 0; j < 4; j++) {
         vtx[j] = labelVtx[0];
         vtx[j].v.ob[0] += (j & 1) ? 41 : 8;
         vtx[j].v.ob[1] -= (j & 2) ? 13 : 2;
-        vtx[j].v.tc[0] = ((j & 1) ? 130 : 67) << 5;
-        vtx[j].v.tc[1] = ((j & 2) ? 126 : 105) << 5;
+        vtx[j].v.tc[0] = ((j & 1) ? right : left) << 5;
+        vtx[j].v.tc[1] = ((j & 2) ? bottom : top) << 5;
     }
     OPEN_DISPS(this->state.gfxCtx);
     gDPPipeSync(POLY_OPA_DISP++);

@@ -233,6 +233,7 @@ tasks.register("prepareAndroidSupportAssets", Sync) {
     from("../../soh/assets/yml") { into "assets" }
     from("src/main/assets/gamecontrollerdb.txt")
     from("src/main/assets/ml-hd-download.json")
+    from("../../soh/romhacks/dawndusk.recipe")
     from("src/main/assets/fonts") { into "fonts" }
     from(mlManifestFile) { into "unbound-ml"; rename { "bundle.tsv" } }
     mlCatalog.entries.each { entry ->

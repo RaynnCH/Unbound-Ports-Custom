@@ -1252,6 +1252,12 @@ static bool MarkField(const uint8_t* mark, uint64_t size, const char* key, char 
     return false;
 }
 
+void MlPorter_RegisterServices(const SOHModApi* api) {
+    sApi = api;
+    api->PublishService("missinglink.porter.build", (void*)Porter_ServiceBuild);
+    api->PublishService("missinglink.porter.free", (void*)Porter_ServiceFree);
+}
+
 bool MlPorter_Register(const SOHModApi* api) {
     uint64_t markSize = 0, packSize = 0;
     uint8_t* mark;
@@ -1262,8 +1268,7 @@ bool MlPorter_Register(const SOHModApi* api) {
         sState = LAYER_READY;   // a host without the file services: ML runs over whatever layer it has
         return true;
     }
-    api->PublishService("missinglink.porter.build", (void*)Porter_ServiceBuild);
-    api->PublishService("missinglink.porter.free", (void*)Porter_ServiceFree);
+    MlPorter_RegisterServices(api);
 
     mark = ReadMounted(PORTER_MARK, &markSize);
     packData = ReadMounted(PORTER_PACK, &packSize);

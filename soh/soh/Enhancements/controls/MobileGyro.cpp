@@ -32,7 +32,12 @@ static std::string SourceKey(uint8_t port) {
 #endif
 }
 bool UsesController(uint8_t port) {
-    return CVarGetInteger(SourceKey(port).c_str(), 1) != 0;
+#ifdef __TVOS__
+    constexpr int defaultSource = 1; // Apple TV reads motion from a controller.
+#else
+    constexpr int defaultSource = 0; // Handhelds use their built-in gyro.
+#endif
+    return CVarGetInteger(SourceKey(port).c_str(), defaultSource) != 0;
 }
 #if defined(__IOS__) && !defined(__TVOS__)
 static SDL_Sensor* BuiltinSensor() {

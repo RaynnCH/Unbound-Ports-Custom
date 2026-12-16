@@ -50,6 +50,7 @@ uint16_t ResourceMgr_LoadTexHeightByName(char* texPath);
 char* ResourceMgr_LoadTexOrDListByName(const char* filePath);
 char* ResourceMgr_LoadPlayerAnimByName(const char* animPath);
 LinkAnimationHeader* ResourceMgr_LoadPlayerAnimAsHeader(const char* animPath);
+bool ResourceMgr_AltAnimationFitsSkeleton(const char* path, uint8_t jointCount);
 AnimationHeaderCommon* ResourceMgr_LoadAnimByName(const char* path);
 char* ResourceMgr_GetNameByCRC(uint64_t crc, char* alloc);
 Gfx* ResourceMgr_LoadGfxByCRC(uint64_t crc);

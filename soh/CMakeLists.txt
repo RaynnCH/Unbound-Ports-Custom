@@ -136,6 +136,14 @@ source_group("include" FILES ${Header_Files__include})
 # soh (root)
 file(GLOB_RECURSE soh__ CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "soh/*.c" "soh/*.cpp" "soh/*.h" "soh/*.hpp")
 
+if(ANDROID)
+    list(APPEND soh__ builtin/missinglink/ml_porter_rom.c builtin/missinglink/ml_porter_zip.c)
+endif()
+if(CMAKE_SYSTEM_NAME MATCHES "iOS|tvOS")
+    set_source_files_properties(romhacks/dawndusk.recipe PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    list(APPEND soh__ romhacks/dawndusk.recipe ios/RomHackDownload.mm)
+endif()
+
 # Add specific files that don't match the pattern
 list(APPEND soh__ ${CMAKE_CURRENT_SOURCE_DIR}/soh/Enhancements/speechsynthesizer/DarwinSpeechSynthesizer.mm)
 

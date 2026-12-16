@@ -2,6 +2,7 @@
 #include "ios/TVOSStorage.h"
 #endif
 #include "SohMenu.h"
+#include "soh/RomHacks/RomHackSetup.h"
 #include "soh/Enhancements/controls/DualScreen.h"
 #include "soh/Notification/Notification.h"
 #include "soh/Enhancements/enhancementTypes.h"
@@ -1089,6 +1090,12 @@ void SohMenu::AddMenuSettings() {
         .RaceDisable(false)
         .Options(CheckboxOptions().Tooltip("Prevent notifications from playing a sound."));
 
+#if defined(__ANDROID__) || defined(__IOS__) || defined(__TVOS__)
+    path.sidebarName = "ROM Hacks";
+    AddSidebarEntry("Settings", path.sidebarName, 1);
+    AddWidget(path, "Set up ROM hacks", WIDGET_CUSTOM)
+        .CustomFunction([](WidgetInfo&) { RomHackSetup_Draw(); });
+#endif
     // Mod Menu
     path.sidebarName = "Mod Menu";
     AddSidebarEntry("Settings", path.sidebarName, 1);

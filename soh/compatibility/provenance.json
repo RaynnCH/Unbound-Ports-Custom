@@ -27,6 +27,12 @@
       "name": "NewMasterQuest",
       "sha256": "016eaa41377660d49d862e54467c2d33f55a864b59ee2cc4261dfe3072518d21",
       "bytes": 874843
+    },
+    {
+      "name": "DawnDusk-HD-Compatibility",
+      "sha256": "564ec92ec51caf10c7b8a24291fbb597902a52fddbee7e86076aabc1f26b8e69",
+      "bytes": 26438,
+      "origin": "77 references to user-installed graphics for Dawn & Dusk"
     }
   ]
 }

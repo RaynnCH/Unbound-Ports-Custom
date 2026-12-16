@@ -16,6 +16,7 @@
 #include <soh/GameVersions.h>
 #include "resource/type/SohResourceType.h"
 #include "resource/type/Array.h"
+#include "resource/type/Animation.h"
 #include "resource/type/Skeleton.h"
 #include "resource/type/PlayerAnimation.h"
 
@@ -665,6 +666,34 @@ extern "C" int ResourceMgr_OTRSigCheck(char* imgData) {
     }
 
     return 0;
+}
+
+// A model-specific loop is optional. Check every channel it will sample before
+// handing it to SkelAnime, which indexes the clip using the skeleton's joint count.
+extern "C" bool ResourceMgr_AltAnimationFitsSkeleton(const char* path, uint8_t jointCount) {
+    std::string_view name(path);
+    if (name.starts_with("__OTR__")) {
+        name.remove_prefix(7);
+    }
+    auto manager = Ship::Context::GetRawInstance()->GetResourceManager();
+    auto clip = std::dynamic_pointer_cast<SOH::Animation>(manager->LoadResourceProcess("alt/" + std::string(name)));
+    if (!clip || clip->type != SOH::AnimationType::Normal || clip->rotationIndices.size() != jointCount) {
+        return false;
+    }
+
+    const auto& header = clip->animationData.animationHeader;
+    if (header.common.frameCount <= 0) {
+        return false;
+    }
+    for (const auto& joint : clip->rotationIndices) {
+        for (uint16_t index : { joint.x, joint.y, joint.z }) {
+            const size_t last = index + (index >= header.staticIndexMax ? header.common.frameCount - 1 : 0);
+            if (last >= clip->rotationValues.size()) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 // Load animation with explicit alt asset path checking.

@@ -18,6 +18,8 @@
 #include "soh/Enhancements/cosmetics/cosmeticsTypes.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include <assert.h>
+#include <string.h>
+#include "soh/ResourceManagerHelpers.h"
 #include "soh/OTRGlobals.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 
@@ -301,6 +303,24 @@ ShopItem sShopkeeperStores[][8] = {
       { SI_BUNNY_HOOD, -80, 52, -3 },
       { SI_SPOOKY_MASK, -80, 76, -3 } },
 };
+// Dawngrove reuses the Goron shop actor and shelf layout with its own merchandise.
+static ShopItem sDawngroveShop[8] = {
+    { SI_DEKU_SHIELD, 50, 52, -20 },    { SI_DEKU_NUTS_5, 50, 76, -20 },
+    { SI_DEKU_NUTS_10, 80, 52, -3 },    { SI_DEKU_STICK, 80, 76, -3 },
+    { SI_DEKU_SEEDS_30, -50, 52, -20 }, { SI_RED_POTION_R30, -50, 76, -20 },
+    { SI_GREEN_POTION, -80, 52, -3 },   { SI_FAIRY, -80, 76, -3 },
+};
+
+static ShopItem* EnOssan_GetStore(EnOssan* this) {
+    if (this->actor.params == OSSAN_TYPE_GORON) {
+        const char* quest = ModQuests_GetActive();
+        if (quest != NULL && strcmp(quest, "dawndusk") == 0) {
+            return sDawngroveShop;
+        }
+    }
+    return sShopkeeperStores[this->actor.params];
+}
+
 static EnOssanGetGirlAParamsFunc sShopItemReplaceFunc[] = {
     ShopItemDisp_Default,   ShopItemDisp_Default,    ShopItemDisp_Default, ShopItemDisp_Default,
     ShopItemDisp_Default,   ShopItemDisp_Default,    ShopItemDisp_Default, ShopItemDisp_Default,
@@ -1870,7 +1890,7 @@ void EnOssan_PositionSelectedItem(EnOssan* this) {
     f32 tz;
 
     i = this->cursorIndex;
-    shopItem = &sShopkeeperStores[this->actor.params][i];
+    shopItem = &EnOssan_GetStore(this)[i];
     item = this->shelfSlots[i];
 
     i2 = i >> 2;
@@ -2086,13 +2106,42 @@ void EnOssan_InitKokiriShopkeeper(EnOssan* this, PlayState* play) {
                        this->actor.world.pos.y, this->actor.world.pos.z, 0, 0, 0, FAIRY_KOKIRI);
 }
 
+// The 3DS model pack uses its own torso mesh on limb 2. Inspect the loaded
+// skeleton so a texture-only pack or another Goron model keeps its own pose.
+static s32 EnOssan_Uses3DSGoron(const SkelAnime* skel) {
+    if (skel->limbCount != 18 || skel->skeleton == NULL || skel->skeleton[1] == NULL) {
+        return false;
+    }
+
+    const StandardLimb* torso = skel->skeleton[1];
+    char* mesh = (char*)torso->dList;
+    return ResourceMgr_OTRSigCheck(mesh) &&
+           strcmp(mesh, "__OTR__objects/object_oF1d_map/gGoronSkel_layer_Opaque") == 0;
+}
+
+static const ALIGN_ASSET(2) char sGoronShopkeeper3DSAnim[] =
+    "__OTR__objects/object_mastergolon/gGoronShopkeeper3DSAnim";
+
+static void EnOssan_UpdateGoronShopAnimation(EnOssan* this, PlayState* play) {
+    AnimationHeader* animation = (AnimationHeader*)gGoronShopkeeperAnim;
+
+    EnOssan_Obj3ToSeg6(this, play);
+    if (EnOssan_Uses3DSGoron(&this->skelAnime) && ResourceMgr_IsAltAssetsEnabled() &&
+        ResourceMgr_FileAltExists(sGoronShopkeeper3DSAnim) &&
+        (this->skelAnime.animation == (void*)sGoronShopkeeper3DSAnim ||
+         ResourceMgr_AltAnimationFitsSkeleton(sGoronShopkeeper3DSAnim, this->skelAnime.limbCount))) {
+        animation = (AnimationHeader*)sGoronShopkeeper3DSAnim;
+    }
+    if (animation != this->skelAnime.animation) {
+        Animation_PlayLoop(&this->skelAnime, animation);
+    }
+}
+
 void EnOssan_InitGoronShopkeeper(EnOssan* this, PlayState* play) {
     SkelAnime_InitFlex(play, &this->skelAnime, &gGoronSkel, NULL, NULL, NULL, 0);
-    gSegments[6] = PHYSICAL_TO_VIRTUAL(play->objectCtx.status[this->objBankIndex3].segment);
-    Animation_Change(&this->skelAnime, &gGoronShopkeeperAnim, 1.0f, 0.0f, Animation_GetLastFrame(&gGoronShopkeeperAnim),
-                     0, 0.0f);
+    EnOssan_UpdateGoronShopAnimation(this, play);
     this->actor.draw = EnOssan_DrawGoronShopkeeper;
-    this->obj3ToSeg6Func = EnOssan_Obj3ToSeg6;
+    this->obj3ToSeg6Func = EnOssan_UpdateGoronShopAnimation;
 }
 
 void EnOssan_InitZoraShopkeeper(EnOssan* this, PlayState* play) {
@@ -2211,7 +2260,7 @@ void EnOssan_InitActionFunc(EnOssan* this, PlayState* play) {
         this->actor.world.pos.y += sShopkeeperPositionOffsets[this->actor.params].y;
         this->actor.world.pos.z += sShopkeeperPositionOffsets[this->actor.params].z;
 
-        items = sShopkeeperStores[this->actor.params];
+        items = EnOssan_GetStore(this);
 
         ActorShape_Init(&this->actor.shape, 0.0f, ActorShadow_DrawCircle, 20.0f);
         sInitFuncs[this->actor.params](this, play);

@@ -53,11 +53,16 @@ assert not user_path.search(strings), "Local user path in executable"
 print("PASS: standard identity; no provisioning, signing material, private bundle metadata, metadata emails, or local user paths.")
 
 with zipfile.ZipFile(app / "Unbound-MissingLink-Support.o2r") as archive:
-    assert archive.namelist() == ["manifest.json"], "Built-in support must be metadata only"
+    porter = "missinglink/porter/layer.pack"
+    assert archive.namelist() == ["manifest.json", porter], "Unexpected built-in support files"
+    root = pathlib.Path(__file__).resolve().parents[1]
+    with zipfile.ZipFile(root / "Android/native-support/missinglink.o2r") as reviewed:
+        assert archive.read(porter) == reviewed.read(porter), "Unreviewed ML conversion data"
     manifest = json.loads(archive.read("manifest.json"))
     assert "binaries" not in manifest, "Built-in support contains a native package declaration"
     assert manifest["name"] == "missinglink" and manifest["quest"]["key"] == "missinglink"
-print("PASS: built-in ML archive contains only a quest declaration.")
+assert (app / "dawndusk.recipe").read_bytes() == (root / "soh/romhacks/dawndusk.recipe").read_bytes()
+print("PASS: expected quest declaration and conversion recipes.")
 
 # Match the exact, previously approved Android data packs; never accept extra archives.
 source_support = pathlib.Path(__file__).resolve().parents[1] / "soh/compatibility"
@@ -74,4 +79,4 @@ for pack in reviewed:
         assert not any(name.startswith("bin/") for name in archive.namelist()), "Native plugin in Apple support"
     allowed_archives.add(relative)
 assert {str(path.relative_to(app)) for path in app.rglob("*.o2r")} == allowed_archives, "Unexpected archive in Apple app"
-print("PASS: five exact approved managed data packs; no native plugins or downloaded texture supplement.")
+print("PASS: exact approved managed data packs; no native plugins or downloaded texture supplement.")

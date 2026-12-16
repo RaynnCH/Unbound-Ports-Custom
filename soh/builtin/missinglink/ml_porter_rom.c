@@ -224,6 +224,29 @@ static bool Yaz0(const uint8_t* src, size_t srcSize, uint8_t* out, uint32_t size
     return true;
 }
 
+// Concatenate the cart's unpacked DMA files in table order for conversion recipes.
+bool Rom_UnpackDma(const uint8_t* rom, size_t size, size_t table, uint8_t* donor, size_t capacity) {
+    size_t written = 0;
+    for (size_t pos = table; pos <= size && size - pos >= 16; pos += 16) {
+        uint32_t vs = ReadBe32(rom + pos), ve = ReadBe32(rom + pos + 4);
+        uint32_t start = ReadBe32(rom + pos + 8), end = ReadBe32(rom + pos + 12);
+        if (!(vs | ve | start | end)) return written == capacity;
+        if (start == UINT32_MAX) continue;
+        if (start >= size || ve <= vs) return false;
+        uint32_t length = ve - vs;
+        if (end) {
+            if (end > size || end <= start || end - start < 16 || memcmp(rom + start, "Yaz0", 4)) return false;
+            length = ReadBe32(rom + start + 4);
+            if (length > capacity - written || !Yaz0(rom + start, end - start, donor + written, length)) return false;
+        } else {
+            if (length > size - start || length > capacity - written) return false;
+            memcpy(donor + written, rom + start, length);
+        }
+        written += length;
+    }
+    return false;
+}
+
 bool MlRomFiles_Load(MlRomFiles* files, const uint8_t* rom, size_t size) {
     uint32_t count = 0;
 

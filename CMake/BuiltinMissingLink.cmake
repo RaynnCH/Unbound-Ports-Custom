@@ -22,8 +22,10 @@ set(UNBOUND_ML_SUPPORT "${CMAKE_CURRENT_BINARY_DIR}/Unbound-MissingLink-Support.
 add_custom_command(OUTPUT "${UNBOUND_ML_SUPPORT}"
     COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/apple/pack_builtin_support.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/builtin/missinglink/manifest.json" "${UNBOUND_ML_SUPPORT}"
+        "${CMAKE_SOURCE_DIR}/Android/native-support/missinglink.o2r"
     DEPENDS "${CMAKE_SOURCE_DIR}/tools/apple/pack_builtin_support.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/builtin/missinglink/manifest.json"
+        "${CMAKE_SOURCE_DIR}/Android/native-support/missinglink.o2r"
     VERBATIM)
 add_custom_target(unbound_ml_support DEPENDS "${UNBOUND_ML_SUPPORT}")
 add_dependencies(soh unbound_ml_support)

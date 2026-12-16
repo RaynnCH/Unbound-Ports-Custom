@@ -907,9 +907,9 @@ void TitleCard_InitBossName(PlayState* play, TitleCardContext* titleCtx, void* t
     titleCtx->delayTimer = 0;
 }
 
-void TitleCard_InitPlaceName(PlayState* play, TitleCardContext* titleCtx, void* texture, s32 x, s32 y, s32 width,
-                             s32 height, s32 delay) {
-    switch (play->sceneNum) {
+static const char* TitleCard_GetVanillaPlaceName(s32 sceneNum) {
+    const char* texture;
+    switch (sceneNum) {
         case SCENE_DEKU_TREE:
             texture = gDekuTreeTitleCardENGTex;
             break;
@@ -1091,8 +1091,7 @@ void TitleCard_InitPlaceName(PlayState* play, TitleCardContext* titleCtx, void* 
             texture = gLonLonRanchTitleCardENGTex;
             break;
         default:
-            titleCtx->texture = NULL;
-            return;
+            return NULL;
     }
 
     static char newName[512];
@@ -1116,11 +1115,21 @@ void TitleCard_InitPlaceName(PlayState* play, TitleCardContext* titleCtx, void* 
         texture = newName;
     }
 
-    {
-        const char* customTexture = SceneDB_GetTitleCardTexture(play->sceneNum);
-        if (customTexture != NULL) {
-            texture = (void*)customTexture;
-        }
+    return texture;
+}
+
+void TitleCard_InitPlaceName(PlayState* play, TitleCardContext* titleCtx, void* texture, s32 x, s32 y, s32 width,
+                             s32 height, s32 delay) {
+    const char* customTexture = SceneDB_GetTitleCardTexture(play->sceneNum);
+    if (customTexture != NULL && strcmp(customTexture, "none") == 0) {
+        titleCtx->texture = NULL;
+        titleCtx->durationTimer = titleCtx->delayTimer = titleCtx->alpha = 0;
+        return;
+    }
+    texture = (void*)(customTexture != NULL ? customTexture : TitleCard_GetVanillaPlaceName(play->sceneNum));
+    if (texture == NULL) {
+        titleCtx->texture = NULL;
+        return;
     }
 
     titleCtx->texture = texture;

@@ -65,6 +65,7 @@ REQUIRED_BUNDLE_ITEMS=(
     "Info.plist"
     "soh.o2r"
     "Unbound-MissingLink-Support.o2r"
+    "dawndusk.recipe"
     "ManagedSupport/.bundled-mods/installed.tsv"
     "assets/config.yml"
     "assets/ntsc_1-0"

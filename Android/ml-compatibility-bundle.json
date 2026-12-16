@@ -88,6 +88,18 @@
       ],
       "content_policy": "game-overlay",
       "in_tree_source": "../../soh/compatibility/mods/NewMasterQuest.o2r"
+    },
+    {
+      "priority": 70,
+      "kind": "graphics",
+      "name": "DawnDusk-HD-Compatibility",
+      "file": "DawnDusk-HD-Compatibility.o2r",
+      "source": "DawnDusk-HD-Compatibility.o2r",
+      "sha256": "564ec92ec51caf10c7b8a24291fbb597902a52fddbee7e86076aabc1f26b8e69",
+      "bytes": 26438,
+      "legacy_sha256": [],
+      "content_policy": "references-only",
+      "in_tree_source": "../../soh/compatibility/mods/DawnDusk-HD-Compatibility.o2r"
     }
   ]
 }

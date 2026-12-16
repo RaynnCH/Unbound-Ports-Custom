@@ -40,6 +40,9 @@
 #endif
 
 #ifdef UNBOUND_BUILTIN_MISSINGLINK
+extern "C" {
+#include "builtin/missinglink/ml_porter.h"
+}
 extern "C" void UnboundMissingLink_SetApi(const SOHModApi* api);
 extern "C" void UnboundMissingLink_Init();
 #endif
@@ -473,6 +476,33 @@ std::optional<ModQuestDeclaration> ReadQuestDeclaration(const Json& manifest, co
     declaration.adoptsOriginalFiles = quest->value("adopt_original_files", false);
     declaration.ocarinaSongAutosaveGuard =
         !declaration.isRomhack || quest->value("ocarina_song_autosave_guard", true);
+    if (quest->contains("entrances")) {
+        const auto& routes = quest->at("entrances");
+        if (!declaration.isRomhack || !routes.is_array()) return std::nullopt;
+        for (const auto& route : routes) {
+            if (!route.is_array() || (route.size() != 3 && route.size() != 4) ||
+                !std::all_of(route.begin(), route.end(), [](const Json& n) {
+                    return n.is_number_integer() && n >= 0 && n <= UINT16_MAX;
+                })) {
+                SPDLOG_ERROR("[ModApi] Invalid entrance in '{}'", mod);
+                return std::nullopt;
+            }
+            declaration.entrances.push_back({route[0].get<int>(), route[1].get<int>(), route[2].get<int>(),
+                                             route.size() == 4 ? route[3].get<int>() : -1});
+        }
+    }
+    if (quest->contains("scene_sources")) {
+        const auto& sources = quest->at("scene_sources");
+        if (!declaration.isRomhack || !sources.is_array()) return std::nullopt;
+        for (const auto& source : sources) {
+            if (!source.is_array() || source.size() != 2 || !source[0].is_number_integer() ||
+                source[0] < 0 || source[0] > INT16_MAX || !source[1].is_string() ||
+                !declaration.sceneSources.emplace(source[0].get<int>(), source[1].get<std::string>()).second) {
+                SPDLOG_ERROR("[ModApi] Invalid scene source in '{}'", mod);
+                return std::nullopt;
+            }
+        }
+    }
     return declaration;
 }
 
@@ -630,15 +660,10 @@ void ModLoader_LoadMods() {
     }
 #ifdef UNBOUND_BUILTIN_MISSINGLINK
     const auto archiveManager = Ship::Context::GetRawInstance()->GetResourceManager()->GetArchiveManager();
-    const auto mounted = archiveManager->GetArchives();
-    const bool hasMissingLinkWorld = std::any_of(mounted->begin(), mounted->end(), [](const auto& archive) {
-        return std::filesystem::path(archive->GetPath()).filename() == "MissingLink_Unbound.o2r";
-    });
-    if (hasMissingLinkWorld) {
-        const auto supportPath = std::filesystem::path(Ship::Context::GetAppBundlePath()) /
-                                 "Unbound-MissingLink-Support.o2r";
-        archiveManager->AddArchive(supportPath.string());
-    }
+    // The porter needs its conversion data before the player has installed the world.
+    const auto supportPath = std::filesystem::path(Ship::Context::GetAppBundlePath()) /
+                             "Unbound-MissingLink-Support.o2r";
+    archiveManager->AddArchive(supportPath.string());
 #endif
     auto archives = Ship::Context::GetRawInstance()->GetResourceManager()->GetArchiveManager()->GetArchives();
     std::vector<NativeModPackage> packages;
@@ -760,6 +785,7 @@ void ModLoader_LoadMods() {
     }
 
 #ifdef UNBOUND_BUILTIN_MISSINGLINK
+    MlPorter_RegisterServices(ModApi_Get());
     // Quest manifests were inspected above, so registration keeps the existing per-save isolation.
     if (ModQuests_GetQuestOfMod("missinglink") != nullptr) {
         ModPermissions_RegisterBuiltinMod({ "missinglink", "built into Unbound", "builtin:missinglink", {}, nullptr });

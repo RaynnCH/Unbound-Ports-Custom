@@ -1,5 +1,6 @@
 #include "ResourceManagerHelpers.h"
 #include "soh/unbound/SceneDB.h"
+#include "soh/ModApi/ModQuests/ModQuests.h"
 #include "soh/ModApi/ModDungeons/BossRegistry.h"
 #include <libultraship/libultraship.h>
 #include "soh/resource/type/Scene.h"
@@ -27,7 +28,7 @@ Ship::IResource* OTRPlay_LoadFile(PlayState* play, const char* fileName) {
 }
 
 extern "C" void OTRPlay_SpawnScene(PlayState* play, s32 sceneId, s32 spawn) {
-    s32 sourceSceneId = BossRegistry_ResolveSceneSource(sceneId);
+    s32 sourceSceneId = ModQuests_ResolveSceneSource(BossRegistry_ResolveSceneSource(sceneId));
     SceneDB::Entry& scene = SceneDB::Instance->RetrieveEntry(sourceSceneId);
 
     if (!scene.valid) {

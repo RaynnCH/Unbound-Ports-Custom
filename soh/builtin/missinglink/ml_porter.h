@@ -6,6 +6,8 @@
 
 #include "soh/ModApi/ModApi.h"
 
+void MlPorter_RegisterServices(const SOHModApi* api);
+
 // Called first from ModInit. Returns true if a layer is mounted, so the rest of ML may start; either way it offers to
 // make the layer (or the newer one this mod carries) on the game's first frame.
 bool MlPorter_Register(const SOHModApi* api);
