@@ -217,6 +217,13 @@ void ResetSession(int32_t) {
     pendingSlot = pendingButton = pendingGear = -1;
 }
 RegisterShipInitFunc init([] {
+    // Missing Link draws counter shadows in its world pass, before the HUD capture starts.
+    auto routeCounter = [](GIVanillaBehavior, bool* should, va_list) {
+        if (DualScreen_UsingBottom() && !hudTarget && !CVarGetInteger(CVAR_SETTING("DualScreen.ShowTopHud"), 0))
+            *should = false;
+    };
+    for (auto counter : { VB_RENDER_RUPEE_COUNTER, VB_RENDER_KEY_COUNTER })
+        GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnVanillaBehavior>(counter, routeCounter);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnGameFrameUpdate>(Update);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnLoadGame>(ResetSession);
     GameInteractor::Instance->RegisterGameHook<GameInteractor::OnExitGame>(ResetSession);

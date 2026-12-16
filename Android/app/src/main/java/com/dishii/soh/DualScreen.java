@@ -34,7 +34,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
     private int armed = -1;
     private int cell, target, sequence = -1;
     private int lastReaderSession = -1;
-    private int lastGuideSession = -1;
+    private int dashboardSession = -1;
     private int navigationRequest = -1;
     private boolean controllerNavigation;
     private int pageIndex, gearCell;
@@ -60,6 +60,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
                     closeWindow();
                 }
             }
+            if (dashboardSession != state[37]) {
+                dashboardSession = state[37];
+                selectPage(0, false);
+            }
             if (pageIndex == 3 && (state[32] == 0 || state[6] < 0)) selectPage(0, false);
             if (navigating && state[1] == 0 && (pageIndex != 3 || controllerNavigation || state[33] != DualScreenGuide.MISSING_LINK)) setNavigating(false);
             if (navigationRequest < 0) navigationRequest = state[8];
@@ -72,11 +76,6 @@ final class DualScreen implements DisplayManager.DisplayListener {
                 if (state[6] >= 0 && state[7] > 0 && sequence != state[7] && activity.dualScreenPixels(frame)) {
                     bitmap.setPixels(frame, 0, FRAME_WIDTH, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
                     sequence = state[7];
-                }
-                if (state[33] == DualScreenGuide.MISSING_LINK && state[32] != 0 && state[6] >= 0 &&
-                        sequence > 0 && state[38] == 0 && lastGuideSession != state[37]) {
-                    lastGuideSession = state[37];
-                    selectPage(3, false);
                 }
                 window.updateGuide();
                 window.dashboard.invalidate();
