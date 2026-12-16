@@ -4,7 +4,7 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <imgui.h>
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
 #include "soh/ShipInit.hpp"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/controls/ControllerHud.h"
@@ -16,7 +16,9 @@
 #include <ship/window/gui/GuiWindow.h>
 #include <fast/Fast3dWindow.h>
 #include <fast/interpreter.h>
+#ifdef __ANDROID__
 #include <jni.h>
+#endif
 #include <array>
 #include <atomic>
 #include <mutex>
@@ -81,8 +83,8 @@ constexpr int MapWidth = 320 * MapScale, MapHeight = 240 * MapScale;
 std::array<uint8_t, MapWidth * MapHeight * 4> mapPixels{};
 std::string sceneName;
 std::array<uint16_t, Width * Height> rawPixels{};
-std::array<jint, Width * Height> pixels{};
-std::array<jint, 49> status{};
+std::array<int32_t, Width * Height> pixels{};
+std::array<int32_t, 51> status{};
 bool waitingForFirstControl = false;
 bool openingCutscene = false;
 std::array<std::string, 7> labels;
@@ -192,6 +194,10 @@ void Update() {
     status[4] = targets;
     status[5] = result;
     status[6] = gPlayState && gSaveContext.gameMode == GAMEMODE_NORMAL && Supported() ? gPlayState->sceneNum : -1;
+    // Only the ten mapped dungeon scenes load room minimaps in Missing Link.
+    status[49] = status[6] >= SCENE_DEKU_TREE && status[6] <= SCENE_ICE_CAVERN && gMapData &&
+                 gMapData->dgnMinimapCount[status[6]] > 0 && gPlayState->interfaceCtx.mapSegment[0] &&
+                 DualScreen_ShowMap();
     sceneName = status[6] >= 0 ? SceneDB_GetDisplayName(status[6]) : "";
     if (menuFocusAccepted)
         ++status[8];
@@ -217,9 +223,12 @@ void ResetSession(int32_t) {
     pendingSlot = pendingButton = pendingGear = -1;
 }
 RegisterShipInitFunc init([] {
+#if defined(__IOS__) && !defined(__TVOS__)
+    SOHDuoStartDashboard();
+#endif
     // Missing Link draws counter shadows in its world pass, before the HUD capture starts.
     auto routeCounter = [](GIVanillaBehavior, bool* should, va_list) {
-        if (DualScreen_UsingBottom() && !hudTarget && !CVarGetInteger(CVAR_SETTING("DualScreen.ShowTopHud"), 0))
+        if (!hudTarget && DualScreen_HidesWorldHud())
             *should = false;
     };
     for (auto counter : { VB_RENDER_RUPEE_COUNTER, VB_RENDER_KEY_COUNTER })
@@ -234,6 +243,9 @@ extern "C" int DualScreen_HudTarget() {
 }
 extern "C" int DualScreen_UsingBottom() {
     return enabled && surface && gameSupported;
+}
+extern "C" int DualScreen_HidesWorldHud() {
+    return DualScreen_UsingBottom() && !CVarGetInteger(CVAR_SETTING("DualScreen.ShowTopHud"), 0);
 }
 extern "C" int DualScreen_MirrorHud() {
     return capturing && CVarGetInteger(CVAR_SETTING("DualScreen.ShowTopHud"), 0);
@@ -283,6 +295,16 @@ extern "C" void DualScreen_DrawMap(PlayState* play) {
     // Compass arrows use projected vertices, unlike the map texture rectangle.
     gSPViewport(OVERLAY_DISP++, &play->interfaceCtx.view.vp);
     gDPSetScissor(OVERLAY_DISP++, G_SC_NON_INTERLACE, 0, 0, 320, 240);
+#if defined(__IOS__) && !defined(__TVOS__)
+    // Metal loads the previous contents on a render-target switch. Start a new minimap
+    // before drawing the current room and Link's position.
+    gDPPipeSync(OVERLAY_DISP++);
+    gDPSetCycleType(OVERLAY_DISP++, G_CYC_FILL);
+    gDPSetFillColor(OVERLAY_DISP++, 0);
+    gDPFillRectangle(OVERLAY_DISP++, 0, 0, 319, 239);
+    gDPPipeSync(OVERLAY_DISP++);
+    Gfx_SetupDL_39Overlay(play->state.gfxCtx);
+#endif
     CLOSE_DISPS(play->state.gfxCtx);
     mapBounds = {};
     Minimap_Draw(play);
@@ -302,7 +324,9 @@ extern "C" void DualScreen_BeginHud(PlayState* play) {
         }
         framebuffer = interpreter->CreateFixedScaledFrameBuffer(Width, Height, 320, 240);
         mapFramebuffer = interpreter->CreateFixedScaledFrameBuffer(MapWidth, MapHeight, 320, 240);
+#ifdef __ANDROID__
         Fast::SetAlphaCaptureTarget(mapFramebuffer);
+#endif
     }
     DualScreen_Bottom(play);
     // Pause pages move the HUD and suppress the minimap. Keep the last gameplay snapshot.
@@ -315,7 +339,7 @@ extern "C" void DualScreen_BeginHud(PlayState* play) {
     gDPPipeSync(OVERLAY_DISP++);
     Gfx_SetupDL_39Overlay(play->state.gfxCtx);
     gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-    const bool items = focused && requestedPage != 0;
+    const bool items = requestedPage == 1 || (focused && requestedPage != 0);
     capturedPage = requestedPage == 2 ? 2 : items ? 1 : 0;
     if (capturedPage == 2) {
         if (dollFramebuffer < 0) {
@@ -338,26 +362,14 @@ extern "C" void DualScreen_BeginHud(PlayState* play) {
         gSPWideTextureRectangle(OVERLAY_DISP++, x*4, y*4, (x+64)*4, (y+26)*4, G_TX_RENDERTILE, 0, 0, 1280, 1260);
     }
     if (!capturedPage && dungeonItemIndex < 0) {
-        // The overworld map doesn't use the pause menu's floor selector. Sample the center parchment
-        // at the same height so the active texture pack supplies the fill.
+        // One uninterrupted swath of the active map parchment, inside the original beveled frame.
         for (int row = 0; row < 5; ++row) {
             const int tileY = 80 + row * 26;
-            const int top = std::max(96, tileY), bottom = std::min(202, tileY + 26);
-            gDPLoadTextureBlock(OVERLAY_DISP++, KaleidoScope_LowerPageTile(false, 5 + row), G_IM_FMT_IA, G_IM_SIZ_8b,
+            const int top = std::max(97, tileY), bottom = std::min(202, tileY + 26);
+            gDPLoadTextureBlock(OVERLAY_DISP++, KaleidoScope_LowerPageTile(0, 5 + row), G_IM_FMT_IA, G_IM_SIZ_8b,
                                 80, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 0, 0, 0, 0);
-            gSPWideTextureRectangle(OVERLAY_DISP++, 73*4, top*4, 126*4, bottom*4, G_TX_RENDERTILE,
-                                    0, (top - tileY)*1260/32, 1280, 1260);
-        }
-    }
-    if (!capturedPage && dungeonItemIndex < 0) {
-        // Replace the inset slot strip with parchment from the same row of the active map artwork.
-        for (int row = 1; row < 5; ++row) {
-            const int tileY = 80 + row * 26;
-            const int top = std::max(118, tileY), bottom = std::min(194, tileY + 26);
-            gDPLoadTextureBlock(OVERLAY_DISP++, KaleidoScope_LowerPageTile(false, 5 + row), G_IM_FMT_IA, G_IM_SIZ_8b,
-                                80, 32, 0, G_TX_CLAMP, G_TX_CLAMP, 0, 0, 0, 0);
-            gSPWideTextureRectangle(OVERLAY_DISP++, 213*4, top*4, 239*4, bottom*4, G_TX_RENDERTILE,
-                                    32*32, (top - tileY)*1260/32, 1280, 1260);
+            gSPWideTextureRectangle(OVERLAY_DISP++, 73*4, top*4, 247*4, bottom*4, G_TX_RENDERTILE,
+                                    0, (top - tileY)*1260/32, (80 << 10) / 174, 1260);
         }
     } else if (!capturedPage) {
         if (previewFloor >= 0) {
@@ -400,6 +412,7 @@ extern "C" void DualScreen_BeginHud(PlayState* play) {
     }
     {
         std::lock_guard lock(snapshotMutex);
+        status[50] = ControllerHud_IsActive() ? CVarGetInteger(CVAR_SETTING("ControllerHud.Style"), 0) : 0;
         status[30] = (gSaveContext.healthCapacity > 0xA0 ? 10 : 0) + (gSaveContext.isMagicAcquired ? 8 : 0);
         for (int i = 0; i < 7; ++i) {
             int16_t x = 0, y = 0, size = 0;
@@ -490,7 +503,19 @@ extern "C" void DualScreen_PublishFrame() {
             }
     }
     if (!capturedPage && previewFloor < 0 && mw > 0 && mh > 0) {
+#ifdef __ANDROID__
         Fast::ReadAlphaCapture(MapWidth, MapHeight, mapPixels.data());
+#else
+        static std::array<uint16_t, MapWidth * MapHeight> metalMap{};
+        interpreter->GetCurrentRenderingAPI()->ReadFramebufferToCPU(mapFramebuffer, MapWidth, MapHeight, metalMap.data());
+        for (size_t i = 0; i < metalMap.size(); ++i) {
+            const auto color = metalMap[i];
+            mapPixels[4*i] = ((color >> 11) & 31) * 255 / 31;
+            mapPixels[4*i+1] = ((color >> 6) & 31) * 255 / 31;
+            mapPixels[4*i+2] = ((color >> 1) & 31) * 255 / 31;
+            mapPixels[4*i+3] = color >> 1 ? 255 : 0;
+        }
+#endif
         // Dungeon artwork starts its item column at x=213. Keep a gutter to its left.
         const int mapLeft = dungeonItemIndex >= 0 ? 126 : 78, mapRight = dungeonItemIndex >= 0 ? 209 : 242;
         const float scale = std::min(static_cast<float>(mapRight - mapLeft) / mw, 94.f / mh) * 4;
@@ -529,6 +554,46 @@ extern "C" void DualScreen_PublishFrame() {
     ++status[7];
     readPending = false;
 }
+extern "C" void DualScreen_SetSurface(bool ready) {
+    surface = ready;
+    if (!ready) {
+        focusRequest = focused = false;
+        menuFocusWaitFrames = 0;
+        releaseInput = true;
+    }
+}
+extern "C" void DualScreen_SetFocus(bool value, bool controller) {
+    if (controllerFocus.exchange(value && controller) && !controller)
+        releaseInput = true;
+    focusRequest = value;
+    if (!value) {
+        focused = false;
+        menuFocusWaitFrames = 0;
+    }
+}
+extern "C" void DualScreen_SetFloor(int slot) { floorRequest = slot; }
+extern "C" void DualScreen_SetPage(int page) { requestedPage = page; }
+extern "C" void DualScreen_SetRotate(int delta) { dollYaw.fetch_add(delta); }
+extern "C" void DualScreen_SetGear(int cell, int scene) {
+    std::lock_guard lock(commandMutex);
+    pendingGear = cell;
+    gearScene = scene;
+}
+extern "C" void DualScreen_SetAssign(int slot, int button, int scene) {
+    std::lock_guard lock(commandMutex);
+    pendingSlot = slot;
+    pendingButton = button;
+    pendingScene = scene;
+}
+#ifndef __ANDROID__
+extern "C" void DualScreen_ReadDashboard(int32_t* state, int32_t* frame, int lastFrame, char* title, size_t capacity) {
+    std::lock_guard lock(snapshotMutex);
+    std::copy(status.begin(), status.end(), state);
+    if (status[7] > 0 && status[7] != lastFrame && frame)
+        std::copy(pixels.begin(), pixels.end(), frame);
+    if (capacity) snprintf(title, capacity, "%s", sceneName.c_str());
+}
+#else
 extern "C" JNIEXPORT jintArray JNICALL Java_com_dishii_soh_MainActivity_dualScreenState(JNIEnv* env, jobject) {
     std::lock_guard lock(snapshotMutex);
     auto array = env->NewIntArray(status.size());
@@ -566,38 +631,30 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_dishii_soh_MainActivity_dualS
     return array;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenSurface(JNIEnv*, jobject, jboolean ready) {
-    surface = ready;
-    if (!ready) {
-        focusRequest = focused = false;
-        menuFocusWaitFrames = 0;
-        releaseInput = true;
-    }
+    DualScreen_SetSurface(ready);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenFocus(JNIEnv*, jobject, jboolean value, jboolean controller) {
-    if (controllerFocus.exchange(value && controller) && !controller)
-        releaseInput = true;
-    focusRequest = value;
-    if (!value) {
-        focused = false;
-        menuFocusWaitFrames = 0;
-    }
+    DualScreen_SetFocus(value, controller);
 }
-extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenFloor(JNIEnv*, jobject, jint slot) { floorRequest = slot; }
-extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenPage(JNIEnv*, jobject, jint page) { requestedPage = page; }
-extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenRotate(JNIEnv*, jobject, jint delta) { dollYaw.fetch_add(delta); }
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenFloor(JNIEnv*, jobject, jint slot) {
+    DualScreen_SetFloor(slot);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenPage(JNIEnv*, jobject, jint page) {
+    DualScreen_SetPage(page);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenRotate(JNIEnv*, jobject, jint delta) {
+    DualScreen_SetRotate(delta);
+}
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenGear(JNIEnv*, jobject, jint cell, jint scene) {
-    std::lock_guard lock(commandMutex);
-    pendingGear = cell;
-    gearScene = scene;
+    DualScreen_SetGear(cell, scene);
 }
-extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenAssign(JNIEnv*, jobject, jint slot,
-                                                                                    jint button, jint scene) {
-    std::lock_guard lock(commandMutex);
-    pendingSlot = slot;
-    pendingButton = button;
-    pendingScene = scene;
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_dualScreenAssign(JNIEnv*, jobject, jint slot, jint button, jint scene) {
+    DualScreen_SetAssign(slot, button, scene);
 }
+
+#endif
 #else
+extern "C" int DualScreen_HidesWorldHud() { return 0; }
 extern "C" int DualScreen_MirrorHud() { return 0; }
 extern "C" int DualScreen_HudTarget() {
     return 0;
@@ -626,7 +683,7 @@ extern "C" void DualScreen_PublishFrame() {
 #endif
 
 void DrawDualScreenOptions() {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
     bool value = CVarGetInteger(CVAR_SETTING("DualScreen.Enabled"), 0);
     bool changed = ImGui::Checkbox("Enable Dual Screen", &value);
     if (changed)
@@ -669,8 +726,12 @@ void DrawDualScreenOptions() {
                        "to pause and assign with the controller. A confirms; B goes back.");
     ImGui::TextWrapped("Supports Ocarina of Time, Master Quest, New Master Quest and The Missing Link.");
     ImGui::EndDisabled();
+#ifdef __IOS__
+    ImGui::TextWrapped(surface ? "Dashboard available on the open display." : "Unfold the phone to show the dashboard.");
+#else
     ImGui::TextWrapped(surface ? "Lower display connected."
                                : "Waiting for a second display. The regular HUD stays available.");
+#endif
     if (changed)
         Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
 #endif

@@ -1,7 +1,7 @@
 #include "global.h"
 #include "vt.h"
 #include "soh/Enhancements/controls/DualScreen.h"
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
 void DualScreen_MapBounds(int x, int y, int w, int h);
 #endif
 #include "objects/gameplay_keep/gameplay_keep.h"
@@ -872,7 +872,7 @@ void Minimap_Draw(PlayState* play) {
                             sValue = 96 << 5;
                         }
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
                         DualScreen_MapBounds(dgnMiniMapX, dgnMiniMapY, 96, 85);
 #endif
                         gSPWideTextureRectangle(OVERLAY_DISP++, dgnMiniMapX << 2, dgnMiniMapY << 2,
@@ -962,7 +962,7 @@ void Minimap_Draw(PlayState* play) {
                         sValue = gMapData->owMinimapWidth[mapIndex] << 5;
                     }
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
                     DualScreen_MapBounds(oWMiniMapX, oWMiniMapY, gMapData->owMinimapWidth[mapIndex], gMapData->owMinimapHeight[mapIndex]);
 #endif
                     gSPWideTextureRectangle(OVERLAY_DISP++, oWMiniMapX << 2, oWMiniMapY << 2,

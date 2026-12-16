@@ -2335,7 +2335,7 @@ void Player_DrawPauseImpl(PlayState* play, void* gameplayKeep, void* linkObject,
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
 // Render an independent pause pose from the loaded player's skeleton and object banks.
 void Player_DrawDashboardDoll(PlayState* play, int framebuffer, s16 yaw) {
     Player* player = GET_PLAYER(play);

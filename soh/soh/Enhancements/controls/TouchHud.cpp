@@ -38,6 +38,14 @@ std::atomic<int> rightX{0}, rightY{0};
 std::mutex layoutMutex;
 std::array<TouchHud::Anchor, 10> anchors;
 void Reset() { held = pending = 0; pendingMap = mapPressed = pendingNavi = naviPressed = false; stickX = stickY = rightX = rightY = 0; }
+bool AcceptsTouchInput() {
+#if defined(__IOS__) && !defined(__TVOS__)
+    // The Duo dashboard draws the inventory HUD while the upper touch controls still steer Link.
+    return active && !regularHudVisible && !(state.load() & 1);
+#else
+    return TouchHud_IsActive();
+#endif
+}
 bool ManualJumpActive() {
     return CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"), 0) &&
            !CVarGetInteger(CVAR_SETTING("DisableChanges"), 0);
@@ -106,7 +114,7 @@ extern "C" int TouchHud_SetRightStick(int x, int y) {
     return 1;
 }
 extern "C" uint32_t TouchHud_RightStick(int8_t* x, int8_t* y) {
-    if (!TouchHud_IsActive()) return 0;
+    if (!AcceptsTouchInput()) return 0;
     int style = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle);
     if (style != 1 && style != 2) return 0;
     const auto result = TouchHud::RouteRightStick(style, (state.load() & 128) != 0,
@@ -186,16 +194,16 @@ extern "C" int TouchHud_ItemRect(int slot, int16_t* x, int16_t* y, int16_t* size
     return true;
 }
 extern "C" uint32_t TouchHud_Buttons() {
-    if (!TouchHud_IsActive()) { Reset(); return 0; }
+    if (!AcceptsTouchInput()) { Reset(); return 0; }
     mapPressed = pendingMap.exchange(false);
     naviPressed = pendingNavi.exchange(false);
     return TouchHud::OcarinaButtons(held.load() | pending.exchange(0), (state.load() & 128) != 0,
                                    CVarGetInteger(CVAR_SETTING("CustomOcarina.Enabled"), 0) != 0);
 }
-extern "C" int TouchHud_MapPressed() { return TouchHud_IsActive() && mapPressed.exchange(false); }
-extern "C" int TouchHud_NaviPressed() { return TouchHud_IsActive() && naviPressed.exchange(false); }
+extern "C" int TouchHud_MapPressed() { return AcceptsTouchInput() && mapPressed.exchange(false); }
+extern "C" int TouchHud_NaviPressed() { return AcceptsTouchInput() && naviPressed.exchange(false); }
 extern "C" void TouchHud_Stick(int8_t* x, int8_t* y) {
-    if (!TouchHud_IsActive()) return;
+    if (!AcceptsTouchInput()) return;
     if (stickX != 0 || stickY != 0) { *x = stickX; *y = stickY; }
 }
 #else

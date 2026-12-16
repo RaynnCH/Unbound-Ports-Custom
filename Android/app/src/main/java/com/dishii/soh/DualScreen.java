@@ -28,7 +28,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
     private final DisplayManager displays;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private DashboardWindow window;
-    private int[] state = new int[49];
+    private int[] state = new int[51];
     private String[] labels = { "C-left", "C-down", "C-right", "D-up", "D-down", "D-left", "D-right" };
     private boolean resumed, navigating, selectingTarget;
     private int armed = -1;
@@ -46,6 +46,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             if (!resumed) return;
+            int previousFirstPage = firstPage();
             state = activity.dualScreenState();
             if (state[6] < 0 || state[7] == 0) sequence = -1;
             labels = activity.dualScreenLabels();
@@ -60,7 +61,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
                     closeWindow();
                 }
             }
-            if (dashboardSession != state[37]) {
+            if (dashboardSession != state[37] || pageIndex < firstPage() ||
+                    (!navigating && previousFirstPage != firstPage())) {
                 dashboardSession = state[37];
                 selectPage(0, false);
             }
@@ -115,6 +117,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
         if (window != null) { DashboardWindow old = window; window = null; old.dismiss(); }
         sequence = -1;
     }
+    private int firstPage() {
+        return state[33] == DualScreenGuide.MISSING_LINK && state[49] == 0 ? 1 : 0;
+    }
+    private int pageCount() {
+        return (state[32] != 0 ? 4 : 3) - firstPage();
+    }
     private void setNavigating(boolean value) {
         setNavigation(value, false);
     }
@@ -123,6 +131,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
     }
     private void selectPage(int page, boolean controller) {
         boolean value = page != 0 || controller;
+        page = Math.max(page, firstPage());
         if (page == 3 && state[32] == 0) return;
         if (page != pageIndex) {
             selectingTarget = false;
@@ -203,8 +212,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
                 case KeyEvent.KEYCODE_BUTTON_L1:
                 case KeyEvent.KEYCODE_BUTTON_R1:
                     if (event.getRepeatCount() == 0) {
-                        int count = state[32] != 0 ? 4 : 3;
-                        int next = Math.floorMod(pageIndex + (code == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1), count);
+                        int next = firstPage() + Math.floorMod(pageIndex - firstPage() +
+                                (code == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1), pageCount());
                         selectPage(next, true);
                     }
                     break;
@@ -260,7 +269,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
                 guide = new DualScreenGuide(activity, getContext(), guideQuest, guideFile, state[6],
                         guideSession != lastReaderSession);
                 lastReaderSession = guideSession;
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, Math.round(dashboard.top + 265*dashboard.scale));
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, Math.round(dashboard.top + dashboard.page.bottom * dashboard.scale));
                 root.addView(guide, lp);
             }
             if (guide != null) guide.updateScene(state[6]);
@@ -318,14 +327,16 @@ final class DualScreen implements DisplayManager.DisplayListener {
         // Coordinates in the native HUD capture, and their destinations on the touch screen.
         private final RectF pageSource = new RectF(64, 80, 256, 210);
         // The pause artwork is three 80x32 tiles across and five tiles tall.
-        private final RectF page = new RectF(32, 265 - 256 * (160f / 240), 288, 265);
+        private static final float PAGE_BOTTOM = 262;
+        private final RectF page = new RectF(32, PAGE_BOTTOM - 256 * (160f / 240), 288, PAGE_BOTTOM);
         private static final float TAB_TOP = 267;
         private final Rect sourcePixels = new Rect();
-        private final float hudScale = 1.5f;
+        private boolean vanillaHud() { return state[50] == 0; }
+        private float hudScale() { return vanillaHud() ? .95f : 1.5f; }
         private final float meterScale = 1f;
         private float meterY(float y) { return 1 + (y - 17) * meterScale; }
-        private float hudX(float x) { return x < 160 ? x * hudScale : 320 - (320 - x) * hudScale; }
-        private float hudY(float y) { return (y - 17) * hudScale; }
+        private float hudX(float x) { return x < 160 ? x * hudScale() : 320 - (320 - x) * hudScale(); }
+        private float hudY(float y) { return (y - (vanillaHud() ? 0 : 17)) * hudScale(); }
         private float pageX(float x) { return page.left + (x - pageSource.left) * page.width() / pageSource.width(); }
         private float pageY(float y) { return page.top + (y - pageSource.top) * page.height() / pageSource.height(); }
         private void drawCapture(Canvas c, int x, int y, int right, int bottom, RectF dest) {
@@ -338,15 +349,14 @@ final class DualScreen implements DisplayManager.DisplayListener {
             boolean first = left == 0;
             // Scaling around opposite edges makes the two source halves overlap.
             // Reserve enough of the destination for both rows of ten hearts.
-            c.clipRect(first ? 0 : 202, 0, first ? 202 : 320, 240);
-            if (first && layoutDpad()) {
+            if (first) {
                 c.translate(12, meterY(0));
                 c.scale(meterScale, meterScale);
             } else {
-                c.translate(first ? 0 : 320 * (1 - hudScale), hudY(0));
-                c.scale(hudScale, hudScale);
+                c.translate(320 - 320 * hudScale(), hudY(0));
+                c.scale(hudScale(), hudScale());
             }
-            c.clipRect(left, 0, right, 115);
+            c.clipRect(first ? 0 : vanillaHud() ? 150 : 218, 0, right, 115);
             c.clipRect(63, 79, 257, 211, android.graphics.Region.Op.DIFFERENCE);
             c.drawBitmap(bitmap, null, new RectF(0, 0, 320, 240), paint);
             c.restore();
@@ -358,11 +368,15 @@ final class DualScreen implements DisplayManager.DisplayListener {
             int up = 9 + 3 * 3, down = up + 3;
             if (state[up + 1] < 120) return false;
             dpadSource.set(0, state[up + 1] - 1, 63, state[down + 1] + state[down + 2] + 3);
-            float metersBottom = meterY(30 + state[30]);
+            // WWHD reserves both heart rows and the magic meter even on a new file.
+            float metersBottom = meterY(30 + (state[50] == 2 ? 18 : state[30]));
             float available = page.top - metersBottom;
             float factor = Math.min(1.8f, (available - 4) / dpadSource.height());
             float y = metersBottom + (available - dpadSource.height() * factor) / 2;
-            float x = hudX(state[up] + state[up + 2] / 2f) - (state[up] + state[up + 2] / 2f) * factor;
+            float nativeCenter = state[up] + state[up + 2] / 2f;
+            // The Restoration cluster is centered at 57 in the dashboard coordinate system.
+            float center = nativeCenter * 1.5f;
+            float x = center - (nativeCenter - dpadSource.left) * factor;
             dpadDest.set(x, y, x + dpadSource.width() * factor, y + dpadSource.height() * factor);
             return true;
         }
@@ -371,11 +385,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
             float x = state[offset], y = state[offset + 1], size = state[offset + 2];
             if (index >= 3 && layoutDpad()) {
                 float factor = dpadDest.width() / dpadSource.width();
-                float left = dpadDest.left + x * factor;
+                float left = dpadDest.left + (x - dpadSource.left) * factor;
                 float top = dpadDest.top + (y - dpadSource.top) * factor;
                 return new RectF(left, top, left + size * factor, top + size * factor);
             }
-            return new RectF(hudX(x), hudY(y), hudX(x) + size * hudScale, hudY(y + size));
+            return new RectF(hudX(x), hudY(y), hudX(x) + size * hudScale(), hudY(y + size));
         }
         private int hitSlot(float x, float y) {
             int nearest = -1;
@@ -403,9 +417,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
                 canvas.drawColor(bitmap.getPixel(0, 0));
                 drawHudHalf(canvas, 0, 160);
                 drawHudHalf(canvas, 160, 320);
-                if (layoutDpad()) drawCapture(canvas, 0, (int) dpadSource.top, 63, (int) dpadSource.bottom, dpadDest);
+                if (layoutDpad()) {
+                    drawCapture(canvas, (int) dpadSource.left, (int) dpadSource.top,
+                            (int) dpadSource.right, (int) dpadSource.bottom, dpadDest);
+                }
                 // Crop the native counter tightly so its backing cannot cover either heart row.
-                drawCapture(canvas, 25, 212, 68, 234, new RectF(235, walletTop, 269.4f, walletTop + 17.6f));
+                drawCapture(canvas, 25, 212, 68, 234, new RectF(page.right - 34.4f, walletTop, page.right, walletTop + 17.6f));
                 drawCapture(canvas, 64, 80, 256, 210, page);
                 paint.setTypeface(android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD));
                 if (pageIndex == 0 && state[31] == 0) floors(canvas,0,0);
@@ -439,9 +456,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
                     }
                     paint.setStyle(Paint.Style.FILL);
                 }
-                int count = state[32] != 0 ? 4 : 3;
+                int count = pageCount();
                 float width = 304f/count;
-                for (int i=0; i<count; ++i) tab(canvas, TAB_NAMES[i], 8+i*width, width-3, pageIndex==i);
+                for (int i=0; i<count; ++i) tab(canvas, TAB_NAMES[firstPage()+i], 8+i*width, width-3, pageIndex==firstPage()+i);
             } else loadingIcon.draw(canvas);
             canvas.restore();
         }
@@ -504,7 +521,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
             }
             if (action != MotionEvent.ACTION_UP || sequence <= 0 || state[6] < 0) return true;
             if (y >= TAB_TOP && y <= 286 && x >= 8 && x < 312) {
-                int next = (int)((x-8)*(state[32]!=0?4:3)/304);
+                int next = firstPage() + (int)((x-8)*pageCount()/304);
                 if (state[1] != 0 || next == 0) selectPage(next, false);
                 return true;
             }
@@ -526,7 +543,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
                 invalidate();
                 return true;
             }
-            if (!navigating || !page.contains(x, y)) return true;
+            if (pageIndex != 1 || !page.contains(x, y)) return true;
             x = pageSource.left + (x - page.left) * pageSource.width() / page.width();
             y = pageSource.top + (y - page.top) * pageSource.height() / page.height();
             if (x >= 82 && x < 238 && y >= 97 && y < 197) {

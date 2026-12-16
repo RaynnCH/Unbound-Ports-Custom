@@ -262,7 +262,7 @@ index 66bf70d0..210e9aab 100644
  endif()
  
 diff --git a/src/fast/Fast3dGui.cpp b/src/fast/Fast3dGui.cpp
-index 3d835f39..a450b04f 100644
+index 3d835f39..6ea8268c 100644
 --- a/src/fast/Fast3dGui.cpp
 +++ b/src/fast/Fast3dGui.cpp
 @@ -9,6 +9,7 @@
@@ -336,9 +336,26 @@ index 3d835f39..a450b04f 100644
              break;
  #ifdef ENABLE_DX11
          case WindowBackend::FAST3D_DXGI_DX11:
-@@ -358,8 +387,14 @@ void Fast3dGui::CalculateGameViewport() {
+@@ -341,6 +370,12 @@ void Fast3dGui::DrawFloatingWindows() {
+     }
+ }
+
++#ifdef __IOS__
++#include <TargetConditionals.h>
++#endif
++#if defined(__IOS__) && !TARGET_OS_TV
++extern "C" bool SOHDuoUsesSplitViewport();
++#endif
+ void Fast3dGui::CalculateGameViewport() {
+     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+@@ -357,9 +392,18 @@ void Fast3dGui::CalculateGameViewport() {
+     mainPos.x -= mTemporaryWindowPos.x;
      mainPos.y -= mTemporaryWindowPos.y;
      ImVec2 size = ImGui::GetContentRegionAvail();
++#if defined(__IOS__) && !TARGET_OS_TV
++    if (SOHDuoUsesSplitViewport()) size.y = floorf(size.y * .5f);
++#endif
      const auto interpreter = mInterpreter.lock().get();
 -    interpreter->mCurDimensions.width = (uint32_t)(size.x * mInterpreter.lock()->mCurDimensions.internal_mul);
 -    interpreter->mCurDimensions.height = (uint32_t)(size.y * mInterpreter.lock()->mCurDimensions.internal_mul);
@@ -353,15 +370,18 @@ index 3d835f39..a450b04f 100644
      interpreter->mGameWindowViewport.x = (int16_t)mainPos.x;
      interpreter->mGameWindowViewport.y = (int16_t)mainPos.y;
      interpreter->mGameWindowViewport.width = (int16_t)size.x;
-@@ -413,6 +448,7 @@ void Fast3dGui::DrawGame() {
+@@ -413,6 +457,10 @@ void Fast3dGui::DrawGame() {
  
      ImVec2 mainPos = ImGui::GetWindowPos();
      ImVec2 size = ImGui::GetContentRegionAvail();
++#if defined(__IOS__) && !TARGET_OS_TV
++    if (SOHDuoUsesSplitViewport()) size.y = floorf(size.y * .5f);
++#endif
 +    const ImVec2 availableSize = size;
      ImVec2 pos = ImVec2(0, 0);
      const auto interpreter = mInterpreter.lock().get();
  
-@@ -452,6 +488,13 @@ void Fast3dGui::DrawGame() {
+@@ -452,6 +500,13 @@ void Fast3dGui::DrawGame() {
                            float(interpreter->mCurDimensions.height) * factor);
          }
      }

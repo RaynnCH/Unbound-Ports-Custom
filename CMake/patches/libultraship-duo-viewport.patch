@@ -1,0 +1,35 @@
+--- a/src/fast/Fast3dGui.cpp
++++ b/src/fast/Fast3dGui.cpp
+@@ -370,6 +370,12 @@
+     }
+ }
+ 
++#ifdef __IOS__
++#include <TargetConditionals.h>
++#endif
++#if defined(__IOS__) && !TARGET_OS_TV
++extern "C" bool SOHDuoUsesSplitViewport();
++#endif
+ void Fast3dGui::CalculateGameViewport() {
+     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+@@ -386,6 +392,9 @@
+     mainPos.x -= mTemporaryWindowPos.x;
+     mainPos.y -= mTemporaryWindowPos.y;
+     ImVec2 size = ImGui::GetContentRegionAvail();
++#if defined(__IOS__) && !TARGET_OS_TV
++    if (SOHDuoUsesSplitViewport()) size.y = floorf(size.y * .5f);
++#endif
+     const auto interpreter = mInterpreter.lock().get();
+ #ifdef __IOS__
+     const ImVec2 framebufferScale(std::max(1.0f, mImGuiIo->DisplayFramebufferScale.x),
+@@ -448,6 +457,9 @@
+ 
+     ImVec2 mainPos = ImGui::GetWindowPos();
+     ImVec2 size = ImGui::GetContentRegionAvail();
++#if defined(__IOS__) && !TARGET_OS_TV
++    if (SOHDuoUsesSplitViewport()) size.y = floorf(size.y * .5f);
++#endif
+     const ImVec2 availableSize = size;
+     ImVec2 pos = ImVec2(0, 0);
+     const auto interpreter = mInterpreter.lock().get();

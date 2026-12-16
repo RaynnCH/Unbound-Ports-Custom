@@ -5072,7 +5072,7 @@ void Interface_DrawAmmoCount(PlayState* play, s16 button, s16 alpha) {
     s16 touchAmmoSize;
     if (ControllerHud_ItemRect(button, &ItemIconPos[button][0], &ItemIconPos[button][1], &touchAmmoSize)) {
         ItemIconPos[button][0] += touchAmmoSize - 12;
-        ItemIconPos[button][1] += touchAmmoSize + 1;
+        ItemIconPos[button][1] += DualScreen_HudTarget() && button >= 4 ? touchAmmoSize - 5 : touchAmmoSize + 1;
     }
     if (TouchHud_ItemRect(button, &ItemIconPos[button][0], &ItemIconPos[button][1], &touchAmmoSize)) {
         ItemIconPos[button][0] += touchAmmoSize - 12;
@@ -5629,7 +5629,7 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
             Interface_DrawMagicBar(play);
         }
 
-        #ifdef __ANDROID__
+        #if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
         if (DualScreen_HudTarget()) {
             if (DualScreen_ShowMap()) DualScreen_DrawMap(play);
         } else
@@ -5847,11 +5847,18 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
 
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, dPadColor.r, dPadColor.g, dPadColor.b, dpadAlpha);
             if (fullUi && !TouchHud_IsActive() && !ControllerHud_DrawDpad(play, dpadAlpha)) {
+                s16 side = 32;
+                s16 upX, upY, upSize;
+                if (DualScreen_HudTarget() && ControllerHud_PlateRect(4, &upX, &upY, &upSize)) {
+                    DpadPosX = upX + 3;
+                    DpadPosY = upY + 16;
+                    side = 8;
+                }
                 gDPLoadTextureBlock(OVERLAY_DISP++, gDPadTex, G_IM_FMT_IA, G_IM_SIZ_16b, 32, 32, 0,
                                     G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK,
                                     G_TX_NOLOD, G_TX_NOLOD);
-                gSPWideTextureRectangle(OVERLAY_DISP++, DpadPosX << 2, DpadPosY << 2, (DpadPosX + 32) << 2,
-                                        (DpadPosY + 32) << 2, G_TX_RENDERTILE, 0, 0, (1 << 10), (1 << 10));
+                gSPWideTextureRectangle(OVERLAY_DISP++, DpadPosX << 2, DpadPosY << 2, (DpadPosX + side) << 2,
+                                        (DpadPosY + side) << 2, G_TX_RENDERTILE, 0, 0, (32 << 10) / side, (32 << 10) / side);
             }
 
             // DPad-Up Button Icon & Ammo Count

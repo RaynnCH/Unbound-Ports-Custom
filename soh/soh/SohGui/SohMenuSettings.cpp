@@ -618,7 +618,7 @@ void SohMenu::AddMenuSettings() {
         AddWidget(path, GetGameVersionString(i), WIDGET_TEXT);
     }
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
     AddSidebarEntry("Settings", "Dual Screen", 1);
     WidgetPath dualScreenPath = { "Settings", "Dual Screen", SECTION_COLUMN_1 };
     AddWidget(dualScreenPath, "Dual Screen", WIDGET_CUSTOM)

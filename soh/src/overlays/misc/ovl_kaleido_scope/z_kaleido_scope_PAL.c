@@ -239,7 +239,7 @@ static void* sMapTexs[] = {
     sMapJPNTexs,
 };
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
 void* KaleidoScope_LowerFloorTexture(int index) {
     return index >= 0 && index < ARRAY_COUNT(sDungeonMapTexs) ? sDungeonMapTexs[index] : NULL;
 }
