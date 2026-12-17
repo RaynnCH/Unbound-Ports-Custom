@@ -1,0 +1,76 @@
+name: Android host SDK
+on:
+  push:
+    branches: [android-host-sdk]
+    paths: ['.github/workflows/android-host-sdk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PORT_COMMIT: 60045694ba94ac52c66082582e677bfbd9894ba5
+      APK_SHA256: ad17c45335cf8c9054e4cab919a18bc32da66f398a8e51184f34063add9ea323
+      SDK_ZIP: Unbound-beta5-Android-ModSdk.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PORT_COMMIT }}
+          submodules: true
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: skijer/Shipwright
+          ref: 3c3e81377bdae1583f9b2d4214b5d51e604fc27d
+          path: trusted
+          sparse-checkout: mod-sdk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: skijer/Shipwright
+          ref: f68ee4751341f0edb8d3e63eaee2df4a54dab2d0
+          path: turbo-source
+          sparse-checkout: mod-sdk/mods/turbo
+          persist-credentials: false
+      - name: Package the host from the verified build 50 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$PORT_COMMIT"
+          test "$(gh api repos/linkzenic/Unbound-Ports/git/ref/tags/v0.13.12-beta.5 --jq .object.sha)" = "$PORT_COMMIT"
+          gh release download v0.13.12-beta.5 -R linkzenic/Unbound-Ports -p Unbound-Android-beta5.apk
+          echo "$APK_SHA256  Unbound-Android-beta5.apk" | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile
+          with zipfile.ZipFile("Unbound-Android-beta5.apk") as apk:
+              library = apk.read("lib/arm64-v8a/libsoh.so")
+          metadata = dict(source_commit=os.environ["PORT_COMMIT"], abi="arm64-v8a",
+                          min_api=24, sha256=hashlib.sha256(library).hexdigest())
+          with zipfile.ZipFile(os.environ["SDK_ZIP"], "w", zipfile.ZIP_DEFLATED) as sdk:
+              sdk.writestr("android-host.json", json.dumps(metadata) + "\n")
+              sdk.writestr("libsoh.so", library)
+          PY
+          python3 trusted/mod-sdk/tools/extract_android_host.py "$SDK_ZIP" --expected-commit "$PORT_COMMIT" --output verified
+          sha256sum "$SDK_ZIP" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build and check Turbo without publishing it
+        run: |
+          set -eu
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;26.0.10792818' >/dev/null
+          cmake -S trusted/mod-sdk/ci/signing -B build-turbo -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+            -DANDROID_STL=c++_shared -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/26.0.10792818/build/cmake/android.toolchain.cmake" \
+            -DUNBOUND_ROOT="$PWD" -DUNBOUND_ANDROID_HOST_LIBRARY="$PWD/verified/libsoh.so" \
+            -DUNBOUND_SIGNED_MODS_DIR="$PWD/turbo-source/mod-sdk/mods"
+          cmake --build build-turbo
+          python3 -m venv "$RUNNER_TEMP/sdk-tools"
+          "$RUNNER_TEMP/sdk-tools/bin/pip" install lief
+          "$RUNNER_TEMP/sdk-tools/bin/python" trusted/mod-sdk/tools/check_mod_binary.py build-turbo/packages/Release/turbo.o2r
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unbound-mod-sdk-android
+          path: ${{ env.SDK_ZIP }}
+          if-no-files-found: error
+          retention-days: 30
