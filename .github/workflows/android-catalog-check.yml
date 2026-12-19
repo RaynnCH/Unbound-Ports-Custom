@@ -1,0 +1,66 @@
+name: Android catalog compatibility
+on:
+  push:
+    branches: [android-catalog-check]
+    paths: ['.github/workflows/android-catalog-check.yml', 'audit/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: audit
+          path: pilot
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: linkzenic/Unbound-Ports
+          ref: 60045694ba94ac52c66082582e677bfbd9894ba5
+          submodules: true
+          path: host
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: skijer/Shipwright
+          ref: e7767640c14f19a66af77f230b1028403bed95db
+          path: trusted
+          sparse-checkout: mod-sdk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: skijer/Shipwright
+          ref: 14cf8c43c4d0113c15e560fbd7894e1f90a14bff
+          path: submitted
+          sparse-checkout: mod-sdk/mods
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the Odin host SDK and configure the signing build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50161670501 -R linkzenic/Unbound-Ports -n unbound-mod-sdk-android -D sdk
+          echo '5985fb33a27c5081922eafbd966d98c45fe12a83c3c0ee7847c0e923a1161145  sdk/Unbound-beta5-Android-ModSdk.zip' | sha256sum -c -
+          python trusted/mod-sdk/tools/extract_android_host.py sdk/*.zip --expected-commit "$(git -C host rev-parse HEAD)" --output verified
+          python -m pip install lief pillow
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;26.0.10792818' >/dev/null
+          cmake -S trusted/mod-sdk/ci/signing -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_shared \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/26.0.10792818/build/cmake/android.toolchain.cmake" \
+            -DUNBOUND_ROOT="$PWD/host" -DUNBOUND_ANDROID_HOST_LIBRARY="$PWD/verified/libsoh.so" \
+            -DUNBOUND_SIGNED_MODS_DIR="$PWD/submitted/mod-sdk/mods"
+      - name: Compile, package and check every published mod
+        run: |
+          ln -s pilot/audit audit
+          python audit/check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-catalog-results
+          path: results/
+          if-no-files-found: error
+          retention-days: 30

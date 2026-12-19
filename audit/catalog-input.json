@@ -1,0 +1,582 @@
+{
+  "anim_viewer": {
+    "commit": "00ac9057dca219805a07ac2a58a82ec4adb066aa",
+    "version": "1.1",
+    "source_hash": "da8bc0b6fc3441f896c9efc292575c0be5c75cf53c4d08ebb0fa84817fbe4a9d0941aa0b8e53aa300f3f66329575244fcfd54d63535f7d6d35f9b928815c3aad"
+  },
+  "archipelago": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.0",
+    "source_hash": "1685fd3dd0b5b7580942e9d1262dfa77cb5c3f6df8043335ddd7e4d48fdf11a9b45765ae3c29c995dc82dfd69a3ce47bf09248b5419641cda6ae4066f4d62112"
+  },
+  "ball_and_chain": {
+    "commit": "feee33143cdbe77bd3b461862b972466edc59830",
+    "version": "1.0",
+    "source_hash": "c4aff1e5d8b71a94e621774c47f691acd53af75401181c534ba9718371fb03ec2d26ab919ee9166505ee1bc58bcaa977667b1f991d62e345bc9852eafc2d8262"
+  },
+  "banjo_mask": {
+    "commit": "e3f99344f04d303d9fca0421070fe96ab9d5b3c0",
+    "version": "0.1.1",
+    "source_hash": "5c4bc9652a5f5d39a0d3f3c53f3da1d7ed8e7aefdeb6592ccf995c1e726d632a15ea409d1781d603df14f468e2ee6c142d679f2008f2d5ad685a40fc9acfad8a"
+  },
+  "beetle": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "3fee3314621330fe2dfa1ea7707f5845897d88fbb8424f1842077a5c7fee0c6ada553d78eec936612de3004302cce768f46d1a0f968bb2960eda772af62be912"
+  },
+  "bomb_arrows": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "0f73d86da8ba32d24580bc13dfa38d0373fbdb159ef43689758de2fadf53d561d4b2d506c21b09c8edefd897f25f0a8dbb0737f958ff2c7c73a8d0839ec9da97"
+  },
+  "byrna": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.2.1",
+    "source_hash": "c269fb138c3e8497bc9a3f17e031cbdf3f692cdcfc164d5edf637c3fcdca64fe73692b518b41505e9fb453d9fb13ff886d7a5e4bb2ee64af34a86746d0ec2331"
+  },
+  "cane_pacci": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "7aecf4de719f654b51cfb11f6e070f43dfc00f7ea6f62519b30ab329048cd4899d39dea444120991dc664244b6ec44a42a82db16026ce2015d0b15f37f545232"
+  },
+  "cel_shading": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.1",
+    "source_hash": "69e82a49bf0ec686d6c22fea338dd94140cbbb146a7f115dac84164349bbe6811e03c9359f2993b2f5346236e2c8de571cff0c8cc4bc66aac51dfff7df379c63"
+  },
+  "champion_tunic": {
+    "commit": "e3f99344f04d303d9fca0421070fe96ab9d5b3c0",
+    "version": "1.0.1",
+    "source_hash": "b85bef72eab0aa669b905da0ea92f9a3b598c61daf62f126122d253a5a6d47d54c930183934a654397c1c03389fc8653790c21cbe1bb958261c8f7fe16c0fe03"
+  },
+  "climb_boots": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "59e7099d2700a69ba94a968645c465c2ddb10c72b999bf4dbfda80d129c77463fc21a4b6b37f8e2653f38cace2730998215a2c39320b15f050178c5e4f3d65c6"
+  },
+  "cojiro_companion": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.3",
+    "source_hash": "f784d7d14faf48894837935ae05bce632f15a7a53cc5a0ba8ecf506747e39f394977de5321c657e725d7903048978383365c7acec493a9709bdad39642ab13d0"
+  },
+  "combo_compatibility": {
+    "commit": "e3f99344f04d303d9fca0421070fe96ab9d5b3c0",
+    "version": "1.1",
+    "source_hash": "7ed646637a36c4eb815b5f289797bc14637b9d64b63fe8a03b67c39f4c602152baff3887497f92d0a2944ec1dc191536fc5a1d04e76543d41405554490ea3471"
+  },
+  "command_melody": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.2.0",
+    "source_hash": "b606fdde5064486c047d8ed7140599bbfb62af15e54c5aa183fb1fe2824ae709db73cbed9b1fdd63bff1c68568c769807771ddbd5750671d3552254b2a1ae4d9"
+  },
+  "container_colors": {
+    "commit": "b609da1e8f08779b59fce29abd808b077d2e06ed",
+    "version": "1.0",
+    "source_hash": "efa04581979f8a6c5653b057a6790d12c4959d6014333cd743eae440f26b0db38115bcce5e5256a053ac28ee4c94e877bb5e16edcba06991e79d0deb28b81bf6"
+  },
+  "cucui-ganon": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "0.10.2",
+    "source_hash": "be443f8c4ab7d4e6a1bb7a78b9331ccc6e5af9e86950338cc4e2222c887c0d670976facb7100b68c9c28564c87bed0fcdd7c354814cae2a8b652f5042533c67d"
+  },
+  "deku": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0",
+    "source_hash": "703b9a2b4c5d46340c445ed4a3aba4b32241cafedd75f4dc939948f8d891a1665e4faf44401e2591545e91446c0518fab6986ec9bcc4aeb49331bae2985fc76e"
+  },
+  "deku_leaf": {
+    "commit": "feee33143cdbe77bd3b461862b972466edc59830",
+    "version": "1.0",
+    "source_hash": "16468a022d7b60a58cb8a23dc1ba51a8d24f92a70fd91e41ee445a46d7b187f3a6ebd33a7e816e0248a0dbdbfa152d8e823bba3dece7bf7a64c3e7374d7cbb33"
+  },
+  "demise_destruction": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "f103dc5c72e6efe2e123f94b202e5f50295ec795341a6d2921b0e4c0fd306c44cd20637269e83623bb87fdbc4028300eca7dbfa7b82ecba09d3860ce6aba4de2"
+  },
+  "divine_shield": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "df715bcfba494388bd55c363b9fafc0490e287d5dc7a4f1e96c66f57094fbc568eda90e16fc13395bcd04e86f1142e00995625814810957d757e3abd8b1e31a4"
+  },
+  "dominion_rod": {
+    "commit": "feee33143cdbe77bd3b461862b972466edc59830",
+    "version": "1.0",
+    "source_hash": "a60490647b918b17f892f8db6b75af293941bb3f8eaa0c168e19d639bf8edea543ff133d2919f7b851a7dc980beacf967952dcf05784154e8f3ef4cc4b98fc26"
+  },
+  "easy_equipment": {
+    "commit": "00ac9057dca219805a07ac2a58a82ec4adb066aa",
+    "version": "1.0.1",
+    "source_hash": "26700da42f74d0bc44dd268a6713fd41d18a1ae3c8fd4418c2bb2dfd95c615d740fda4f5180de5ba7a469edbe487a4012c02c3a72e1310d8bb2d622d38b8b607"
+  },
+  "elemental_mirror_shield": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0.1",
+    "source_hash": "3df4cdcb8943106952bc96ac765fd38762c0ec9cc3507ae10040f3ca82e171c6fe255044a72882a4a07fbbd3486f03b301943c41556bceab7a4ed2b190ae7bc8"
+  },
+  "elemental_rods": {
+    "commit": "feee33143cdbe77bd3b461862b972466edc59830",
+    "version": "1.0",
+    "source_hash": "ca23a518ab22248a83e433e67968a71f0a1b50936672fbb9abbebe6d1ec4bd7040d97508ef86026a98d81494b8b25e08865dc2ce2d549e4bde9ddfb058d214d6"
+  },
+  "elemental_wand": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0",
+    "source_hash": "adc950ae47a7e81fd31dec306728a7a2f4180bb6b8392a1c9c5bfabb3fbb7b4f4564ba3b6b51271751ba0536df11fb347ad62308e215dc2451c423800599c075"
+  },
+  "enemy_possession": {
+    "commit": "00ac9057dca219805a07ac2a58a82ec4adb066aa",
+    "version": "1.0.0",
+    "source_hash": "2132a5f6e894be130660353f375db2ee5d08fd76e5f7a18c10c3332d987e170116757fd3fcafce60d5f81819dde8f2dbb3ba03b95d9f31a10dea2d30d84cbfbe"
+  },
+  "fierce_deity": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0",
+    "source_hash": "54683c3a4f1eab72b247ff5578fee7ff0b318df030c38bfea9d67d7d160b409099ec8929949e8ad5d1a64ce44dfa7bd6d918e737dd6de20d1e3fc6e91050d755"
+  },
+  "fleet_mm_assets": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "0.1.0",
+    "source_hash": "c70cfce61c94baf64bf27672cfb78f1cd9ca05283b04eb193d6f6e9368d1f79f253b1f8ee8b797740b807ba10b5098ad976df4da603806ff750b55593d1fbdcc"
+  },
+  "four_sword": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "d22cd9429390169eaa8caeff4c5ff7965de5c1238375b5173a642f7195b8eba31cf0014c816ed53c2997be7042d5c9f42079e4cbef0e85eb232bedc0524e33e6"
+  },
+  "garo": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "5f73d009774f322cd2f131ccf0aeb5a173785956123c700252b19e845281d491b5026b6e4d8c95769a7c6f5c182d53399a7c926e488566c895ce86e4229e78c9"
+  },
+  "gerudo": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "947ab5e0c7258d758a6800b6dfe7013f37493ffbb744c44159f4e80dd00ec1e478efd99c6ed80c23b021910bd937d264cc19964e69a4937269da6037d5c521ff"
+  },
+  "golden_hearts": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.1",
+    "source_hash": "ba9aa91e81f7faf0ac8c2fdd552c56c8d919275aae8392a706b8f5032291b94c312ad635d36719d6f0faea8b18a4cde1321d9e98917a22143ab3487ba9c08ac9"
+  },
+  "goron": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "e00e2f15b0303cfd794419acbee8c8f4bf73c3699ae15734a75cde21d790ba2de6b54b7f836563fb1eaa3e31f12a0de89ebd3cf9cb5dcc67db310ba5d589b9d0"
+  },
+  "goron_tunic": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0.1",
+    "source_hash": "f7fc7324f7fe6d7e0d2e9ccbe805e5abacc093471bce9476dcc289cac2fe0f160f3144c0df4a2b58c809c9b19a5055fa9994379d9ab9b6fe5bc50292e46532ea"
+  },
+  "gust_jar": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "f8f2e778d0ca9d102dfef2ddb33ccae9ba57204c7a823e348884128be3d786e3f4e0fdb9b71802f3a8e28dd248b6aaa14781ce4fa0e1e723f5a423eba6a28694"
+  },
+  "ikana_shield": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "03d702a46086ce43e6a2201821dfc08726e7865a71aee5d8eb72464efece93f74a6b2949b06897a6108f24cc70a061646407d78b656afdd737277f5ff47e3887"
+  },
+  "item_drop_tester": {
+    "commit": "00ac9057dca219805a07ac2a58a82ec4adb066aa",
+    "version": "1.0",
+    "source_hash": "b248dd3b73bfc80763dd61642498da78c9d98e37dcd65edca7b410afa4f7bcc1f853a032d72c195de6592e0196e3911127adc4de128c6589ad51ed525ff6881b"
+  },
+  "junk_cycle": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "008798cf6e8ce34a7a0ce86d9ac11a7f91c411c60e142204bf8c38917531f51917206078f7ee00cd4568fb083f4925dfebcd20b454122c96cc6e7af3e787fb7e"
+  },
+  "kafei": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "51d025d9a7b93b8afe5ddc42f6ecb7ba07dcbe6f67555d66bc93c0b7fc7f78cb0e07dbcd5fe08d28d145488b73663f2dfd69618e242bf773f8ec6d0bd84e82f5"
+  },
+  "keaton": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "f364a8132139102cc1382aeea1fb1db173fbfe2b926bd0903d90a77de23f64ba0ae2ddde7eb78990490c92cb9d532729795c83e45e23b0317ad44ceb637cb681"
+  },
+  "kite_shield": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "845ca5c788581d4ad19370a7816d06d6d31667d9bf543bd7c9c4c980658ca379a5f9072ba501962771daafcb2fb8f9252f88a6e1253b2863448a88b8a55c28e4"
+  },
+  "lantern": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0",
+    "source_hash": "62462d4efcb85637a9af6c1888753f362af132ecb0bd247287c2b3a69cdecff9e98d408da22aa9673a3c5a199028746143fa7177992d4e204860ef40ae62b0ef"
+  },
+  "leveled": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "22ff02d32b3090aea8cb15fd8f8b905d0ed0715072bae38c0f9a024fbf413b33d3f2457ed58badc4fc1004fb9c9fc7be8f6444e29993dbd1d5ef8b2b91864289"
+  },
+  "lynel_miniboss": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "2a6bff972abc5b87ea9baf4ac8d4bc58110906d477c45505f35b87be8a2cf18f4fc731250e7d9fe3a56eda25de65485aaf4a9aef769317dfc35a58d49cfb0ecd"
+  },
+  "magic_cape": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0.1",
+    "source_hash": "46cad856dabad9259e64490db5061c820190f381d678117e05a18953228e0838753d88be69e2f12e2ac5806ac3168cd600bf8f9506330af6fa342833e5973d86"
+  },
+  "magic_tunic": {
+    "commit": "e3f99344f04d303d9fca0421070fe96ab9d5b3c0",
+    "version": "1.0.1",
+    "source_hash": "749bdcac360eb00af5ebcf312d304f96ea701e19150b34458be53269834844b8d842b957b3ff909d0cc8626c32be2f1dc2b586c2af400d889faff68a4df0a0f2"
+  },
+  "malon_companion": {
+    "commit": "feee33143cdbe77bd3b461862b972466edc59830",
+    "version": "1.0.0",
+    "source_hash": "965efcb0f8b6dae03e4c28376e1aededac5f6a04a76a9b0d811a289504c5f77e0762840a2e2a44eaca7ed052bdb2fbe6320c665041b865e151916aae47ff0e07"
+  },
+  "mario_mask": {
+    "commit": "e3f99344f04d303d9fca0421070fe96ab9d5b3c0",
+    "version": "0.1.1",
+    "source_hash": "366a35c0b718c926bbb49eeb660d05e34a083755b12f4de572e7de00863761e052e31184532690d1f89b0d882ffb4442beb3cf4b29df1c7c4fa3214f5ccd9cc6"
+  },
+  "mic_ocarina": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.2",
+    "source_hash": "5bd49ae3ea8db7cf603e6eb4079fbb3c0766477bb38ad2e9db866e0526ee4ac57348dee165ad01bb2eaf7e5124ae3e02a6d44c17f9287654b2261b8e4bbecdfe"
+  },
+  "minish_cap": {
+    "commit": "feee33143cdbe77bd3b461862b972466edc59830",
+    "version": "1.0",
+    "source_hash": "7af34766e4d785bfbe34c353d4f4ec73a07d507f145c7617894bf5a02ad640429a7534d751844db0bd043dea387cf90c54634132683a039b775e60595235ac24"
+  },
+  "mm_assets": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "2.2",
+    "source_hash": "06b8fe8d08096236feda4d040b1fd2b2376201904623d53b6352bec45bd5d6b882c9c7bca5f8cdb46ee1b64638c80983223008636b44c411e185b14e529e5b70"
+  },
+  "mm_collectables": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "2.11",
+    "source_hash": "d12d7bcc82398bd1a657881fc64b0bafe902b8e8a65c23fe947b9545349a28313b102a5ffcb1a6e8cdfddd1379a4ce821a638a6c3cbd655b2262860d504eaaba"
+  },
+  "mm_enemy_bad_bat": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.0",
+    "source_hash": "be32806f41b8090f6248ffdf438458f07ede386fcea41a5eb8502a0dff73d0b05d5f7fc11652fa6e9b5a3bae2a31c4c416072b7c5ae70aed13a6743fe2200f03"
+  },
+  "mm_enemy_big_poe": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "feb83674166a532d8a0107b3b28d1f7773ea539c1aec4db95f782d2bf76108549749a82fce28318eb324c67b4c6f284183152b53237c648a67ef214eba9e5cee"
+  },
+  "mm_enemy_bio_baba": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "da76c854abfaa6d6d22e692a1adc3fda74cba84643ace708cee11a8c58249592410014d41c70e556bc28399f55cf2e5bb79f22f15c6a3222d364a0e040dcf321"
+  },
+  "mm_enemy_boe": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "7d4177f12da1170a83fd39cded6a867c949799f2d25295bc4d5250e53b8798800e771286f94158529d8a3b9da44665fec0023caa7225747e73aa2a89961b0978"
+  },
+  "mm_enemy_captain_keeta": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "6e59bd5a1a3eccd846e3866fe1203ff65db7638d94144687436bfa4e7ab9affaa3ad6e07938e14828e019c7c0447bc493b4ba5341e0529b74c16cfbb265163a5"
+  },
+  "mm_enemy_chuchu": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.0",
+    "source_hash": "e34ce682d15da8f4e8ec2cfe5934279fa45f365ecbb9762e2c7a80f0a339cf3226619223ec3a15cf848d4dc38540702bbcc0bfb38b85321bb5d044273284027d"
+  },
+  "mm_enemy_death_armos": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "63d23c1a90f4cb8733be9dfe4836534bdfaac1f7257dd33779a708537851a34b1958a0b2b8c2e7eae8d02e4c2ea809d22ca3c785ca7b4f5da3c4c28ec716cfe5"
+  },
+  "mm_enemy_desbreko": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "a07452d1cbd80adc4432306b7fe6a2d6d55f2c3435d7bf5fb449c77aca33a2b4cff83de1ec163034565ee2765a72ac41ce7a4c3418d29c6b853435b618f9ef95"
+  },
+  "mm_enemy_dexihand": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.0",
+    "source_hash": "dbd03da32f99efe17671313e84c6ad0a1273e30a7140b65f1bafb598e18db5a9cd9eb805e93ce40eac8795570f7afc264650aead218b44493c295cd9a915a4e1"
+  },
+  "mm_enemy_dinolfos": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.0",
+    "source_hash": "dbea2e4a25773922f8dfbe5a9aa6673d2a9305175c9758c8a9d8f5201207076f8c267e778fae78941ef51cc3c84dd0d6326ca3f6436e116f5eca31c588808b01"
+  },
+  "mm_enemy_dragonfly": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "4404e22293d9a1b8e405661b98624e6dc509f1c65c76e4135f40ecf0f2c42ba14abb72a56fef3d75bf42c7cd8f442a4e557c4bafd59c132816592ef4f8a3ae4f"
+  },
+  "mm_enemy_eeno": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "259ac534a2eda7b7fcb238f0c0d477b0e67fddaeec1aa8a1eb8bd435b5f3f82b3b4679f38884500b03d166f836b436710331c1c6ce4f6db9ef2dba01bb8ac3ed"
+  },
+  "mm_enemy_eyegore": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.0",
+    "source_hash": "e69bb773520e8071c24e0d30d682bebc2a82e76bf1b552b621a854b8607d7e347f09897a3b198135f9e2734e1ad2d9ff2bb83720252c654d2fa44d45ad859cdb"
+  },
+  "mm_enemy_garo": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "cd1ef069f8281cf31e6bb08f7bff809f1cb8df6c589925538e64045daa691c21c090e7c31bf1592bb24ce34c8729e1c7b4d47393c8f61fe819917c9c89e3e386"
+  },
+  "mm_enemy_garo_master": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "304bba1b65dc35a1bf9519f1b2bec8921d21baf718842501e51bc1f0974090267aa24ce5471af98cab66d25eb3b4da592d526eecf0382dca6f8f9d377851086d"
+  },
+  "mm_enemy_gekko": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "70cbfd6cefa07263d92b5884744adb1d82833747ce497859baa919655fbf6675af9a42747bcccf5941b14e575d55ce434bed55087b76b260d06fae59774ec7a5"
+  },
+  "mm_enemy_gomess": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.0",
+    "source_hash": "aebf607f154db5e6e526ba42c8c0a5dd40d8e7868d5361efd0873deff293bcd7a160338a45af5913782a7cec3261ca31da34201d45ed54578d9f0493a345515c"
+  },
+  "mm_enemy_hiploop": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "20a4e0fcdcfa325992d77a33c03c74384b4f7491042f7564635a461f865c830392f234b1fdf26a8281e2e4ea9dfcb7d13f30cb5ff9714ba83229f8ccbe6a30a9"
+  },
+  "mm_enemy_nejiron": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "5ce1664a10c1e35be988f853e7485d2e150eb94b93134a703212526f98a37d7084a43a9a90fd75460c173f94fad4061b9b5d9ad010a7466efabcc989c6b43f26"
+  },
+  "mm_enemy_pirate": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "c4a19d271138899f5897ae263532a2223d203c78100c8a9c014d9a592082177306b1e5c20831ba2a50688719efa438f13195f014f0920395fe2675fbb22a96a7"
+  },
+  "mm_enemy_real_bombchu": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.0",
+    "source_hash": "625548bd1011ca162ed697cafac25c0c7885d26c9b8d42366a45f33b8896ace815fd285a961a37a84609b8ed40e287c07698c23b241a2de17469eea1e966a73b"
+  },
+  "mm_enemy_skullfish": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "9440ddb7e7858c5c514829b906719440b7dbd7822a36820e7aee3069c61d7001cb42af1c842b0642f4f2e097f31a1a795ff6656958c730d26939509b47448883"
+  },
+  "mm_enemy_snapper": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "c36ecaeb241d09ab9047885bd66083863b9bb3de9b563c54169800c8fef9871adaf7cde728fc37143f11569f3702be2761868bb2d16d42dcd5503e723a9c3b6e"
+  },
+  "mm_enemy_takkuri": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "0fcdf15b350a6ccdfb48acb8c676ecc2de0d9095562be9e0b902ddf7ca4cce5cfe162a95e5ce6ee2699df68e2b72cfbc3c76e5e1b78712ae270598514da3485e"
+  },
+  "mm_enemy_wart": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "3b0019a60b0198c00980ae9b606a1124a58c414ac0e616f9b4396f2f9d514d2850eb1823251b02ecd3c88c6b169c4852c2a9ee85fb95d3ecc8aac4c0e1881afc"
+  },
+  "mm_enemy_wizrobe": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "59946f19f05c392de7f8f77ab09fbd08711635842e6b79bf67e1e138f7edc4ac2a810ed2b8905d6eae76a0e991e44722704a81c5604ec2b9b846d9660b554491"
+  },
+  "mm_items": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.1",
+    "source_hash": "0bd431e9ca3fbc001f32c8ad4117c14889ec43b00ef62651e679971441ad417ae602f382c4669b3bcda36107fb31553ddbe40b689a49f7b3e0de143d30d8fe86"
+  },
+  "mm_skills": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "62c43ca5b0c320da7ffd01a01920a28350fbc76166704898a8f5966c76e7f9e23bffa071945dc6f6bed787e42a5e132c315c677d00ce6a11c28c0f26130fe3df"
+  },
+  "mm_trap_types": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "bb059aa637e8fbcc365492191d73854035791a9c8d1cecdddc55f7179c653bec75c79058d633ae3b70dbc4aa5c4aa4835480de333da7d8d6698f0cac962102bc"
+  },
+  "mm_wearables": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.1",
+    "source_hash": "3a9abbc425d98c2f7d3ca56737c3dd405752d23f168ee83832b389645a0fd3362f14fda7dded6637fd585123fc830e46fa9a9c93f2714a56fea4327ef2c56ab8"
+  },
+  "mogma_mitts": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "81273f3656487e60e126cbadbc1c1583a92cd9624075f8ebf13dcde47866e9672a68f70627e773a0f2082b7be976e058a7a825ed39c1243757a6074a2782293e"
+  },
+  "not_enough_bottles": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "38b50e0cd9b5e6ab5ed6a2d777b9840a743545efac11531ede89d170debbc3b507dd0a16c03f003b02de251f903c4b5c3fd9386ac2045ba31ce414a593a66e75"
+  },
+  "oot_item_upgrades": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.1.2",
+    "source_hash": "b519581d933f95589b64037941a565f4ef977f60bcfb4a43237c205ac866750f07aa75cd687ed066420b8de7dbe56e910243b723b352aca0eb412f2a135420d6"
+  },
+  "pak_loader": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "0.3.0",
+    "source_hash": "db0c853c1dd91ef9ca20058ee67c40bf6076ed0113eb0d2233300dbfd8d89aea2ec15d5e93a0a868705856144c6726bde9f2431171d7d8b41ef63e1058d2dc66"
+  },
+  "pegasus_boots": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "aba0615ab9224d5d284e382aae0cd1be292a6337f74650719c29a2ba40cf333e9d731765ac0fe8e9bc375c8b0394b9eb5e69012eae2996c5a67fc948ae323014"
+  },
+  "pendant": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "beb7b40196bc09737e63886cd8d60f2c68356ee9f4c7e832f4c031f3d41800a142a134c3150819c8b87de86569615500fc5dc4857b36e21091c9689643830780"
+  },
+  "phantom_hourglass": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.0",
+    "source_hash": "0e5b7a48392262c629b02d96775077289b9807bde29ca293322c3b1e712f9b2df22b31d677fbfbdaba32f1a1825f9df4ec714e0e39c1f75301bf897b13284cae"
+  },
+  "ravio_bracelet": {
+    "commit": "00ac9057dca219805a07ac2a58a82ec4adb066aa",
+    "version": "1.0.4",
+    "source_hash": "69a19e8b15f31b4b0130b4232138d65ced72b866403eca08ea4475ba438ca97901cd2cdc8a4d872e56d0a51d0182ac30d3961a969be85efb3e276bafe61a01e7"
+  },
+  "ray_gun": {
+    "commit": "00ac9057dca219805a07ac2a58a82ec4adb066aa",
+    "version": "1.0.2",
+    "source_hash": "f62a8579ce59c76f77c8315d506f79eeefdd2065f38a1adec45f459e61a64e98e9dd8a41dff238643f0181e2b8c2feafe83651aa52ccb416fd1f62822a13eab9"
+  },
+  "rito": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0",
+    "source_hash": "bf6ae15fc162c7b521c29e80ef771888b519a3a4d80cd0db523b1e7540652946dbbb1f94bec11a9525f78eaff79a87ea7e5e0a149aa84532ae2ecbcd7431baa4"
+  },
+  "roc_boots": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "147afd3b4eb1e46ac6d734c94b24b8b28a5a7a81f63f212cf7459077d7baaeef1ec247ac8ab1dcd6a08fe8c5c340674902ed7a573daef3eae26b4b33d3a9bb78"
+  },
+  "rocs": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "de0f0fd1eae795673479f49a1665401bb0c4e495ac76edd15ba6a66aaaffb2c48a7f97510fcaf4437d5d58d8ac8beeffd422db3b32d3dfc4c2ca60cf9ca8e753"
+  },
+  "rod_of_seasons": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0",
+    "source_hash": "d9edaed011796c52e18aba66f18aa9b3a4e1e15c3411623fd24c9dba57e1a41c8202d547ce0aa41f0a01f8e0ebaa626f6a729c3570ab2959697b8783a6fb1261"
+  },
+  "sages_tunic": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0.1",
+    "source_hash": "c0127ff12ce00d58d8000ea756aafb3610549e31198a9351d1980bc627bb39b97c3716f575079d4a6871e5f91ef4141220469b5e4d6d20e55b582bc35fda73b7"
+  },
+  "sheikah_slate": {
+    "commit": "e3f99344f04d303d9fca0421070fe96ab9d5b3c0",
+    "version": "1.0",
+    "source_hash": "40a6d54bc7f1d30315ef1c3406e4efb9940efad4db437b8c08a6523ce4776a4f880ef1387513992f93013c867d0f0e2a82da21cc9ab1d3c8ca718a6388ec5320"
+  },
+  "shovel": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "641981917e6986b976256f067e15985ef7efd29d40c31511717a8a1ec8748c3ce689653d658d038e0ddfe6013510e3a99b86f6b9912cacbb1f0ed3e85c253da1"
+  },
+  "shuffle_great_spin": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0",
+    "source_hash": "54cce214cbe4a502419ce453f74caf51d2e5d6da440f5119891684b745e8cb78aeeb8812813ca1aa8aa7e68312f348802cd26ee855be40edb88d1e628452a09b"
+  },
+  "somaria": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0",
+    "source_hash": "3367fc635290ea3140530087abed65e35044a71e31ea834fcc9d0ac953d53a788c94fda5610dd5fd0b347889027e6cae300e348e0b44099f1637e2cdffcdb354"
+  },
+  "spinner": {
+    "commit": "0d0651c6cca5e2e18a7346d2d3dbf18089e0f72b",
+    "version": "1.0",
+    "source_hash": "2358057db1209e2d9440a128a632eda2c2716df1502c1f78a7b8d6e19e12d1b0011f301f9017824afb4aca9e7edb2ef24b2da9a0fcaabd638f6f1a71c1f6bda4"
+  },
+  "spiritual_stones": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "4e022eb9051556f591f789179c5ce51e8e590f01bfe100094758f3d530dc02223f7832f5196204db749fea415769da75e874b057b1215432306639fcac265721"
+  },
+  "switch_hook": {
+    "commit": "feee33143cdbe77bd3b461862b972466edc59830",
+    "version": "1.0",
+    "source_hash": "f1fdd7323737188e582b3d875f83bc9d8f6cb8bec385519efcb331df4a260da87bb10e4c356ec9298504b3920d6d195d87824ca0fba5eecc432e403b88afd392"
+  },
+  "time_gate": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "4fbe67bc4223d6cd1c9c32fecd6bdf8b49db89c815926d7e6241271463f52a84c16df681481bb07bd1151b85edca77907feb3dc98955bc9691dcf8bc0e2eda14"
+  },
+  "trident": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "5aec9fdaca4e1c17424bc91a8f1049a143fe016f7d00328c42a73414c6d5972016cdee88317cda93b55528e3b359ef5d5c34a4da09968772f0138f6fe937dcf6"
+  },
+  "trutefel_miniblin": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "2c9857fbcb480b5e63be536ac61c41c2c926a1e5582723c8d0bfbb03025a8f9a867c701e4bcdd5ccf553c54f188fb2e66107f51a33b404fae1b1354e10256435"
+  },
+  "trutefel_molmauk": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "8f6244c383a3ee50d1e4198d30bf0f15ea9d9bb2ab958969a47a517b07995c34fb552b6ef0144895d7d7c74f68494803893ed5df4fe4bca6263b11ebcc79c686"
+  },
+  "trutefel_sbeetle": {
+    "commit": "742c45bcf3940dc575a89e7cba6841114c956253",
+    "version": "1.1",
+    "source_hash": "391866c50fc22732105afb1063b17c8ebacd99d0f010bcd9e529eeaf93c2eabfe712ae22553322e2162e0c60c9517227c45d7f6cde168412308b6ce14e03681d"
+  },
+  "turbo": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.1",
+    "source_hash": "01db4f3e44644748e2363141dfe5dc312def48258a92ca791c4df56b1eba38428083c352c399944f442ec365f5354ec7f3424e007867913ab11ee62fdba39ccc"
+  },
+  "ultrahand": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0",
+    "source_hash": "340cd576f02af5b17117f6a6791ad889ef60e389d72b38f410652502ef674f4a08eca5bb648194336c3d0f183df366d8a7669f2ac1394b90bf496611b23bd80f"
+  },
+  "useful_medallions": {
+    "commit": "0d0651c6cca5e2e18a7346d2d3dbf18089e0f72b",
+    "version": "2.1",
+    "source_hash": "d5dcd481b9b68ab294841ddad1df7e6f1c62ff65be0304420dc09b65b39e204585d10f47852abf65d80818c0206071a9dde03fd9362246ae8e71a1e9a193ed9b"
+  },
+  "whip": {
+    "commit": "0d0651c6cca5e2e18a7346d2d3dbf18089e0f72b",
+    "version": "1.0",
+    "source_hash": "1b40f1084e5c0fe5221f563aca9fe81da10878841040606b25d719508d6d5cadbb0ba1e2e841e008a72c3cc45734143e578d89dee146c8294e0c4a09952776f2"
+  },
+  "wolf_link": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0",
+    "source_hash": "fc197060f000ba0267c024f4c58677883abfdb85ca8275aa45b9f2d6e4c416a3afa4675893c63e8c6fe9c396dda4acf9d4638cdf65d3e03c76ab28af6ea32945"
+  },
+  "zonai_permafrost": {
+    "commit": "0d0651c6cca5e2e18a7346d2d3dbf18089e0f72b",
+    "version": "1.0",
+    "source_hash": "3ac4b2646936873dd5405919ca0617f8ac464d4900418266b900471227b78584676954e2ac0e66e93e5d336aec1212704d34d499e2fcc5645c76a0dec0f9c67e"
+  },
+  "zora": {
+    "commit": "14cf8c43c4d0113c15e560fbd7894e1f90a14bff",
+    "version": "1.0.1",
+    "source_hash": "28f8fa52d5419f844837c793d3f33ebf1446e3fc554bac7cbac2111f8e8d708e915613ac82ee7afeb04c3574a6ddf452a4a9a141ad07eda59138161d2035e578"
+  },
+  "zora_tunic": {
+    "commit": "f68ee4751341f0edb8d3e63eaee2df4a54dab2d0",
+    "version": "1.0.1",
+    "source_hash": "2854f08035f758fbbc99fc0e7d6e9592e5ff539210fd222afb0254fd25c2e3db9938a8595e3d7ea0466a78ca6faa1201bcdde4d9ea87c22ebdad1d3629642d1b"
+  }
+}
