@@ -25,6 +25,18 @@ def require(condition, message):
         sys.exit(message)
 
 
+def wait_for_metadata(fetch, predicate, attempts=10, delay=3):
+    """Allow GitHub's read-after-write metadata to catch up without repeating a write."""
+    value = None
+    for attempt in range(attempts):
+        value = fetch()
+        if value is not None and predicate(value):
+            return value
+        if attempt + 1 < attempts:
+            time.sleep(delay)
+    return value
+
+
 def release_parts():
     tag = os.environ["RELEASE_TAG"]
     match = re.fullmatch(r"v(\d+\.\d+\.\d+)(?:-([a-z]+)\.(\d+))?", tag)
@@ -123,6 +135,11 @@ def publish():
         return next((r for page in pages for r in page if r["tag_name"] == tag), None)
 
     title = "Unbound " + tag
+    def matches_approval(release):
+        return (release["target_commitish"] == commit and release["name"] == title
+                and release["prerelease"] == bool(channel)
+                and release["body"].replace("\r\n", "\n") == notes.replace("\r\n", "\n"))
+
     release = current()
     if not release:
         refs = api("/git/matching-refs/tags/" + tag)
@@ -130,22 +147,21 @@ def publish():
         subprocess.run(["gh", "release", "create", tag, "-R", REPO, "--draft", "--target", commit,
                         "--title", title, "--notes-file", "-", "--prerelease=" + str(bool(channel)).lower()],
                        input=notes.encode(), check=True)
-        release = current()
-    require(release and release["target_commitish"] == commit and release["name"] == title
-            and release["prerelease"] == bool(channel)
-            and release["body"].replace("\r\n", "\n") == notes.replace("\r\n", "\n"),
-            "Existing release differs from the approved release")
+        release = wait_for_metadata(current, matches_approval)
+    require(release and matches_approval(release), "Existing release differs from the approved release")
     existing = {asset["name"]: asset["digest"] for asset in release["assets"]}
     require(all(hashes.get(name) == digest for name, digest in existing.items()), "Conflicting release assets")
     if release["draft"]:
         missing = sorted(files - existing.keys())
         if missing:
             subprocess.run(["gh", "release", "upload", tag, "-R", REPO, *(FILES / name for name in missing)], check=True)
-        require({a["name"]: a["digest"] for a in current()["assets"]} == hashes, "Uploaded asset mismatch")
+        uploaded = wait_for_metadata(current, lambda r: {a["name"]: a["digest"] for a in r["assets"]} == hashes)
+        require(uploaded and {a["name"]: a["digest"] for a in uploaded["assets"]} == hashes, "Uploaded asset mismatch")
         subprocess.run(["gh", "release", "edit", tag, "-R", REPO, "--draft=false",
                         "--latest=" + str(not channel).lower()], check=True)
-    published = current()
-    require(not published["draft"] and {a["name"]: a["digest"] for a in published["assets"]} == hashes
+    published = wait_for_metadata(current, lambda r: not r["draft"]
+                                  and {a["name"]: a["digest"] for a in r["assets"]} == hashes)
+    require(published and not published["draft"] and {a["name"]: a["digest"] for a in published["assets"]} == hashes
             and api("/commits/" + tag)["sha"] == commit, "Published release verification failed")
     print(published["html_url"])
 
