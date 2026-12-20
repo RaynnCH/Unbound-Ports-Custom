@@ -6,6 +6,7 @@ def portBuildNumber = (portVersion.build_number as Number).intValue()
 if (portBuildNumber < 1) throw new GradleException("Invalid shared port build number")
 def sohConfigFile = (project.findProperty('sohConfigFile') ?: "shipofharkinian.json").toString()
 def sohCmakeInit = project.findProperty('sohCmakeInit')
+def vulkanShaderc = System.getenv('UNBOUND_VULKAN_SHADERC')
 if (buildAsApplication) {
     apply plugin: 'com.android.application'
 }
@@ -59,6 +60,7 @@ android {
                     if (System.getenv('UNBOUND_USE_CCACHE') == '1') {
                         arguments '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
                     }
+                    if (vulkanShaderc) arguments "-DLUS_ANDROID_SHADERC_LIBRARY=${vulkanShaderc}"
                     if (sohCmakeInit) arguments "-C${file(sohCmakeInit).absolutePath}"
                     arguments "-DSDL_SHARED=ON", "-DANDROID_STL=c++_shared", "-DHAVE_LD_VERSION_SCRIPT=OFF",'-DUSE_OPENGLES=ON', "-DBUILD_REMOTE_CONTROL=1", "-DANDROID_APP_VERSION_NAME=${androidAppVersionName}", "-DSOH_CONFIG_FILENAME=${sohConfigFile}"
                     abiFilters 'arm64-v8a'
@@ -73,6 +75,7 @@ android {
             signingConfig signingConfigs.release
             externalNativeBuild {
                 cmake {
+                    if (vulkanShaderc) arguments "-DLUS_ANDROID_SHADERC_LIBRARY=${vulkanShaderc}"
                     if (sohCmakeInit) arguments "-C${file(sohCmakeInit).absolutePath}"
                     arguments "-DSDL_SHARED=ON", "-DANDROID_STL=c++_shared", "-DHAVE_LD_VERSION_SCRIPT=OFF",'-DUSE_OPENGLES=ON', "-DBUILD_REMOTE_CONTROL=1", "-DANDROID_APP_VERSION_NAME=${androidAppVersionName}", "-DSOH_CONFIG_FILENAME=${sohConfigFile}"
                     abiFilters 'arm64-v8a'
@@ -227,10 +230,22 @@ tasks.register("generateMlBundleManifest") {
         output.parentFile.mkdirs(); output.setText(rows.join("\n") + "\n", "UTF-8")
     }
 }
+// Torch reads ordinary files. Ship each ROM's definitions as one stream and expand it on demand.
+def extractorRoot = file("../../soh/assets/yml")
+def romPacks = extractorRoot.listFiles().findAll { it.isDirectory() }.collect { variantDir ->
+    tasks.register("packExtractor_" + variantDir.name, Zip) {
+        from(new File(extractorRoot, "config.yml"))
+        from(variantDir) { into variantDir.name }
+        destinationDirectory.set(layout.buildDirectory.dir("generated/romPacks"))
+        archiveFileName.set(variantDir.name + ".zip")
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+}
 tasks.register("prepareAndroidSupportAssets", Sync) {
     dependsOn("generateExtractorVersion", "generateMlBundleManifest")
     into layout.buildDirectory.dir("generated/sohSupportAssets")
-    from("../../soh/assets/yml") { into "assets" }
+    romPacks.each { pack -> from(pack) { into "extractor" } }
     from("src/main/assets/gamecontrollerdb.txt")
     from("src/main/assets/ml-hd-download.json")
     from("../../soh/romhacks/dawndusk.recipe")

@@ -6,6 +6,11 @@ on:
     tags: ['v*']
     paths-ignore: ['**/*.md']
   workflow_dispatch:
+    inputs:
+      android_vulkan:
+        description: Include the experimental Android Vulkan renderer
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +36,8 @@ jobs:
           python3 scripts/verify-release-privacy.py --source "$PWD" --report "$RUNNER_TEMP/source-privacy.json"
           python3 tests/controller_hud/mixed_controllers.py --scratch "$RUNNER_TEMP/controllers"
           python3 tests/controller_hud/touch_items.py --scratch "$RUNNER_TEMP/items"
+          python3 tests/controller_hud/gyro_defaults.py --scratch "$RUNNER_TEMP/gyro-defaults"
+          python3 tests/first_person_gyro/run.py
           python3 tests/android_touch_hud/ios_face_buttons.py --scratch "$RUNNER_TEMP/touch"
           c++ -std=c++17 -I. tests/controller_hud/dual_screen.cpp -o "$RUNNER_TEMP/dual-screen-check"
           "$RUNNER_TEMP/dual-screen-check"
@@ -83,6 +90,11 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" "cmake;3.31.5" "platforms;android-31" "build-tools;35.0.0"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > Android/local.properties
+      - name: Build Android Vulkan shader compiler
+        if: github.event_name == 'workflow_dispatch' && inputs.android_vulkan
+        run: |
+          shaderc=$(bash scripts/build-android-shaderc.sh "$ANDROID_HOME/ndk/26.0.10792818" "$RUNNER_TEMP/unbound-shaderc")
+          echo "UNBOUND_VULKAN_SHADERC=$shaderc" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v4
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -105,6 +117,8 @@ jobs:
         working-directory: Android
         run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=2
       - name: Check identity, signing and privacy
+        env:
+          PRIVATE_VALUES: ${{ secrets.RELEASE_PRIVACY_VALUES }}
         run: python3 scripts/ci-package.py android
       - name: Remove signing key
         if: always()
@@ -154,6 +168,8 @@ jobs:
           cp soh/soh.o2r soh.o2r
           scripts/build-ios.sh '${{ matrix.mode }}'
       - name: Package and check privacy
+        env:
+          PRIVATE_VALUES: ${{ secrets.RELEASE_PRIVACY_VALUES }}
         run: |
           scripts/package-ios-unsigned.sh '${{ matrix.app }}' 'dist/Unbound-${{ matrix.platform }}.ipa'
           python3 scripts/ci-package.py '${{ matrix.platform }}'

@@ -1,7 +1,43 @@
 #ifdef __ANDROID__
+#include "AndroidSetupTiming.h"
 #include <SDL2/SDL.h>
 #include <jni.h>
 #include <ship/Context.h>
+
+void AndroidSetExtractionActive(bool active) {
+    auto* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    if (!env) return;
+    auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
+    if (!activity) return;
+    auto cls = env->GetObjectClass(activity);
+    auto method = env->GetMethodID(cls, "setExtractionActive", "(Z)V");
+    if (method) env->CallVoidMethod(activity, method, active ? JNI_TRUE : JNI_FALSE);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+}
+
+void AndroidRecordSetupDuration(const char* stage, std::chrono::steady_clock::time_point start) {
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
+    auto* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    if (!env) return;
+    auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
+    if (!activity) return;
+    auto cls = env->GetObjectClass(activity);
+    auto method = env->GetMethodID(cls, "recordSetupDuration", "(Ljava/lang/String;J)V");
+    auto name = env->NewStringUTF(stage);
+    if (method && name) env->CallVoidMethod(activity, method, name, static_cast<jlong>(ms.count()));
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    env->DeleteLocalRef(name);
+    env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+}
 
 // Java owns storage selection and permission prompts. Do not start the game
 // against a fallback directory if setup has failed.

@@ -106,9 +106,11 @@ public class MainActivity extends SDLActivity{
     private static final int TOUCH_FACE_BUTTON_LAYOUT_GAMECUBE = 2;
     private static final String SUPPORT_FILES_VERSION_MARKER = ".android_support_files_version";
     // Bump only for support archive/layout changes. Extractor YAML is content-versioned separately.
-    private static final String SUPPORT_FILES_VERSION = "unbound-0.13.12-android-support-2";
+    private static final String SUPPORT_FILES_VERSION = "unbound-0.13.12-android-support-3";
     private AlertDialog dataRootMigrationDialog;
     private AlertDialog setupProgressDialog;
+    private boolean awaitingStorageSettings;
+    private boolean startupComplete;
 
     private static native boolean nativeModStoreDownloadProgress(long received, long total);
 
@@ -184,7 +186,8 @@ public class MainActivity extends SDLActivity{
         if (hasStoragePermission()) {
             beginSetupOrChooseDataRoot();
         } else {
-            requestStoragePermission();
+            // Launch Settings after the first resume, so it cannot be mistaken for the return.
+            getWindow().getDecorView().post(this::requestStoragePermission);
         }
 
         setupControllerOverlay();
@@ -603,12 +606,26 @@ public class MainActivity extends SDLActivity{
     private static boolean pickerCachePrepared;
 
     private void requestStoragePermission() {
+        if (isFinishing() || isDestroyed() || awaitingStorageSettings) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Android 11+ → MANAGE_EXTERNAL_STORAGE
             if (!Environment.isExternalStorageManager()) {
                 Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
                 intent.setData(Uri.parse("package:" + getPackageName()));
-                startActivityForResult(intent, STORAGE_PERMISSION_REQUEST_CODE);
+                // A singleInstance activity can receive RESULT_CANCELED immediately.
+                // Settings does not return a useful result; check access on resume instead.
+                awaitingStorageSettings = true;
+                try {
+                    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (android.content.ActivityNotFoundException | SecurityException failure) {
+                        awaitingStorageSettings = false;
+                        showStorageAccessFailure();
+                    }
+                }
             } else {
                 beginSetupOrChooseDataRoot();
             }
@@ -687,7 +704,7 @@ public class MainActivity extends SDLActivity{
         setupDiagnostics.add("Storage: " + (targetRootFolder.getAbsolutePath().startsWith(
                 Environment.getExternalStorageDirectory().getAbsolutePath()) ? "internal/shared" : "other volume"));
         setupDiagnostics.add("Available bytes: " + targetRootFolder.getUsableSpace());
-        File assetsFolder = new File(targetRootFolder, "assets");
+        long setupStarted = android.os.SystemClock.elapsedRealtime();
         File sohOtrFile = new File(targetRootFolder, "soh.o2r");
 
         BundledMlAssets.Manifest mlManifest = getBundledMlManifest();
@@ -695,17 +712,16 @@ public class MainActivity extends SDLActivity{
             showSetupFailure("Bundled game support is missing. Please install a complete Unbound build.");
             return;
         }
-        boolean isMissingAssets = !assetsFolder.exists() || assetsFolder.listFiles() == null || assetsFolder.listFiles().length == 0;
         boolean isMissingSohOtr = !sohOtrFile.isFile() || sohOtrFile.length() == 0;
 
         if ((BuildConfig.DEBUG && getIntent().getBooleanExtra("soh_setup_failure", false)) ||
-                !targetRootFolder.exists() || isMissingAssets || isMissingSohOtr || !isSupportFilesMarkerCurrent()
-                || !ExtractorAssetState.isCurrent(targetRootFolder, getBundledExtractorVersion())
+                !targetRootFolder.exists() || isMissingSohOtr || !isSupportFilesMarkerCurrent()
                 || !BundledMlAssets.isCurrent(targetRootFolder, mlManifest)) {
             showSetupProgressDialog("Preparing Data Folder",
                     "Copying required support files. Please keep Unbound open; SD cards may take a few minutes.");
-            Executors.newSingleThreadExecutor().execute(() -> setupFilesInBackground(targetRootFolder));
+            Executors.newSingleThreadExecutor().execute(() -> setupFilesInBackground(targetRootFolder, setupStarted));
         } else {
+            logSetupTime("Data folder ready (existing)", setupStarted);
             activitySetupGate.succeed();
         }
     }
@@ -722,7 +738,62 @@ public class MainActivity extends SDLActivity{
         }
     }
 
-    private void setupFilesInBackground(File targetRootFolder) {
+    private void logSetupTime(String stage, long started) {
+        recordSetupDuration(stage, android.os.SystemClock.elapsedRealtime() - started);
+    }
+
+    public synchronized void recordSetupDuration(String stage, long milliseconds) {
+        String line = stage + ": " + milliseconds + " ms";
+        Log.i("UnboundSetup", line);
+        if (setupDiagnostics != null) {
+            setupDiagnostics.add(line);
+            saveSetupDiagnostics();
+        }
+    }
+
+    // Called by the native extraction worker after ROM validation.
+    public synchronized String prepareRomDefinitions(String variant) {
+        long started = android.os.SystemClock.elapsedRealtime();
+        try {
+            String revision = getBundledExtractorVersion();
+            if (revision == null || !variant.matches("[a-z0-9_-]+")) throw new IOException("Invalid extractor revision or ROM");
+            File cache = new File(getFilesDir(), "extractor/" + variant);
+            File ready = new File(cache, revision);
+            if (!new File(ready, "config.yml").isFile()) {
+                File stage = new File(cache, "preparing");
+                if (stage.exists()) deleteRecursiveIfExists(stage);
+                if (!stage.mkdirs()) throw new IOException("Could not create extractor folder");
+                try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
+                        new java.io.BufferedInputStream(getAssets().open("extractor/" + variant + ".zip")))) {
+                    java.util.zip.ZipEntry entry;
+                    byte[] buffer = new byte[COPY_BUFFER_SIZE];
+                    while ((entry = zip.getNextEntry()) != null) {
+                        File file = new File(stage, entry.getName());
+                        if (!file.getCanonicalPath().startsWith(stage.getCanonicalPath() + File.separator))
+                            throw new IOException("Invalid definition path");
+                        if (entry.isDirectory()) continue;
+                        File parent = file.getParentFile();
+                        if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot create definition directory");
+                        try (FileOutputStream output = new FileOutputStream(file)) {
+                            int count;
+                            while ((count = zip.read(buffer)) != -1) output.write(buffer, 0, count);
+                        }
+                    }
+                }
+                if (!new File(stage, "config.yml").isFile() || !new File(stage, variant).isDirectory() || !stage.renameTo(ready))
+                    throw new IOException("Incomplete extractor definitions");
+                File[] previous = cache.listFiles();
+                if (previous != null) for (File dir : previous) if (!dir.equals(ready)) deleteRecursiveIfExists(dir);
+            }
+            logSetupTime("Prepare definitions " + variant, started);
+            return ready.getAbsolutePath();
+        } catch (IOException | SecurityException error) {
+            Log.e("UnboundSetup", "Could not prepare ROM definitions", error);
+            return null;
+        }
+    }
+
+    private void setupFilesInBackground(File targetRootFolder, long setupStarted) {
         try {
             setupDiagnostics.step("Check data-folder access");
             if (!ensureTargetRootFolderReady(targetRootFolder))
@@ -733,13 +804,6 @@ public class MainActivity extends SDLActivity{
                 throw new IOException("Diagnostic test: cannot write " +
                         new File(targetRootFolder, "assets/diagnostic-test.yaml"));
             }
-
-            setupDiagnostics.step("Read bundled extractor revision");
-            String extractorVersion = getBundledExtractorVersion();
-            if (extractorVersion == null)
-                throw new IOException("The APK is missing a valid extractor.version file.");
-            boolean copyExtractor = ExtractorAssetState.needsCopy(targetRootFolder, extractorVersion);
-            setupDiagnostics.add("Extractor copy needed: " + copyExtractor);
 
             if (!isSupportFilesMarkerCurrent()) {
                 setupDiagnostics.step("Refresh bundled support archive");
@@ -759,22 +823,6 @@ public class MainActivity extends SDLActivity{
             BundledMlAssets.install(targetRootFolder, mlManifest, path -> getAssets().open(path));
             Log.i("setupFiles", "Bundled game support verified and prepared");
 
-            File targetAssetsDir = new File(targetRootFolder, "assets");
-            if (copyExtractor) {
-                setupDiagnostics.step("Invalidate extractor completion markers");
-                deleteRequiredFile(getSupportFilesMarkerFile(targetRootFolder));
-                deleteRequiredFile(new File(targetRootFolder, ExtractorAssetState.MARKER));
-                setupDiagnostics.step("Remove outdated extractor support files");
-                deleteRecursiveIfExists(targetAssetsDir);
-                setupDiagnostics.step("Create extractor support folder");
-                if (!targetAssetsDir.mkdirs() && !targetAssetsDir.isDirectory())
-                    throw new IOException("Cannot create " + targetAssetsDir);
-                setupDiagnostics.step("Copy extractor support files");
-                AssetCopyUtil.copyAssetsToExternal(this, "assets", targetAssetsDir.getAbsolutePath());
-            }
-            setupDiagnostics.step("Write extractor completion marker");
-            ExtractorAssetState.markComplete(targetRootFolder, extractorVersion);
-
             File supportArchive = new File(targetRootFolder, "soh.o2r");
             if (!isSupportFilesMarkerCurrent() || !supportArchive.isFile() || supportArchive.length() == 0) {
                 setupDiagnostics.step("Copy bundled soh.o2r");
@@ -787,6 +835,7 @@ public class MainActivity extends SDLActivity{
             }
             setupDiagnostics.step("Write support completion marker");
             writeSupportFilesMarker(targetRootFolder);
+            logSetupTime("Data folder ready (prepared)", setupStarted);
             setupDiagnostics.add("Result: success");
             saveSetupDiagnostics();
             dismissSetupProgressDialog();
@@ -964,6 +1013,7 @@ public class MainActivity extends SDLActivity{
             File destinationDirectory = getTargetRootFolder();
             File destinationFile = new File(destinationDirectory, fileName);
 
+            long importStarted = android.os.SystemClock.elapsedRealtime();
             if (selectedFileUri != null && ensureTargetRootFolderReady(destinationDirectory)) {
                 destinationFile.delete();
                 try (InputStream in = getContentResolver().openInputStream(selectedFileUri);
@@ -985,6 +1035,7 @@ public class MainActivity extends SDLActivity{
             }
 
             if (destinationFile.exists() && destinationFile.length() > 0) {
+                logSetupTime("ROM import", importStarted);
                 nativeHandleSelectedFile(destinationFile.getPath());
             } else {
                 runOnUiThread(() -> Toast.makeText(this, "Failed to copy ROM file", Toast.LENGTH_LONG).show());
@@ -993,15 +1044,6 @@ public class MainActivity extends SDLActivity{
 
         } else if (requestCode == FILE_PICKER_REQUEST_CODE) {
             nativeHandleSelectedFile(null);
-        } else if (requestCode == STORAGE_PERMISSION_REQUEST_CODE) {
-            // Handle MANAGE_EXTERNAL_STORAGE result
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                if (Environment.isExternalStorageManager()) {
-                    beginSetupOrChooseDataRoot();
-                } else {
-                    showStorageAccessFailure();
-                }
-            }
         }
     }
 
@@ -1132,6 +1174,11 @@ public class MainActivity extends SDLActivity{
         controllerMotion.resume();
         if (integratedTouchView != null) integratedTouchView.resume();
         if (dualScreen != null) dualScreen.resume();
+        if (awaitingStorageSettings) {
+            awaitingStorageSettings = false;
+            if (hasStoragePermission()) beginSetupOrChooseDataRoot();
+            else showStorageAccessFailure();
+        }
     }
 
     @Override
@@ -1185,6 +1232,15 @@ public class MainActivity extends SDLActivity{
     private float rightStickStartX;
     private float rightStickStartY;
     private boolean touchControlsMenuVisible = false;
+    private boolean extractionActive;
+
+    public void setExtractionActive(boolean active) {
+        runOnUiThread(() -> {
+            extractionActive = active;
+            startupComplete = !active;
+            applyTouchControlsVisibility();
+        });
+    }
     native void setRegularHudVisible(boolean visible);
     private IntegratedTouchView integratedTouchView;
     private boolean integratedLookHeld;
@@ -1448,8 +1504,14 @@ public class MainActivity extends SDLActivity{
         if (overlayView == null) {
             return;
         }
+        // Native extraction runs before gameplay can publish touch/menu state.
+        if (!startupComplete) {
+            overlayView.setVisibility(View.GONE);
+            if (integratedTouchView != null) integratedTouchView.setVisibility(View.GONE);
+            return;
+        }
 
-        boolean touchControlsDisabled = dualScreenOverlayHidden || preferences.getBoolean(PREF_TOUCH_CONTROLS_DISABLED, false);
+        boolean touchControlsDisabled = extractionActive || dualScreenOverlayHidden || preferences.getBoolean(PREF_TOUCH_CONTROLS_DISABLED, false);
         boolean transparentSticks = preferences.getBoolean("touchTransparentSticks", false);
         if (leftJoystick != null && leftJoystick.getBackground() != null) {
             leftJoystick.getBackground().mutate().setAlpha(

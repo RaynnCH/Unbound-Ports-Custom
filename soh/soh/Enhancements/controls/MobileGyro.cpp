@@ -37,7 +37,8 @@ bool UsesController(uint8_t port) {
 #else
     constexpr int defaultSource = 0; // Handhelds use their built-in gyro.
 #endif
-    return CVarGetInteger(SourceKey(port).c_str(), defaultSource) != 0;
+    const auto selected = CVarGetString((Key(port) + ".SelectedController").c_str(), "");
+    return CVarGetInteger(SourceKey(port).c_str(), selected[0] ? 1 : defaultSource) != 0;
 }
 #if defined(__IOS__) && !defined(__TVOS__)
 static SDL_Sensor* BuiltinSensor() {
@@ -278,13 +279,11 @@ std::string SelectedName(uint8_t port) {
     const auto sources = Sources();
     if (selected.empty()) {
         const auto* source = DefaultSource(port, sources);
-        return source ? source->name : "No gyro-capable default controller connected";
+        return source ? "Default: " + source->name : "No gyro-capable default controller connected";
     }
     if (const auto* source = Resolve(sources, selected, selectedInstances.at(port),
                                      CVarGetInteger((key + ".AmbiguousController").c_str(), 0)))
         return source->name;
-    if (selected.empty())
-        return sources.empty() ? "No gyro-capable controller connected" : "Choose a controller";
     return std::string(CVarGetString((key + ".SelectedControllerName").c_str(), "Controller")) + " (unavailable)";
 }
 bool NeedsControllerSelection(uint8_t port) {

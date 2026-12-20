@@ -4265,5 +4265,16 @@ typedef enum {
     // A handler returns true only after changing the player to the vanilla jump action.
     VB_PLAYER_TRY_MANUAL_JUMP,
 
+    // #### `result`
+    // ```c
+    // play->roomCtx.curRoom.num == 6 && !this->unk_21A
+    // ```
+    // #### `args`
+    // - `*EnTakaraMan`
+    VB_TAKARA_MAN_SET_FINAL_ROOM_TEXT,
+
+    // Start the early eyeball frog trade timer once the item is given.
+    VB_KING_ZORA_1PT0_TIMER,
+
     VB_MOD_BASE = 10000
 } GIVanillaBehavior;

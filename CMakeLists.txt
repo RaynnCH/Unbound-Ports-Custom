@@ -439,6 +439,12 @@ endfunction()
 
 if(NOT EMSCRIPTEN OR SOH_WASM_EXTRACTOR)
 add_subdirectory(torch SYSTEM)
+if(ANDROID)
+    # The signed Android APK uses Gradle's debug variant. Optimize its on-device
+    # ROM parser and YAML dependency while retaining debug symbols.
+    target_compile_options(torch PRIVATE "$<$<CONFIG:Debug>:-O2>")
+    target_compile_options(yaml-cpp PRIVATE "$<$<CONFIG:Debug>:-O2>")
+endif()
 quiet_dependency_tree(${CMAKE_CURRENT_SOURCE_DIR}/torch)
 soh_use_shared_crt_in(${CMAKE_CURRENT_SOURCE_DIR}/torch)
 

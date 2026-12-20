@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
@@ -45,6 +46,14 @@ else:
         assert info['CFBundleIdentifier'] == f"com.linkzenic.unbound.{platform.lower()}"
         assert info['SOHCloudKitProvisionedBuild'] is False
         assert not any('embedded.mobileprovision' in name or '/_CodeSignature/' in name for name in names)
-subprocess.run([sys.executable, str(root / 'scripts/verify-release-privacy.py'), str(target), '--report', str(out / f'privacy-{platform}.json')], check=True)
+with tempfile.TemporaryDirectory() as scratch:
+    command = [sys.executable, str(root / 'scripts/verify-release-privacy.py'), str(target),
+               '--report', str(out / f'privacy-{platform}.json')]
+    private_values = os.environ.get('PRIVATE_VALUES')
+    if private_values:
+        values_file = Path(scratch) / 'values.json'
+        values_file.write_text(private_values)
+        command.extend(['--private-values', str(values_file)])
+    subprocess.run(command, check=True)
 (out / (target.name + '.sha256')).write_text(hashlib.sha256(target.read_bytes()).hexdigest() + '  ' + target.name + '\n')
 print(f'PASS: {platform}, build {version["build_number"]}, identity/signing/privacy verified')

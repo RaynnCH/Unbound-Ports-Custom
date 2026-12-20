@@ -264,5 +264,13 @@
     "validation": "iOS and tvOS device builds passed; Android resources passed; all icon dimensions/alpha modes verified. Icons are included in source-control visibility rules.",
     "device_installation": "Build 47 artwork verified on iOS and Android; tvOS layered artwork and asset build verified.",
     "build": 47
+  },
+  "pending_platform_update": {
+    "release": "v9.3.3-ports.1",
+    "commit": "3c7ee260a5f5f30b1a59c7ec06c3b5e475871e1a",
+    "release_url": "https://github.com/linkzenic/Shipwright-Ports/releases/tag/v9.3.3-ports.1",
+    "source_integration": "complete",
+    "scope": "Shared touch HUD corner swap, gyro source migration and first-person pitch, storage permission and extraction error handling, safe archive replacement, applicable King Zora and Randomizer fixes. Controller HUD artwork and layout were already incorporated. Preserve the Unbound engine and mod ABI, per-ROM setup timings, quest saves and Vulkan dual-screen support.",
+    "validation": "Android changed-native-source syntax checks, Java compilation and focused gyro, HUD layout and dual-screen renderer tests passed. Full builds and hardware validation pending."
   }
 }

@@ -33,18 +33,21 @@ size_t CountAssetFiles(const std::string& ymlDir) {
 }
 
 std::string Extract(std::vector<uint8_t> rom, const std::string& srcDir, const std::string& destDir,
-                    const std::string& portVersion, std::atomic<size_t>* progress) {
+                    const std::string& portVersion, std::atomic<size_t>* progress, std::string* failure) {
     return ExtractWithCallbacks(std::move(rom), srcDir, destDir, portVersion, [progress]() {
         if (progress != nullptr) {
             (*progress)++;
         }
-    });
+    }, nullptr, failure);
 }
 
 std::string ExtractWithCallbacks(std::vector<uint8_t> rom, const std::string& srcDir, const std::string& destDir,
                                  const std::string& portVersion, const std::function<void()>& onFile,
-                                 const std::function<void(const std::string&)>& onError) {
+                                 const std::function<void(const std::string&)>& onError, std::string* failure) {
     std::string archiveName;
+    if (failure) {
+        *failure = "E03: The extractor stopped while processing assets.\nCheck available space and the extraction log.";
+    }
 
     try {
         // Companion::Instance is a raw global with no getter; factories dereference it.
@@ -90,11 +93,16 @@ std::string ExtractWithCallbacks(std::vector<uint8_t> rom, const std::string& sr
     // Process() returns void and several fatal paths only log and return, so confirm the
     // archive is really there rather than trusting the run.
     std::error_code ec;
-    if (archiveName.empty() || !fs::exists(fs::path(destDir) / archiveName, ec)) {
+    const auto output = fs::path(destDir) / archiveName;
+    if (archiveName.empty() || !fs::is_regular_file(output, ec) || fs::file_size(output, ec) == 0 || ec) {
+        if (failure) {
+            *failure = "E04: The extractor produced no usable archive.\nCheck free space and use a supported, unmodified ROM.";
+        }
         SPDLOG_ERROR("Torch produced no archive in {}", destDir);
         return "";
     }
 
+    if (failure) failure->clear();
     return archiveName;
 }
 

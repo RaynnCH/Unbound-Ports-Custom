@@ -1,4 +1,5 @@
 #include "SohModals.h"
+#include "AndroidPopupLayout.h"
 #include <imgui.h>
 #include <ship/window/Window.h>
 #include <vector>
@@ -40,13 +41,24 @@ void SohModalWindow::DrawElement() {
             closePopup = false;
         }
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImVec2 buttonSize(0, 0);
+#ifdef __ANDROID__
+        AndroidPopupLayout::Prepare();
+#endif
         if (ImGui::BeginPopupModal(curModal.title_.c_str(), NULL,
                                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize |
-                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                                       ImGuiWindowFlags_NoMove |
                                        ImGuiWindowFlags_NoSavedSettings)) {
+#ifdef __ANDROID__
+            const float scale = AndroidPopupLayout::Scale();
+            ImGui::SetWindowFontScale(scale);
+            ImGui::TextWrapped("%s", curModal.message_.c_str());
+            buttonSize = ImVec2(std::min(112 * scale, (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2), 48 * scale);
+#else
             ImGui::Text("%s", curModal.message_.c_str());
+#endif
             UIWidgets::PushStyleButton(THEME_COLOR);
-            if (ImGui::Button(curModal.button1_.c_str())) {
+            if (ImGui::Button(curModal.button1_.c_str(), buttonSize)) {
                 if (curModal.button1callback_ != nullptr) {
                     curModal.button1callback_();
                 }
@@ -57,7 +69,7 @@ void SohModalWindow::DrawElement() {
             if (curModal.button2_ != "") {
                 ImGui::SameLine();
                 UIWidgets::PushStyleButton(THEME_COLOR);
-                if (ImGui::Button(curModal.button2_.c_str())) {
+                if (ImGui::Button(curModal.button2_.c_str(), buttonSize)) {
                     if (curModal.button2callback_ != nullptr) {
                         curModal.button2callback_();
                     }
@@ -68,6 +80,9 @@ void SohModalWindow::DrawElement() {
             }
             ImGui::EndPopup();
         }
+#ifdef __ANDROID__
+        ImGui::PopStyleVar(2);
+#endif
     }
 }
 

@@ -33,7 +33,11 @@
 #include <libultraship/bridge/windowbridge.h>
 #include <ship/Context.h>
 #ifdef __ANDROID__
+#include "soh/AndroidSetupTiming.h"
+#include "soh/SohGui/AndroidPopupLayout.h"
 #include <ship/port/mobile/MobileImpl.h>
+#include <SDL2/SDL.h>
+#include <jni.h>
 static bool sAimingThisFrame = false;
 static bool sWasAimingLastFrame = false;
 static int sAimingGraceFrames = 0;
@@ -736,14 +740,17 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
 
 #if defined(__IOS__)
     if (!hasExtractorAssets(installPath)) {
-#else
+#elif !defined(__ANDROID__)
     if (!std::filesystem::exists(installPath + "/assets")) {
 #endif
+#if !defined(__ANDROID__)
         SohGui::RegisterPopup("Extractor assets not found",
                               "The extraction resources could not be found in the app bundle.\nPlease reinstall the "
                               "complete IPA and try again.\n\nExiting...",
                               "OK", "", [&]() { exit(1); });
-    } else if (shouldRegen) {
+    } else
+#endif
+    if (shouldRegen) {
         if (RemoveArchiveAcrossAppDirs("oot.o2r") && RemoveArchiveAcrossAppDirs("oot-mq.o2r")) {
             SohGui::RegisterPopup(
                 "Outdated ROM Archives",
@@ -1106,8 +1113,9 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                 }
                 lastExtractFailed = extractFailed;
                 if (extractFailed) {
-                    SohGui::RegisterPopup("Extraction Failed",
-                                          "The ROM could not be extracted. Check the log for details.", "OK", "");
+                    const std::string details = extract.GetExtractionError();
+                    SPDLOG_ERROR("Extraction Failed: {}", details);
+                    SohGui::RegisterPopup("Extraction Failed", details, "OK", "");
                     extractFailed = false;
                 }
                 extractionTask.reset();
@@ -1122,19 +1130,31 @@ void OTRGlobals::RunExtract(int argc, char* argv[]) {
                 ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(color.x, color.y, color.z, 0.6f));
                 ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(color.x, color.y, color.z, 1.0f));
                 ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 0.3f));
+#ifdef __ANDROID__
+                AndroidPopupLayout::Prepare();
+#endif
                 if (ImGui::BeginPopupModal("ROM Extraction", NULL,
                                            ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize |
                                                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
                                                ImGuiWindowFlags_NoSavedSettings)) {
+                    ImVec2 barSize(600, 50);
+#ifdef __ANDROID__
+                    const float scale = AndroidPopupLayout::Scale();
+                    ImGui::SetWindowFontScale(scale);
+                    barSize = ImVec2(-1, 36 * scale);
+#endif
                     float progress = (totalExtract > 0.0f ? (float)extractCount / (float)totalExtract : 0) * 100.0f;
                     auto filename = std::filesystem::path(file).filename().string();
                     ImGui::Text("Extracting %s...%s", filename.c_str(),
                                 roundf(progress) == 100.0f ? " Done. Finishing up." : "");
                     std::string overlay =
                         extractCount > 0 ? spdlog::fmt_lib::format("{:.0f}%", progress) : "Starting Up";
-                    ImGui::ProgressBar(progress / 100.0f, ImVec2(600.0f, 50.0f), overlay.c_str());
+                    ImGui::ProgressBar(progress / 100.0f, barSize, overlay.c_str());
                     ImGui::EndPopup();
                 }
+#ifdef __ANDROID__
+                ImGui::PopStyleVar(2);
+#endif
                 ImGui::PopStyleColor(3);
                 ImGui::PopStyleVar(2);
             }
@@ -1172,7 +1192,14 @@ static void MountUnboundBase(bool standalone, const std::string& ootPath, const 
         return;
     }
     std::string dir = std::filesystem::path(std::filesystem::exists(ootPath) ? ootPath : mqPath).parent_path().string();
-    if (SOH::Unbound::EnsureBaseArchive(dir) == SOH::Unbound::BaseArchiveState::Converted) {
+#ifdef __ANDROID__
+    const auto start = std::chrono::steady_clock::now();
+#endif
+    const auto state = SOH::Unbound::EnsureBaseArchive(dir);
+#ifdef __ANDROID__
+    AndroidRecordSetupDuration(state == SOH::Unbound::BaseArchiveState::Converted ? "Unbound base conversion" : "Unbound base check", start);
+#endif
+    if (state == SOH::Unbound::BaseArchiveState::Converted) {
         sConvertedUnboundBase = (std::filesystem::path(dir) / SOH::Unbound::kBaseArchiveName).string();
     }
 }
@@ -2087,7 +2114,13 @@ extern "C" void InitOTR(int argc, char* argv[]) {
 #endif
     ModStore_ApplyStagedUpdate();
     OTRGlobals::Instance = new OTRGlobals();
+#ifdef __ANDROID__
+    AndroidSetExtractionActive(true);
+#endif
     OTRGlobals::Instance->RunExtract(argc, argv);
+#ifdef __ANDROID__
+    AndroidSetExtractionActive(false);
+#endif
 
     OTRGlobals::Instance->Initialize();
     CustomMessageManager::Instance = new CustomMessageManager();

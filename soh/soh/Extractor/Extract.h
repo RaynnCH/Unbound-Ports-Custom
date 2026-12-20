@@ -26,6 +26,7 @@ class Extractor {
     uint32_t mRomVerCrc = 0;
     std::string mCurrentRomPath;
     std::string mSearchPath;
+    std::string mExtractionError;
     size_t mCurRomSize = 0;
 
     bool GetRomPathFromBox();
@@ -63,4 +64,5 @@ class Extractor {
     bool CallTorch(std::string installPath, std::string exportdir, std::atomic<size_t>* extractCount,
                    std::atomic<size_t>* totalExtract);
     std::string Mkdtemp();
+    const std::string& GetExtractionError() const { return mExtractionError; }
 };

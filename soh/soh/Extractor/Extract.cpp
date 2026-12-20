@@ -17,8 +17,36 @@
 #ifdef __ANDROID__
 #include <SDL2/SDL.h>
 #include <jni.h>
+#include "soh/AndroidSetupTiming.h"
 #include <condition_variable>
 #include <mutex>
+
+static std::string AndroidDefinitions(const char* variant) {
+    auto* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    if (!env) return {};
+    auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
+    if (!activity) return {};
+    jclass cls = env->GetObjectClass(activity);
+    jmethodID method = env->GetMethodID(cls, "prepareRomDefinitions", "(Ljava/lang/String;)Ljava/lang/String;");
+    jstring key = env->NewStringUTF(variant);
+    auto result = method ? static_cast<jstring>(env->CallObjectMethod(activity, method, key)) : nullptr;
+    std::string path;
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    } else if (result) {
+        const char* utf = env->GetStringUTFChars(result, nullptr);
+        if (utf) {
+            path = utf;
+            env->ReleaseStringUTFChars(result, utf);
+        }
+        env->DeleteLocalRef(result);
+    }
+    env->DeleteLocalRef(key);
+    env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+    return path;
+}
 
 static std::mutex androidPickerMutex;
 static std::condition_variable androidPickerReady;
@@ -582,7 +610,9 @@ std::string Extractor::Mkdtemp() {
     randchr[6] = '\0';
 
     std::string tmppath = temp_dir + "/extractor-" + randchr;
-    std::filesystem::create_directory(tmppath);
+    if (!std::filesystem::create_directory(tmppath)) {
+        throw std::runtime_error("Temporary extraction directory already exists");
+    }
     return tmppath;
 }
 
@@ -593,13 +623,31 @@ bool Extractor::CallTorch(std::string installPath, std::string exportdir, std::a
     char portVersion[18]; // 5 digits for int16_max (x3) + separators + terminator
     snprintf(portVersion, 18, "%d.%d.%d", gBuildVersionMajor, gBuildVersionMinor, gBuildVersionPatch);
 
+#ifdef __ANDROID__
+    std::string srcDir = AndroidDefinitions(GetTorchVersionDir());
+    if (srcDir.empty()) return false;
+    auto extractStart = std::chrono::steady_clock::now();
+#else
     std::string srcDir = std::filesystem::absolute(installPath).string() + "/assets";
+#endif
     exportdir = std::filesystem::absolute(exportdir).string();
-    // Work this out in the temporary folder
-    std::string tempdir = Mkdtemp();
-
+    mExtractionError.clear();
+    std::error_code ec;
     *totalExtract = SohTorch::CountAssetFiles(srcDir + "/" + GetTorchVersionDir());
     *extractCount = 0;
+    if (!std::filesystem::is_regular_file(srcDir + "/config.yml", ec) || *totalExtract == 0) {
+        mExtractionError = "E01: Missing extractor files for " + std::string(GetTorchVersionDir()) +
+                           ".\nRestore the app's support files and retry.";
+        return false;
+    }
+    std::string tempdir;
+    try {
+        tempdir = Mkdtemp();
+    } catch (const std::exception& error) {
+        SPDLOG_ERROR("Temporary extraction directory: {}", error.what());
+        mExtractionError = "E02: Cannot create temporary files.\nCheck free space on internal storage.";
+        return false;
+    }
 
     // MQ debug dumps only hold 54MB of data, the rest is dump-specific padding, and some have
     // the region byte changed. Trim and restore it so every dump matches the one config.yml hash.
@@ -609,20 +657,38 @@ bool Extractor::CallTorch(std::string installPath, std::string exportdir, std::a
     }
 
     // config.yml decides whether this is oot.o2r or oot-mq.o2r.
-    std::string archiveName = SohTorch::Extract(std::move(mRomData), srcDir, tempdir, portVersion, extractCount);
+    std::string archiveName =
+        SohTorch::Extract(std::move(mRomData), srcDir, tempdir, portVersion, extractCount, &mExtractionError);
+#ifdef __ANDROID__
+    AndroidRecordSetupDuration("Torch extraction", extractStart);
+    auto finalizeStart = std::chrono::steady_clock::now();
+#endif
     bool success = !archiveName.empty();
 
-    std::error_code ec;
     if (success) {
-        std::filesystem::copy(tempdir + "/" + archiveName, exportdir + "/" + archiveName,
-                              std::filesystem::copy_options::overwrite_existing, ec);
+        // Stage beside the destination. A failed copy must not look like a completed archive on retry.
+        const auto destination = std::filesystem::path(exportdir) / archiveName;
+        const auto staging = destination.string() + "." + std::filesystem::path(tempdir).filename().string() + ".tmp";
+        const bool copied = std::filesystem::copy_file(std::filesystem::path(tempdir) / archiveName, staging, ec);
+        if (copied) {
+            std::filesystem::rename(staging, destination, ec);
+        }
         if (ec) {
             SPDLOG_ERROR("Failed to copy {} to {}: {}", archiveName, exportdir, ec.message());
+            mExtractionError = "E05: Could not save " + archiveName + " (" + std::to_string(ec.value()) +
+                               ").\n" + ec.message() + "\nCheck free space and folder permissions.";
+            if (ec != std::errc::file_exists || copied) {
+                std::error_code cleanupError;
+                std::filesystem::remove(staging, cleanupError);
+            }
             success = false;
         }
     }
 
     std::filesystem::remove_all(tempdir, ec);
+#ifdef __ANDROID__
+    AndroidRecordSetupDuration("Archive finalization", finalizeStart);
+#endif
 
     return success;
 }
