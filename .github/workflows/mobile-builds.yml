@@ -42,6 +42,7 @@ jobs:
           c++ -std=c++17 -I. tests/controller_hud/dual_screen.cpp -o "$RUNNER_TEMP/dual-screen-check"
           "$RUNNER_TEMP/dual-screen-check"
           python3 tests/controller_hud/dual_screen_renderer.py --scratch "$RUNNER_TEMP/dual-renderer"
+          python3 tests/renderer_model_references/run.py --scratch "$RUNNER_TEMP/model-references"
           python3 tests/controller_hud/dual_screen_input.py --scratch "$RUNNER_TEMP/dual-input"
       - name: Install host dependencies
         run: |

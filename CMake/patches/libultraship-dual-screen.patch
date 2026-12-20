@@ -11,10 +11,19 @@ index ba71978d..bfd6dd33 100644
      void CopyFrameBuffer(int fb_dst_id, int fb_src_id, bool copyOnce, bool* hasCopiedPtr);
      void ResetFrameBuffer();
 diff --git a/src/fast/interpreter.cpp b/src/fast/interpreter.cpp
-index 695f730e..ee808359 100644
+index 695f730e..2024e8ed 100644
 --- a/src/fast/interpreter.cpp
 +++ b/src/fast/interpreter.cpp
-@@ -2420,7 +2420,7 @@ void Interpreter::AdjustVIewportOrScissor(XYWidthHeight* area) {
+@@ -53,6 +53,8 @@ static_assert(gfx_address_for_range_check(UINT64_C(0xB400000000000000)) < 0x1000
+ #include "fast/backends/gfx_rendering_api.h"
+ 
+ #include "ship/window/gui/Gui.h"
++#include "ship/utils/StringHelper.h"
++#include "fast/resource/type/DisplayList.h"
+ #include "ship/resource/ResourceManager.h"
+ #include "ship/resource/CrossRMRegistry.h"
+ #include "ship/utils/Utils.h"
+@@ -2420,7 +2422,7 @@ void Interpreter::AdjustVIewportOrScissor(XYWidthHeight* area) {
      } else {
          area->y = mActiveFrameBuffer->second.orig_height - area->y;
  
@@ -23,7 +32,143 @@ index 695f730e..ee808359 100644
              area->width *= RATIO_X(mActiveFrameBuffer, mCurDimensions);
              area->height *= RATIO_Y(mActiveFrameBuffer, mCurDimensions);
              area->x *= RATIO_X(mActiveFrameBuffer, mCurDimensions);
-@@ -5344,6 +5344,10 @@ void Interpreter::StartFrame() {
+@@ -3808,6 +3810,68 @@ bool gfx_vtx_otr_filepath_handler_custom(F3DGfx** cmd0) {
+     return false;
+ }
+ 
++bool gfx_end_dl_handler_common(F3DGfx** cmd0);
++
++// Some custom model exporters change the capitalization of an asset name without
++// updating the display-list reference. Exact resource lookup remains authoritative.
++static F3DGfx* ResolveAlternateDisplayListCase(const std::shared_ptr<Ship::ResourceManager>& resourceManager,
++                                              const char* fileName) {
++    std::string path(fileName);
++    if (path.starts_with("__OTR__")) {
++        path.erase(0, 7);
++    }
++    if (!path.starts_with("alt/")) {
++        if (!resourceManager->IsAltAssetsEnabled()) {
++            return nullptr;
++        }
++        path.insert(0, "alt/");
++    }
++
++    struct CaseLookupCache {
++        std::vector<const Ship::Archive*> archives;
++        std::unordered_map<std::string, std::string> matches;
++    };
++    auto manager = resourceManager->GetArchiveManager();
++    static std::unordered_map<const Ship::ArchiveManager*, CaseLookupCache> caches;
++    auto& cache = caches[manager.get()];
++    std::vector<const Ship::Archive*> mounted;
++    const auto archives = manager->GetArchives();
++    for (const auto& archive : *archives) {
++        mounted.push_back(archive.get());
++    }
++    if (cache.archives != mounted) {
++        cache.archives = std::move(mounted);
++        cache.matches.clear();
++    }
++
++    auto [match, inserted] = cache.matches.try_emplace(path);
++    if (inserted) {
++        const auto files = manager->ListFiles();
++        for (const auto& candidate : *files) {
++            if (candidate == path || !StringHelper::IEquals(candidate, path)) {
++                continue;
++            }
++            if (!match->second.empty()) {
++                // Do not guess if two files differ only in capitalization.
++                match->second.clear();
++                break;
++            }
++            match->second = candidate;
++        }
++    }
++    if (match->second.empty()) {
++        return nullptr;
++    }
++    auto resource = std::dynamic_pointer_cast<Fast::DisplayList>(resourceManager->LoadResource(match->second, true));
++    if (resource == nullptr) {
++        return nullptr;
++    }
++    if (inserted) {
++        SPDLOG_INFO("G_DL_OTR_FILEPATH: resolved model reference '{}' as '{}'", path, match->second);
++    }
++    return reinterpret_cast<F3DGfx*>(resource->GetRawPointer());
++}
++
+ bool gfx_dl_otr_filepath_handler_custom(F3DGfx** cmd0) {
+     F3DGfx* cmd = *cmd0;
+     char* fileName = (char*)cmd->words.w1;
+@@ -3831,40 +3895,38 @@ bool gfx_dl_otr_filepath_handler_custom(F3DGfx** cmd0) {
+         }
+     }
+ 
+-    F3DGfx* nDL = (F3DGfx*)(routedRM != nullptr ? routedRM->GetResourceRawPointer((const char*)fileName)
+-                                                : ActiveResMgr()->GetResourceRawPointer((const char*)fileName));
++    const auto resourceManager = routedRM != nullptr ? routedRM : ActiveResMgr();
++    F3DGfx* nDL = (F3DGfx*)resourceManager->GetResourceRawPointer(fileName);
++    if (nDL == nullptr && (!hasRouteMarker || routedRM != nullptr)) {
++        nDL = ResolveAlternateDisplayListCase(resourceManager, fileName);
++    }
+ 
+-    if (hasRouteMarker && nDL == nullptr) {
+-        static std::unordered_set<std::string> sReportedBadRoutes;
+-        if (sReportedBadRoutes.insert((const char*)cmd->words.w1).second) {
+-            SPDLOG_ERROR("G_DL_OTR_FILEPATH: routed DL '{}' failed to resolve ({}); skipping",
+-                         (const char*)cmd->words.w1,
+-                         routedRM == nullptr ? "no ResourceManager registered for that game" : "resource not found");
++    if (nDL == nullptr) {
++        static std::unordered_set<std::string> sReportedMissingLists;
++        if (sReportedMissingLists.insert((const char*)cmd->words.w1).second) {
++            if (hasRouteMarker) {
++                SPDLOG_ERROR("G_DL_OTR_FILEPATH: routed DL '{}' failed to resolve ({})",
++                             (const char*)cmd->words.w1,
++                             routedRM == nullptr ? "no ResourceManager registered for that game" : "resource not found");
++            } else {
++                SPDLOG_ERROR("G_DL_OTR_FILEPATH: display list '{}' failed to resolve", fileName);
++            }
+         }
+-        return false;
++        // An unavailable call is a no-op; an unavailable branch ends this list.
++        // Do not execute commands after a terminal branch or abort on a missing mod resource.
++        return C0(16, 1) == 0 ? false : gfx_end_dl_handler_common(cmd0);
+     }
+ 
+-    if (C0(16, 1) == 0 && nDL != nullptr) {
+-        if (routedRM != nullptr) {
+-            g_crossRMStack.push_back({ routedRM, g_exec_stack.cmd_stack.size() });
+-        }
++    if (routedRM != nullptr) {
++        g_crossRMStack.push_back({ routedRM, g_exec_stack.cmd_stack.size() });
++    }
++    if (C0(16, 1) == 0) {
+         g_exec_stack.call(*cmd0, nDL);
+-    } else {
+-        if (nDL != nullptr) {
+-            if (routedRM != nullptr) {
+-                g_crossRMStack.push_back({ routedRM, g_exec_stack.cmd_stack.size() });
+-            }
+-            (*cmd0) = nDL;
+-            g_exec_stack.branch(cmd);
+-            return true; // shortcut cmd increment
+-        } else {
+-            assert(0 && "???");
+-            // gfx_path.pop_back();
+-            // cmd = cmd_stack.top();
+-            // cmd_stack.pop();
+-        }
++        return false;
+     }
+-    return false;
++    (*cmd0) = nDL;
++    g_exec_stack.branch(cmd);
++    return true;
+ }
+ 
+ // The original F3D microcode doesn't seem to have this opcode. Glide handles it as part of moveword
+@@ -5344,6 +5406,10 @@ void Interpreter::StartFrame() {
          mNativeDimensions.height != mPrevNativeDimensions.height) {
  
          for (auto& fb : mFrameBuffers) {
@@ -34,7 +179,7 @@ index 695f730e..ee808359 100644
              uint32_t width = fb.second.orig_width, height = fb.second.orig_height;
              if (fb.second.resize) {
                  AdjustWidthHeightForScale(width, height, fb.second.native_width, fb.second.native_height);
-@@ -5531,6 +5535,14 @@ void Interpreter::SetFrameBuffer(int fb, float noiseScale) {
+@@ -5531,6 +5597,14 @@ void Interpreter::SetFrameBuffer(int fb, float noiseScale) {
      mRapi->ClearFramebuffer(false, true);
  }
  
