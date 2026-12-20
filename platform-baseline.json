@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "repository": "linkzenic/Shipwright-Ports",
-  "release": "v9.3.2-ports.3",
-  "commit": "efc8f53dd41f85baa94993ae52efa6fc978777c6",
-  "release_url": "https://github.com/linkzenic/Shipwright-Ports/releases/tag/v9.3.2-ports.3",
-  "checked_on": "2026-12-14",
-  "scope": "Compared ports.3 against ports.2: shared controller HUD, Modern touch defaults and Apple touch fixes are already present in Unbound build 47. Thor dual-screen support is an additional Android feature; Unbound engine and mod ABI preserved.",
+  "release": "v9.3.3-ports.1",
+  "commit": "3c7ee260a5f5f30b1a59c7ec06c3b5e475871e1a",
+  "release_url": "https://github.com/linkzenic/Shipwright-Ports/releases/tag/v9.3.3-ports.1",
+  "checked_on": "2026-12-19",
+  "scope": "Shared touch HUD corner swap, gyro source migration and first-person pitch, storage permission and extraction error handling, safe archive replacement, applicable King Zora and Randomizer fixes. Controller HUD artwork and layout were already incorporated. Preserve the Unbound engine and mod ABI, per-ROM setup timings, quest saves and Vulkan dual-screen support. Build 51 passed Android hardware testing on Thor and Odin, and GitHub Actions built and verified Android, iOS and tvOS. The custom model reference correction passed across all five quests and on the dual-screen dashboard; the versioned release candidate is being built independently.",
   "unbound_engine_commit": "608ebc7b89d985484d43fb2b344f9f072aaaeb16",
   "engine_core_version": "9.3.0",
   "android_platform_release_files": [
@@ -264,13 +264,5 @@
     "validation": "iOS and tvOS device builds passed; Android resources passed; all icon dimensions/alpha modes verified. Icons are included in source-control visibility rules.",
     "device_installation": "Build 47 artwork verified on iOS and Android; tvOS layered artwork and asset build verified.",
     "build": 47
-  },
-  "pending_platform_update": {
-    "release": "v9.3.3-ports.1",
-    "commit": "3c7ee260a5f5f30b1a59c7ec06c3b5e475871e1a",
-    "release_url": "https://github.com/linkzenic/Shipwright-Ports/releases/tag/v9.3.3-ports.1",
-    "source_integration": "complete",
-    "scope": "Shared touch HUD corner swap, gyro source migration and first-person pitch, storage permission and extraction error handling, safe archive replacement, applicable King Zora and Randomizer fixes. Controller HUD artwork and layout were already incorporated. Preserve the Unbound engine and mod ABI, per-ROM setup timings, quest saves and Vulkan dual-screen support.",
-    "validation": "Build 51 local Android candidate passed on Odin and Thor, including Vulkan, dual-screen map, item assignment, equipment rotation, sleep/wake and touch HUD corner swap. Source and local APK privacy checks passed. Full GitHub Actions platform builds pending."
   }
 }
