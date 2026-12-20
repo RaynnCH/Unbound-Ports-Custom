@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: Mobile builds run ID on main (may still be running)
+        description: Mobile builds run ID on main or matching release branch (may still be running)
         required: true
         type: string
       tag:

@@ -35,16 +35,23 @@ def release_parts():
 def wait():
     run_id = os.environ["BUILD_RUN"]
     require(re.fullmatch(r"[1-9][0-9]*", run_id), "Expected a numeric Actions run ID")
-    release_parts()
+    version, channel, iteration = release_parts()
+    allowed_branches = {"main"}
+    if channel:
+        allowed_branches.add(f"release-{channel}.{iteration}")
     while True:
         run = api(f"/actions/runs/{run_id}")
         require(run["path"] == ".github/workflows/mobile-builds.yml"
-                and run["head_repository"]["full_name"] == REPO and run["head_branch"] == "main"
-                and run["event"] in ("push", "workflow_dispatch"), "Expected a main-branch Mobile builds run")
+                and run["head_repository"]["full_name"] == REPO and run["head_branch"] in allowed_branches
+                and run["event"] in ("push", "workflow_dispatch"), "Expected a main or matching release-branch Mobile builds run")
+        require(re.fullmatch(r"[0-9a-f]{40}", run["head_sha"]), "Invalid build commit")
         if run["status"] == "completed":
             break
         time.sleep(45)
     require(run["conclusion"] == "success", "Mobile builds did not pass")
+    ancestry = api(f"/compare/{run['head_sha']}...main")
+    require(ancestry["merge_base_commit"]["sha"] == run["head_sha"],
+            "The selected build commit is not on main")
     jobs = api(f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")["jobs"]
     for name in ("support", "android", "apple (iOS,", "apple (tvOS,"):
         require(any((j["name"] == name or (name.endswith(",") and j["name"].startswith(name)))

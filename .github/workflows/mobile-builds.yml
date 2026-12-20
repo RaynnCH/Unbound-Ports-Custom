@@ -10,7 +10,7 @@ on:
       android_vulkan:
         description: Include the experimental Android Vulkan renderer
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -92,7 +92,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" "cmake;3.31.5" "platforms;android-31" "build-tools;35.0.0"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > Android/local.properties
       - name: Build Android Vulkan shader compiler
-        if: github.event_name == 'workflow_dispatch' && inputs.android_vulkan
+        if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
         run: |
           shaderc=$(bash scripts/build-android-shaderc.sh "$ANDROID_HOME/ndk/26.0.10792818" "$RUNNER_TEMP/unbound-shaderc")
           echo "UNBOUND_VULKAN_SHADERC=$shaderc" >> "$GITHUB_ENV"
