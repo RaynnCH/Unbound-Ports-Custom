@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cwchar>
 #include <string>
+#include <string_view>
 
 #include <libultraship/libultraship.h>
 #include <spdlog/spdlog.h>
@@ -112,7 +113,11 @@ void TellFor(const ModIdentity* mod, const char* title, const std::string& messa
         return;
     }
     const std::string fullTitle = mod->name + ": " + (title != nullptr ? title : "");
-    if (AssetSetup_IsRunning() || IsNobodyWatching()) {
+    // Older Missing Link packages show a blocking warning even for compatible HD texture packs.
+    // Keep the diagnostic in the log, including for existing installations of those packages.
+    const bool isMissingLinkModWarning = mod->name == "missinglink" && title != nullptr &&
+                                         std::string_view(title) == "Other mods";
+    if (isMissingLinkModWarning || AssetSetup_IsRunning() || IsNobodyWatching()) {
         SPDLOG_INFO("[ModApi] {}: {}", fullTitle, message);
         return;
     }

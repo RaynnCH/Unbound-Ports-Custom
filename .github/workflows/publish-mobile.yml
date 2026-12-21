@@ -16,6 +16,10 @@ on:
         description: Exact approved release notes (Markdown)
         required: true
         type: string
+      android_hotfix:
+        description: Replace Android and checksums on the existing release only
+        type: boolean
+        default: false
       publish:
         description: I approve publishing this build with these exact notes
         type: boolean
@@ -26,6 +30,7 @@ permissions:
   actions: read
 
 env:
+  ANDROID_HOTFIX: ${{ inputs.android_hotfix }}
   BUILD_RUN: ${{ inputs.build_run }}
   RELEASE_TAG: ${{ inputs.tag }}
   GH_REPO: linkzenic/Unbound-Ports

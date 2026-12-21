@@ -14,6 +14,7 @@ REPO = "linkzenic/Unbound-Ports"
 ROOT = Path(__file__).resolve().parents[1]
 FILES = Path("release-files")
 PLATFORMS = {"Android": "apk", "iOS": "ipa", "tvOS": "ipa"}
+ANDROID_HOTFIX = os.environ.get("ANDROID_HOTFIX") == "true"
 
 
 def api(path):
@@ -65,7 +66,8 @@ def wait():
     require(ancestry["merge_base_commit"]["sha"] == run["head_sha"],
             "The selected build commit is not on main")
     jobs = api(f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100")["jobs"]
-    for name in ("support", "android", "apple (iOS,", "apple (tvOS,"):
+    required_jobs = ("support", "android") if ANDROID_HOTFIX else ("support", "android", "apple (iOS,", "apple (tvOS,")
+    for name in required_jobs:
         require(any((j["name"] == name or (name.endswith(",") and j["name"].startswith(name)))
                     and j["conclusion"] == "success" for j in jobs), f"Missing successful {name} job")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
@@ -96,17 +98,27 @@ def verify():
         for platform, ext in PLATFORMS.items():
             name = "Unbound-" + platform
             folder = stage / name
-            subprocess.run(["gh", "run", "download", os.environ["BUILD_RUN"], "-R", REPO,
-                            "-n", name, "-D", folder], check=True)
-            package = folder / f"{name}.{ext}"
-            digest = hashlib.sha256(package.read_bytes()).hexdigest()
-            require((folder / (package.name + ".sha256")).read_text().split() == [digest, package.name],
-                    f"{platform} checksum failed")
-            report_platform = "android" if platform == "Android" else platform
-            require(json.loads((folder / f"privacy-{report_platform}.json")
-                               .read_text())["passed"] is True, f"{platform} build privacy check failed")
             target = FILES / f"{name}-{suffix}.{ext}"
-            shutil.move(package, target)
+            if ANDROID_HOTFIX and platform != "Android":
+                release = api("/releases/tags/" + os.environ["RELEASE_TAG"])
+                require(not release["draft"], "Expected an existing published release")
+                asset = next((a for a in release["assets"] if a["name"] == target.name), None)
+                require(asset and asset.get("digest"), f"Missing existing {platform} release asset")
+                subprocess.run(["gh", "release", "download", os.environ["RELEASE_TAG"], "-R", REPO,
+                                "-p", target.name, "-O", target], check=True)
+                digest = hashlib.sha256(target.read_bytes()).hexdigest()
+                require(asset["digest"] == "sha256:" + digest, f"Existing {platform} checksum failed")
+            else:
+                subprocess.run(["gh", "run", "download", os.environ["BUILD_RUN"], "-R", REPO,
+                                "-n", name, "-D", folder], check=True)
+                package = folder / f"{name}.{ext}"
+                digest = hashlib.sha256(package.read_bytes()).hexdigest()
+                require((folder / (package.name + ".sha256")).read_text().split() == [digest, package.name],
+                        f"{platform} checksum failed")
+                report_platform = "android" if platform == "Android" else platform
+                require(json.loads((folder / f"privacy-{report_platform}.json")
+                                   .read_text())["passed"] is True, f"{platform} build privacy check failed")
+                shutil.move(package, target)
             checksums.append(f"{digest}  {target.name}\n")
         (FILES / "SHA256SUMS.txt").write_text("".join(checksums))
         # Reports can identify a matching file. Keep them on the temporary runner.
@@ -141,6 +153,30 @@ def publish():
                 and release["body"].replace("\r\n", "\n") == notes.replace("\r\n", "\n"))
 
     release = current()
+    if ANDROID_HOTFIX:
+        require(release and not release["draft"] and release["name"] == title
+                and release["prerelease"] == bool(channel), "Expected existing published release")
+        require(notes.startswith(release["body"].rstrip() + "\n"), "Hotfix notes must preserve the existing notes")
+        existing = {a["name"]: a["digest"] for a in release["assets"]}
+        android = f"Unbound-Android-{suffix}.apk"
+        changed = {android, "SHA256SUMS.txt"}
+        require(existing.keys() == hashes.keys()
+                and all(existing[name] == hashes[name] for name in hashes.keys() - changed),
+                "Existing Apple release assets changed")
+        subprocess.run(["gh", "release", "upload", tag, "-R", REPO, "--clobber",
+                        *(FILES / name for name in sorted(changed))], check=True)
+        uploaded = wait_for_metadata(current, lambda r: {a["name"]: a["digest"] for a in r["assets"]} == hashes)
+        require(uploaded and {a["name"]: a["digest"] for a in uploaded["assets"]} == hashes,
+                "Hotfix asset verification failed")
+        subprocess.run(["gh", "release", "edit", tag, "-R", REPO, "--notes-file", "-"],
+                       input=notes.encode(), check=True)
+        published = wait_for_metadata(current, lambda r: r["body"].rstrip() == notes.rstrip()
+                                      and {a["name"]: a["digest"] for a in r["assets"]} == hashes)
+        require(published and published["body"].rstrip() == notes.rstrip()
+                and {a["name"]: a["digest"] for a in published["assets"]} == hashes,
+                "Hotfix release verification failed")
+        print(published["html_url"])
+        return
     if not release:
         refs = api("/git/matching-refs/tags/" + tag)
         require(all(r["ref"] != "refs/tags/" + tag for r in refs), "Release tag already exists")

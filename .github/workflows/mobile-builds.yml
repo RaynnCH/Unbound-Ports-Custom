@@ -7,6 +7,10 @@ on:
     paths-ignore: ['**/*.md']
   workflow_dispatch:
     inputs:
+      android_only:
+        description: Build only Android for an Android hotfix
+        type: boolean
+        default: false
       android_vulkan:
         description: Include the experimental Android Vulkan renderer
         type: boolean
@@ -137,6 +141,7 @@ jobs:
           retention-days: 14
 
   apple:
+    if: github.event_name != 'workflow_dispatch' || !inputs.android_only
     needs: support
     runs-on: macos-15
     timeout-minutes: 120
