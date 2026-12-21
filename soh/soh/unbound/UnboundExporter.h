@@ -13,6 +13,11 @@ struct ExportReport {
     std::string error;
 };
 
+// Called from the exporting thread between units of work so a caller that owns the window can keep presenting
+// frames (the first-run conversion runs on the main thread and would otherwise look frozen).
+using ExportProgressFn = void (*)(const char* stage, size_t done, size_t total);
+void SetExportProgress(ExportProgressFn fn);
+
 ExportReport ExportArchive(const std::string& outPath);
 
 std::string ConverterName();

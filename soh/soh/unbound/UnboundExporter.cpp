@@ -188,6 +188,14 @@ class ZipWriter {
     std::string mError;
 };
 
+ExportProgressFn gExportProgress = nullptr;
+
+void ReportProgress(const char* stage, size_t done, size_t total) {
+    if (gExportProgress != nullptr) {
+        gExportProgress(stage, done, total);
+    }
+}
+
 struct ExportContext {
     ZipWriter zip;
     std::set<std::string> consumed;
@@ -892,7 +900,10 @@ std::string SceneDirName(const std::string& fileLeaf, bool mq) {
 
 void ConvertAllScenes(ExportContext& ctx) {
     auto archives = Ship::Context::GetRawInstance()->GetResourceManager()->GetArchiveManager();
+    const size_t sceneTotal = SceneDB::Instance->Entries().size();
+    size_t sceneDone = 0;
     for (const auto& entry : SceneDB::Instance->Entries()) {
+        ReportProgress("Converting scenes", sceneDone++, sceneTotal);
         if (!entry.valid || entry.isCustom) {
             continue;
         }
@@ -996,7 +1007,9 @@ void CopyUntouchedFiles(ExportContext& ctx, std::shared_ptr<Ship::Archive> base)
         }
     }
     std::sort(names.begin(), names.end());
+    size_t copiedSoFar = 0;
     for (const auto& name : names) {
+        ReportProgress("Copying game files", copiedSoFar++, names.size());
         auto file = base->LoadFile(name);
         if (file == nullptr || file->Buffer == nullptr) {
             // O2rArchive::LoadFile returns null for zero-length entries; keep them as empty entries.
@@ -1065,6 +1078,10 @@ void WriteManifest(ExportContext& ctx) {
 
 } // namespace
 
+void SetExportProgress(ExportProgressFn fn) {
+    gExportProgress = fn;
+}
+
 ExportReport ExportArchive(const std::string& outPath) {
     ExportContext ctx;
     auto base = FindBaseArchive();
@@ -1079,8 +1096,10 @@ ExportReport ExportArchive(const std::string& outPath) {
     SPDLOG_INFO("[Unbound export] base archive {} -> {}", base->GetPath(), outPath);
 
     ConvertAllScenes(ctx);
+    ReportProgress("Converting text", 0, 1);
     ConvertMessages(ctx);
     CopyUntouchedFiles(ctx, base);
+    ReportProgress("Finishing up", 0, 1);
     WriteManifest(ctx);
 
     if (!ctx.zip.Close()) {
