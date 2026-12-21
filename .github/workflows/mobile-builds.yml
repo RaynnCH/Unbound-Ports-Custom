@@ -2,15 +2,14 @@ name: Mobile builds
 
 on:
   push:
-    branches: [main]
-    tags: ['v*']
+    branches: [custom/unboundr, 'build/unboundr-*']
     paths-ignore: ['**/*.md']
   workflow_dispatch:
     inputs:
       android_only:
         description: Build only Android for an Android hotfix
         type: boolean
-        default: false
+        default: true
       android_vulkan:
         description: Include the experimental Android Vulkan renderer
         type: boolean
@@ -25,7 +24,7 @@ concurrency:
 
 jobs:
   support:
-    if: github.repository == 'linkzenic/Unbound-Ports'
+    if: github.repository == 'RaynnCH/Unbound-Ports-Custom'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -135,13 +134,13 @@ jobs:
           key: unbound-arm64-ccache-ndk26-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         with:
-          name: Unbound-Android
+          name: unboundr-android-${{ github.run_number }}_armv64
           path: dist/*
           if-no-files-found: error
           retention-days: 14
 
   apple:
-    if: github.event_name != 'workflow_dispatch' || !inputs.android_only
+    if: github.repository == 'linkzenic/Unbound-Ports' && (github.event_name != 'workflow_dispatch' || !inputs.android_only)
     needs: support
     runs-on: macos-15
     timeout-minutes: 120
