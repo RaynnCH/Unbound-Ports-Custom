@@ -302,7 +302,7 @@ final class IntegratedTouchView extends View {
     @Override protected void onSizeChanged(int w,int h,int ow,int oh) { cancelInputs(); layoutControls(); }
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (!enabled || suspended) return;
+        if (!enabled || suspended || host.isExtractionActive()) return;
         int next = host.integratedTouchState();
         if (next != state) {
             // Icon/action changes affect lettering, not pointer ownership or held input.
@@ -477,7 +477,7 @@ final class IntegratedTouchView extends View {
     }
     private Control find(String key){for(Control c:controls)if(c.key.equals(key))return c;return null;}
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if(!enabled||suspended)return false;
+        if(!enabled||suspended||host.isExtractionActive())return false;
         if(editing)return editorTouch(e);
         int action=e.getActionMasked(),index=e.getActionIndex(),id=e.getPointerId(index);
         if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN) {

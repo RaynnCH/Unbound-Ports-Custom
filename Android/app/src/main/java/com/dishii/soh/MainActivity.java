@@ -111,7 +111,7 @@ public class MainActivity extends SDLActivity{
     private AlertDialog dataRootMigrationDialog;
     private AlertDialog setupProgressDialog;
     private boolean awaitingStorageSettings;
-    private boolean startupComplete;
+    private volatile boolean startupComplete;
 
     private static native boolean nativeModStoreDownloadProgress(long received, long total);
 
@@ -1242,6 +1242,7 @@ public class MainActivity extends SDLActivity{
         if (controllerMotion == null) controllerMotion = new ControllerMotion(this);
         controllerMotion.resume();
         if (integratedTouchView != null) integratedTouchView.resume();
+        applyTouchControlsVisibility();
         if (dualScreen != null) dualScreen.resume();
         if (awaitingStorageSettings) {
             awaitingStorageSettings = false;
@@ -1301,15 +1302,14 @@ public class MainActivity extends SDLActivity{
     private float rightStickStartX;
     private float rightStickStartY;
     private boolean touchControlsMenuVisible = false;
-    private boolean extractionActive;
+    private volatile boolean extractionActive;
 
     public void setExtractionActive(boolean active) {
-        runOnUiThread(() -> {
-            extractionActive = active;
-            startupComplete = !active;
-            applyTouchControlsVisibility();
-        });
+        extractionActive = active;
+        startupComplete = !active;
+        runOnUiThread(this::applyTouchControlsVisibility);
     }
+    boolean isExtractionActive() { return extractionActive || !startupComplete; }
     native void setRegularHudVisible(boolean visible);
     private IntegratedTouchView integratedTouchView;
     private boolean integratedLookHeld;
@@ -1576,6 +1576,8 @@ public class MainActivity extends SDLActivity{
         // Native extraction runs before gameplay can publish touch/menu state.
         if (!startupComplete) {
             overlayView.setVisibility(View.GONE);
+            overlayView.setOnTouchListener(null);
+            DisableTouchArea();
             if (integratedTouchView != null) integratedTouchView.setVisibility(View.GONE);
             return;
         }

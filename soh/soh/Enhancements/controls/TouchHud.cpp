@@ -30,7 +30,7 @@ namespace {
 std::atomic<bool> active{false};
 std::atomic<bool> regularHudVisible{false};
 std::atomic<bool> naviUtilityIcon{false};
-std::atomic<int> state{0}; // low bits: menu/play/Navi-on-L/jump/free-look; bits 8..17: drawn content
+std::atomic<int> state{1}; // menu-captured until first game frame; low bits: menu/play/Navi-on-L/jump/free-look
 std::atomic<uint32_t> drawnContent{0};
 std::atomic<uint32_t> held{0}, pending{0};
 std::atomic<bool> pendingMap{false}, mapPressed{false};
