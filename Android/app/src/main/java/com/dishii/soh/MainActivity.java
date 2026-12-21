@@ -337,7 +337,7 @@ public class MainActivity extends SDLActivity{
                 }
             } catch (IOException e) {
                 Log.e("setupFiles", "Could not finish the data-folder rename", e);
-                showSetupFailure("Could not finish renaming the data folder. Your files are preserved; reopen Unbound to retry.");
+                showSetupFailure("Could not finish renaming the data folder. Your files are preserved; reopen Unboundr to retry.");
                 return;
             }
         }
@@ -355,14 +355,15 @@ public class MainActivity extends SDLActivity{
             return false;
         }
         File source = new File(Environment.getExternalStorageDirectory(), "Unbound");
-        File target = getDefaultDataRootFolder();
-        if (!source.isDirectory() || isDirectoryEmpty(source) || !isDirectoryEmpty(target)) {
+        File target = getTargetRootFolder();
+        cleanupStaleUnboundrMigrationStaging(target);
+        if (!source.isDirectory() || isDirectoryEmpty(source) || !isEffectivelyEmptyDirectory(target)) {
             return false;
         }
         runOnUiThread(() -> new AlertDialog.Builder(this)
                 .setTitle("Copy existing Unbound data?")
                 .setMessage("An existing /sdcard/Unbound folder was found. Copy its saves, mods, "
-                        + "and settings to /sdcard/Unboundr? The original folder is left unchanged.")
+                        + "and settings to " + target.getAbsolutePath() + "? The original folder is left unchanged.")
                 .setCancelable(false)
                 .setPositiveButton("Copy", (dialog, which) -> copyUnboundrMigration(source, target))
                 .setNegativeButton("Start fresh", (dialog, which) -> {
@@ -373,18 +374,63 @@ public class MainActivity extends SDLActivity{
         return true;
     }
 
+    private void cleanupStaleUnboundrMigrationStaging(File target) {
+        File parent = target.getParentFile();
+        File[] siblings = parent == null ? null : parent.listFiles();
+        if (siblings == null) return;
+        String prefix = target.getName() + ".migrating-";
+        for (File sibling : siblings) {
+            if (sibling.isDirectory() && sibling.getName().startsWith(prefix)) {
+                try { deleteRecursiveIfExists(sibling); }
+                catch (IOException e) { Log.w("setupFiles", "Could not remove stale migration staging", e); }
+            }
+        }
+    }
+
+    private boolean isEffectivelyEmptyDirectory(File directory) {
+        File[] files = directory.listFiles();
+        if (files == null || files.length == 0) return true;
+        for (File file : files) {
+            if (file.isDirectory() && isEffectivelyEmptyDirectory(file)) continue;
+            if (file.isFile() && (".write_test".equals(file.getName()) ||
+                    "setup-diagnostics.log".equals(file.getName()))) continue;
+            return false;
+        }
+        return true;
+    }
+
+    private long directorySize(File directory) {
+        File[] files = directory.listFiles();
+        if (files == null) return 0;
+        long total = 0;
+        for (File file : files) {
+            total += file.isDirectory() ? directorySize(file) : file.length();
+            if (total < 0) return Long.MAX_VALUE;
+        }
+        return total;
+    }
+
     private void copyUnboundrMigration(File source, File target) {
         showDataRootMigrationDialog();
         Executors.newSingleThreadExecutor().execute(() -> {
             File staging = new File(target.getParentFile(),
                     target.getName() + ".migrating-" + System.currentTimeMillis());
             try {
+                long needed = directorySize(source);
+                File parent = target.getParentFile();
+                long usable = parent == null ? 0 : parent.getUsableSpace();
+                if (usable > 0 && needed > usable) {
+                    throw new IOException("Not enough free space for Unboundr migration");
+                }
                 if (!staging.mkdirs()) {
                     throw new IOException("Could not create migration staging folder");
                 }
                 AssetCopyUtil.copyDirectoryContentsNoOverwrite(source, staging);
-                if (target.exists() && !target.delete()) {
-                    throw new IOException("Could not replace the empty Unboundr folder");
+                if (target.exists()) {
+                    if (!isEffectivelyEmptyDirectory(target)) {
+                        throw new IOException("Unboundr folder is no longer empty");
+                    }
+                    deleteRecursiveIfExists(target);
                 }
                 if (!staging.renameTo(target)) {
                     throw new IOException("Could not finish moving copied data into Unboundr");
@@ -484,7 +530,7 @@ public class MainActivity extends SDLActivity{
             layout.setPadding(padding, padding, padding, padding);
 
             TextView message = new TextView(this);
-            message.setText("Choose where Unbound stores saves, mods, settings, and support files.");
+            message.setText("Choose where Unboundr stores saves, mods, settings, and support files.");
             message.setTextColor(Color.BLACK);
             layout.addView(message);
 
@@ -778,7 +824,7 @@ public class MainActivity extends SDLActivity{
 
         BundledMlAssets.Manifest mlManifest = getBundledMlManifest();
         if (mlManifest == null) {
-            showSetupFailure("Bundled game support is missing. Please install a complete Unbound build.");
+            showSetupFailure("Bundled game support is missing. Please install a complete Unboundr build.");
             return;
         }
         boolean isMissingSohOtr = !sohOtrFile.isFile() || sohOtrFile.length() == 0;
@@ -787,7 +833,7 @@ public class MainActivity extends SDLActivity{
                 !targetRootFolder.exists() || isMissingSohOtr || !isSupportFilesMarkerCurrent()
                 || !BundledMlAssets.isCurrent(targetRootFolder, mlManifest)) {
             showSetupProgressDialog("Preparing Data Folder",
-                    "Copying required support files. Please keep Unbound open; SD cards may take a few minutes.");
+                    "Copying required support files. Please keep Unboundr open; SD cards may take a few minutes.");
             Executors.newSingleThreadExecutor().execute(() -> setupFilesInBackground(targetRootFolder, setupStarted));
         } else {
             logSetupTime("Data folder ready (existing)", setupStarted);
@@ -967,7 +1013,7 @@ public class MainActivity extends SDLActivity{
         try {
             setupDiagnostics.write(new File(getTargetRootFolder(), "setup-diagnostics.log"));
         } catch (IOException | SecurityException e) {
-            Log.w("setupFiles", "Could not save report in SOH folder");
+            Log.w("setupFiles", "Could not save report in Unboundr folder");
         }
     }
 
@@ -1095,7 +1141,7 @@ public class MainActivity extends SDLActivity{
                 } catch (IOException e) {
                     e.printStackTrace();
                     nativeHandleSelectedFile(null);
-                    showSetupFailure("The selected file could not be copied into the SOH folder.");
+                    showSetupFailure("The selected file could not be copied into the Unboundr folder.");
                     return;
                 }
             } else {
@@ -1191,7 +1237,7 @@ public class MainActivity extends SDLActivity{
     private void showStorageAccessFailure() {
         runOnUiThread(() -> new AlertDialog.Builder(this)
                 .setTitle("Storage Permission Required")
-                .setMessage("The app needs file access to create and update the SOH folder. Please grant storage access and try again.")
+                .setMessage("The app needs file access to create and update the Unboundr folder. Please grant storage access and try again.")
                 .setCancelable(false)
                 .setPositiveButton("Open Settings", (dialog, which) -> requestStoragePermission())
                 .setNegativeButton("Close", (dialog, which) -> finish())

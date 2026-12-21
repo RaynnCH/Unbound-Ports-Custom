@@ -11,7 +11,10 @@
 extern "C" void ManualJump_EnsureDefaultBinding(void) {
     if (!CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"), 1))
         return;
-    const auto controller = Ship::Context::GetRawInstance()->GetControlDeck()->GetControllerByPort(0);
+    const auto context = Ship::Context::GetRawInstance();
+    if (!context || !context->GetControlDeck())
+        return;
+    const auto controller = context->GetControlDeck()->GetControllerByPort(0);
     if (!controller)
         return;
     const auto button = controller->GetButton(BTN_CUSTOM_JUMP);
@@ -193,6 +196,7 @@ static bool TryManualJump(Player* player, PlayState* play, Input* input) {
 
 static void RegisterManualJump() {
     ClearVaultPress();
+    ManualJump_EnsureDefaultBinding();
     COND_HOOK(OnGameFrameUpdate, CVarGetInteger(CVAR_MANUAL_JUMP, 1), UpdateVaultPress);
     COND_HOOK(OnPlayDestroy, true, ClearVaultPress);
     COND_VB_SHOULD(VB_PLAYER_AUTO_LEDGE_JUMP, CVarGetInteger(CVAR_MANUAL_JUMP, 1), {

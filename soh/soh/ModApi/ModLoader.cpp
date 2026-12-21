@@ -769,7 +769,7 @@ void ModLoader_LoadMods() {
         }
         // A mod whose quest can't be declared, such as a romhack whose world isn't built yet, runs as a plain mod
         if (mod->quest.has_value() && !ModQuests_Declare(*mod->quest, mod->name, mod->archivePath)) {
-            SPDLOG_WARN("[ModApi] Mod '{}' runs without its quest, in every file", mod->name);
+            SPDLOG_INFO("[ModApi] Mod '{}' loaded without its optional quest", mod->name);
         }
 
         try {

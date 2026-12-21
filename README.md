@@ -1,6 +1,6 @@
-# Ship of Harkinian: Unbound
+# Unboundr
 
-Linkzenic’s ports of **Ship of Harkinian: Unbound** for Android, iOS and tvOS.
+RaynnCH’s Android fork of Linkzenic’s **Ship of Harkinian: Unbound** port.
 
 Beta builds are available for Android, iOS and tvOS.
 
@@ -8,7 +8,7 @@ Beta builds are available for Android, iOS and tvOS.
 
 ## Android setup
 
-The app and its default data folder are named **Unbound**. On update, the former Android default `Unbound-Preview` is renamed in place to `Unbound`, preserving saves, mods and settings. Custom data locations stay as selected. If both folders already exist, the app keeps using the old location and preserves both folders.
+The Android app is named **Unboundr** (`com.raynnch.unboundr`) and its default data folder is **Unboundr** (`/sdcard/Unboundr`), so it installs beside upstream Unbound. On first launch it asks before copying an existing `/sdcard/Unbound` folder; the original is left unchanged.
 
 You’ll need:
 
@@ -18,10 +18,10 @@ You’ll need:
 
 
 1. Install the Android APK and grant the storage access requested during setup.
-2. Follow the game-data setup prompts, or place a compatible `oot.o2r` in your selected data folder. Unbound prepares its converted game data when needed.
+2. Follow the game-data setup prompts, or place a compatible `oot.o2r` in your selected data folder. Unboundr prepares its converted game data when needed.
 3. Open the game, configure your controls, and create a save file.
 
-Android uses **internal shared storage → Unbound** (`/sdcard/Unbound`) by default. If you choose a different data location, use that folder instead. Saves are kept in its `Save` folder; user mods go in `mods`.
+Android uses **internal shared storage → Unboundr** (`/sdcard/Unboundr`) by default. If you choose a different data location, use that folder instead. Saves are kept in its `Save` folder; user mods go in `mods`.
 
 For supported OoT ROM hashes, see [supportedHashes.json](docs/supportedHashes.json). Original OoT ROMs and base game archives are not included with the app.
 
@@ -69,7 +69,7 @@ Unbound downloads the selected game's patch from its creators and builds the O2R
 
 Save in-game before closing the app or changing mods. Before updating, back up your data folder, especially `Save`, settings, and user mods. Install a compatible update over the existing app rather than uninstalling it first.
 
-For bugs, open an [issue here](https://github.com/linkzenic/Unbound-Ports/issues). Include your device, Android version, app version, enabled mods, and what happened. Logs are in your data folder’s `logs` directory.
+For bugs, open an [issue here](https://github.com/RaynnCH/Unbound-Ports-Custom/issues). Include your device, Android version, app version, enabled mods, and what happened. Logs are in your data folder’s `logs` directory.
 
 ## Credits
 

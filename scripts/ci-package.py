@@ -31,6 +31,8 @@ if platform == 'android':
     assert entry['versionName'] == f"unbound{version['version']}-{version['channel']}"
     apk = directory / entry['outputFile']
     tools = Path(os.environ['ANDROID_HOME']) / 'build-tools/35.0.0'
+    badging = subprocess.check_output([str(tools / 'aapt'), 'dump', 'badging', str(apk)], text=True)
+    assert 'application-debuggable' not in badging, 'APK must not be debuggable'
     certs = subprocess.check_output([str(tools / 'apksigner'), 'verify', '--print-certs', str(apk)], text=True)
     digest = re.search(r'certificate SHA-256 digest: (\w+)', certs).group(1)
     assert digest == (root / 'Android/signing-certificate.sha256').read_text().strip()
@@ -51,6 +53,8 @@ with tempfile.TemporaryDirectory() as scratch:
     command = [sys.executable, str(root / 'scripts/verify-release-privacy.py'), str(target),
                '--report', str(out / f'privacy-{platform}.json')]
     private_values = os.environ.get('PRIVATE_VALUES')
+    if os.environ.get('GITHUB_ACTIONS') == 'true' and not private_values:
+        print('WARNING: PRIVATE_VALUES is empty; private-value scan skipped', file=sys.stderr)
     if private_values:
         values_file = Path(scratch) / 'values.json'
         values_file.write_text(private_values)

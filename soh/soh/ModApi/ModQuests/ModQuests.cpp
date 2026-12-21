@@ -384,7 +384,7 @@ bool ModQuests_Declare(const ModQuestDeclaration& declaration, const std::string
         for (const std::string& name : names) {
             auto archive = FindMountedArchive(name);
             if (archive == nullptr) {
-                SPDLOG_ERROR("[ModQuests] The quest '{}' needs '{}', which isn't mounted", declaration.key, name);
+                SPDLOG_INFO("[ModQuests] Quest '{}' unavailable until '{}' is installed and mounted", declaration.key, name);
                 return false;
             }
             if (std::find(quest.archives.begin(), quest.archives.end(), archive) == quest.archives.end()) {

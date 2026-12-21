@@ -16,6 +16,7 @@
 #include <ship/Context.h>
 #include <algorithm>
 #include "soh/Enhancements/controls/TouchHudBindings.h"
+#include "soh/Enhancements/ManualJump/ManualJump.h"
 #include "soh/Enhancements/controls/ControllerHud.h"
 #ifdef __ANDROID__
 #include <jni.h>
@@ -913,7 +914,7 @@ void SohMenu::AddMenuSettings() {
     AddWidget(path, "Enable Manual Jump (Experimental)", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ManualJump"))
         .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
-        .Callback([](WidgetInfo&) { SetMobileIntegratedTouch(); })
+        .Callback([](WidgetInfo&) { ManualJump_EnsureDefaultBinding(); SetMobileIntegratedTouch(); })
         .Options(CheckboxOptions().DefaultValue(true).Tooltip(
             "The existing Manual Jump enhancement. Enables grounded jumps and disables automatic ledge jumps. "
             "Touch button choices below are separate from physical controller bindings."));

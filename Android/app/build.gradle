@@ -54,6 +54,8 @@ android {
     }
     buildTypes {
         debug {
+            debuggable false
+            jniDebuggable false
             externalNativeBuild {
                 cmake {
                     if (System.getenv('UNBOUND_USE_CCACHE') == '1') {

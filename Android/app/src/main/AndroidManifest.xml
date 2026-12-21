@@ -73,7 +73,7 @@
     -->
     <application android:label="${sohAppLabel}"
         android:icon="@mipmap/ic_launcher"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
         android:hardwareAccelerated="true"
         android:appCategory="game"
