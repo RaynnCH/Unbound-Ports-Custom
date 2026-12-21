@@ -1183,6 +1183,61 @@ static std::shared_ptr<Ship::Archive> MountStandaloneUnboundBase(const std::stri
 
 static std::string sConvertedUnboundBase;
 
+// The first-run Unbound conversion runs on this (main) thread after the extract loop has ended, so nothing presents
+// frames while it works and the last extract dialog stays frozen on screen. Present a progress frame between steps.
+static void PresentUnboundSetupFrame(const char* stage, size_t done, size_t total) {
+    static auto lastFrame = std::chrono::steady_clock::time_point{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now - lastFrame < std::chrono::milliseconds(50)) {
+        return;
+    }
+    lastFrame = now;
+
+    auto wnd = std::dynamic_pointer_cast<Fast::Fast3dWindow>(OTRGlobals::Instance->context->GetWindow());
+    if (wnd == nullptr || !WindowIsRunning()) {
+        return;
+    }
+    auto gui = wnd->GetGui();
+    wnd->HandleEvents();
+    if (!wnd->IsFrameReady()) {
+        return;
+    }
+    gui->StartDraw();
+    sohFast3dWindow->StartFrame();
+    sohFast3dWindow->RunGuiOnly();
+
+    ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, UIWidgets::ColorValues.at(UIWidgets::Colors::DarkGray));
+    if (!ImGui::IsPopupOpen("Preparing Unbound")) {
+        ImGui::OpenPopup("Preparing Unbound");
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+#ifdef __ANDROID__
+    AndroidPopupLayout::Prepare();
+#endif
+    if (ImGui::BeginPopupModal("Preparing Unbound", NULL,
+                               ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize |
+                                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+                                   ImGuiWindowFlags_NoSavedSettings)) {
+        ImVec2 barSize(600, 50);
+#ifdef __ANDROID__
+        const float scale = AndroidPopupLayout::Scale();
+        ImGui::SetWindowFontScale(scale);
+        barSize = ImVec2(-1, 36 * scale);
+#endif
+        ImGui::Text("Preparing Unbound data (first launch only)...");
+        ImGui::Text("%s", stage);
+        const float fraction = total > 0 ? (float)done / (float)total : 0.0f;
+        ImGui::ProgressBar(fraction, barSize);
+        ImGui::EndPopup();
+    }
+#ifdef __ANDROID__
+    ImGui::PopStyleVar(2);
+#endif
+    ImGui::PopStyleColor(1);
+    gui->EndDraw();
+    sohFast3dWindow->EndFrame();
+}
+
 static void MountUnboundBase(bool standalone, const std::string& ootPath, const std::string& mqPath) {
     if (standalone) {
         std::string problem = SOH::Unbound::CheckStandaloneBaseArchive();
@@ -1195,7 +1250,9 @@ static void MountUnboundBase(bool standalone, const std::string& ootPath, const 
 #ifdef __ANDROID__
     const auto start = std::chrono::steady_clock::now();
 #endif
+    SOH::Unbound::SetExportProgress(PresentUnboundSetupFrame);
     const auto state = SOH::Unbound::EnsureBaseArchive(dir);
+    SOH::Unbound::SetExportProgress(nullptr);
 #ifdef __ANDROID__
     AndroidRecordSetupDuration(state == SOH::Unbound::BaseArchiveState::Converted ? "Unbound base conversion" : "Unbound base check", start);
 #endif
