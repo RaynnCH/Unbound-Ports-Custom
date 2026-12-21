@@ -9,7 +9,7 @@
 #include <ship/controller/controldevice/controller/mapping/sdl/SDLButtonToButtonMapping.h>
 
 extern "C" void ManualJump_EnsureDefaultBinding(void) {
-    if (!CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"), 0))
+    if (!CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"), 1))
         return;
     const auto controller = Ship::Context::GetRawInstance()->GetControlDeck()->GetControllerByPort(0);
     if (!controller)
@@ -55,7 +55,7 @@ static void ClearVaultPress() {
 }
 
 static bool ManualJumpEnabled() {
-    return CVarGetInteger(CVAR_MANUAL_JUMP, 0) && !CVarGetInteger(CVAR_SETTING("DisableChanges"), 0);
+    return CVarGetInteger(CVAR_MANUAL_JUMP, 1) && !CVarGetInteger(CVAR_SETTING("DisableChanges"), 0);
 }
 
 static bool ManualVaultMode() {
@@ -193,14 +193,14 @@ static bool TryManualJump(Player* player, PlayState* play, Input* input) {
 
 static void RegisterManualJump() {
     ClearVaultPress();
-    COND_HOOK(OnGameFrameUpdate, CVarGetInteger(CVAR_MANUAL_JUMP, 0), UpdateVaultPress);
+    COND_HOOK(OnGameFrameUpdate, CVarGetInteger(CVAR_MANUAL_JUMP, 1), UpdateVaultPress);
     COND_HOOK(OnPlayDestroy, true, ClearVaultPress);
-    COND_VB_SHOULD(VB_PLAYER_AUTO_LEDGE_JUMP, CVarGetInteger(CVAR_MANUAL_JUMP, 0), {
+    COND_VB_SHOULD(VB_PLAYER_AUTO_LEDGE_JUMP, CVarGetInteger(CVAR_MANUAL_JUMP, 1), {
         if (ManualJumpEnabled()) {
             *should = false;
         }
     });
-    COND_VB_SHOULD(VB_PLAYER_TRY_MANUAL_JUMP, CVarGetInteger(CVAR_MANUAL_JUMP, 0), {
+    COND_VB_SHOULD(VB_PLAYER_TRY_MANUAL_JUMP, CVarGetInteger(CVAR_MANUAL_JUMP, 1), {
         Player* player = va_arg(args, Player*);
         PlayState* play = va_arg(args, PlayState*);
         Input* input = va_arg(args, Input*);

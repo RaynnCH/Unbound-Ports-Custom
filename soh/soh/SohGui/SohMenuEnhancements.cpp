@@ -403,7 +403,7 @@ void SohMenu::AddMenuEnhancements() {
     AddWidget(path, "Manual Jump", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ManualJump"))
         .Callback([](WidgetInfo&) { ManualJump_EnsureDefaultBinding(); })
-        .Options(CheckboxOptions().Tooltip(
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
             "Enable experimental manual jumping instead of automatic ledge jumps. "
             "For physical controllers, defaults to left-stick click (L3) when no Jump binding exists. "
             "Change the controller binding and vaulting options under Settings > Controls > Manual Jump. "

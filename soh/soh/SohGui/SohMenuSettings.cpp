@@ -116,9 +116,9 @@ static const std::map<int32_t, const char*> touchNaviLocationMap = {
 static std::array<std::array<int, TouchHud::BindingCount>, 4> touchBindingSnapshot;
 
 static void SetMobileIntegratedTouch() {
-    if (CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"), 0) && !CVarGetInteger(CVAR_SETTING("DisableChanges"), 0)) {
+    if (CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"), 1) && !CVarGetInteger(CVAR_SETTING("DisableChanges"), 0)) {
         for (int style=1; style<=3; ++style) {
-            int jumpIndex = TouchHud::JumpIndex(style, CVarGetInteger(TouchHud::JumpCvar(style), 0));
+            int jumpIndex = TouchHud::JumpIndex(style, CVarGetInteger(TouchHud::JumpCvar(style), 2));
             if (jumpIndex >= 0 && CVarGetInteger(TouchHud::BindingCvar(style, jumpIndex), TouchHud::DefaultAction(style,jumpIndex)) == TouchHud::Navi) {
                 int fairyIndex = style == 2 ? 14 : 5;
                 int displaced = CVarGetInteger(TouchHud::BindingCvar(style,fairyIndex), TouchHud::DefaultAction(style,fairyIndex));
@@ -914,7 +914,7 @@ void SohMenu::AddMenuSettings() {
         .CVar(CVAR_ENHANCEMENT("ManualJump"))
         .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
         .Callback([](WidgetInfo&) { SetMobileIntegratedTouch(); })
-        .Options(CheckboxOptions().Tooltip(
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
             "The existing Manual Jump enhancement. Enables grounded jumps and disables automatic ledge jumps. "
             "Touch button choices below are separate from physical controller bindings."));
     static const std::map<int32_t,const char*> touchJumpButtons[3] = {
@@ -931,7 +931,7 @@ void SohMenu::AddMenuSettings() {
                 SetMobileIntegratedTouch();
                 Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
             })
-            .Options(ComboboxOptions().DefaultIndex(0).ComboMap(touchJumpButtons[style-1]).Tooltip(
+            .Options(ComboboxOptions().DefaultIndex(2).ComboMap(touchJumpButtons[style-1]).Tooltip(
                 "Manual Jump takes priority over this touch button's item assignment while enabled. "
                 "Off restores its saved assignment. If this button was Navi, Navi returns to the Fairy/C-up control. "
                 "Physical controller bindings are unchanged."));
@@ -979,9 +979,9 @@ void SohMenu::AddMenuSettings() {
                 info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) != style ||
                     (i == 14 && style != 2) ||
                     (i == 15 && style == 1 && !CVarGetInteger(CVAR_CHEAT("MoonJumpOnL"),0));
-                bool jumpOverride = CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"),0) &&
+                bool jumpOverride = CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"),1) &&
                     !CVarGetInteger(CVAR_SETTING("DisableChanges"),0) &&
-                    TouchHud::JumpIndex(style,CVarGetInteger(TouchHud::JumpCvar(style),0)) == i;
+                    TouchHud::JumpIndex(style,CVarGetInteger(TouchHud::JumpCvar(style),2)) == i;
                 info.options->disabled = jumpOverride;
                 if (jumpOverride) info.options->disabledTooltip = "Manual Jump currently overrides this touch button. Choose Off in Jump Button to restore this assignment.";
             })

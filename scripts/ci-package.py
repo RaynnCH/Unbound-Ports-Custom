@@ -19,14 +19,14 @@ parser.add_argument('platform', choices=['android', 'iOS', 'tvOS'])
 parser.add_argument('--output-dir', type=Path, default=root / 'dist')
 args = parser.parse_args()
 platform = args.platform
-assert os.environ.get('GITHUB_REPOSITORY', 'linkzenic/Unbound-Ports') == 'linkzenic/Unbound-Ports'
+assert os.environ.get('GITHUB_REPOSITORY', 'RaynnCH/Unbound-Ports-Custom') == 'RaynnCH/Unbound-Ports-Custom'
 out = args.output_dir.resolve()
 out.mkdir(exist_ok=True)
 if platform == 'android':
     directory = root / 'Android/app/build/outputs/apk/debug'
     listing = json.loads((directory / 'output-metadata.json').read_text())
     entry = listing['elements'][0]
-    assert listing['applicationId'] == 'com.linkzenic.unbound.localtest'
+    assert listing['applicationId'] == 'com.raynnch.unboundr'
     assert entry['versionCode'] == version['build_number']
     assert entry['versionName'] == f"unbound{version['version']}-{version['channel']}"
     apk = directory / entry['outputFile']
@@ -34,7 +34,8 @@ if platform == 'android':
     certs = subprocess.check_output([str(tools / 'apksigner'), 'verify', '--print-certs', str(apk)], text=True)
     digest = re.search(r'certificate SHA-256 digest: (\w+)', certs).group(1)
     assert digest == (root / 'Android/signing-certificate.sha256').read_text().strip()
-    target = out / 'Unbound-Android.apk'
+    run_number = os.environ.get('GITHUB_RUN_NUMBER', 'local')
+    target = out / f'unboundr-android-{run_number}_armv64.apk'
     shutil.copy2(apk, target)
 else:
     target = out / f'Unbound-{platform}.ipa'

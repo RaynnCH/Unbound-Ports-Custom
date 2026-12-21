@@ -96,6 +96,7 @@ public class MainActivity extends SDLActivity{
     private static String currentDataRootPath = "/storage/emulated/0/" + DATA_FOLDER_NAME;
     private static final String PREF_DATA_ROOT_PATH = "dataRootPath";
     private static final String PREF_LEGACY_DATA_MIGRATION_COMPLETE = "legacyDataMigrationComplete";
+    private static final String PREF_UNBOUNDR_MIGRATION_ASKED = "unboundrMigrationAsked";
     private static final String PREF_TOUCH_CONTROLS_DISABLED = "touchControlsDisabled";
     // Legacy key name: true means the touch controls are hidden, not visible.
     private static final String PREF_TOUCH_CONTROLS_HIDDEN = "controlsVisible";
@@ -340,7 +341,75 @@ public class MainActivity extends SDLActivity{
                 return;
             }
         }
+        if (maybeAskUnboundrMigration()) {
+            return;
+        }
         beginSetupIfStorageReady();
+    }
+
+    // Unboundr: ask once before copying an existing upstream /sdcard/Unbound
+    // folder into /sdcard/Unboundr. Copy only, never move, never overwrite.
+    private boolean maybeAskUnboundrMigration() {
+        if (!"Unboundr".equals(DATA_FOLDER_NAME) ||
+                preferences.getBoolean(PREF_UNBOUNDR_MIGRATION_ASKED, false)) {
+            return false;
+        }
+        File source = new File(Environment.getExternalStorageDirectory(), "Unbound");
+        File target = getDefaultDataRootFolder();
+        if (!source.isDirectory() || isDirectoryEmpty(source) || !isDirectoryEmpty(target)) {
+            return false;
+        }
+        runOnUiThread(() -> new AlertDialog.Builder(this)
+                .setTitle("Copy existing Unbound data?")
+                .setMessage("An existing /sdcard/Unbound folder was found. Copy its saves, mods, "
+                        + "and settings to /sdcard/Unboundr? The original folder is left unchanged.")
+                .setCancelable(false)
+                .setPositiveButton("Copy", (dialog, which) -> copyUnboundrMigration(source, target))
+                .setNegativeButton("Start fresh", (dialog, which) -> {
+                    preferences.edit().putBoolean(PREF_UNBOUNDR_MIGRATION_ASKED, true).apply();
+                    beginSetupIfStorageReady();
+                })
+                .show());
+        return true;
+    }
+
+    private void copyUnboundrMigration(File source, File target) {
+        showDataRootMigrationDialog();
+        Executors.newSingleThreadExecutor().execute(() -> {
+            File staging = new File(target.getParentFile(),
+                    target.getName() + ".migrating-" + System.currentTimeMillis());
+            try {
+                if (!staging.mkdirs()) {
+                    throw new IOException("Could not create migration staging folder");
+                }
+                AssetCopyUtil.copyDirectoryContentsNoOverwrite(source, staging);
+                if (target.exists() && !target.delete()) {
+                    throw new IOException("Could not replace the empty Unboundr folder");
+                }
+                if (!staging.renameTo(target)) {
+                    throw new IOException("Could not finish moving copied data into Unboundr");
+                }
+                preferences.edit().putBoolean(PREF_UNBOUNDR_MIGRATION_ASKED, true).apply();
+                dismissDataRootMigrationDialog();
+                runOnUiThread(this::beginSetupIfStorageReady);
+            } catch (IOException e) {
+                Log.e("setupFiles", "Unboundr migration copy failed", e);
+                try { deleteRecursiveIfExists(staging); } catch (IOException ignored) {}
+                dismissDataRootMigrationDialog();
+                runOnUiThread(() -> new AlertDialog.Builder(this)
+                        .setTitle("Copy failed")
+                        .setMessage("Copying from /sdcard/Unbound did not finish. Your original "
+                                + "folder is unchanged. Check free space, then reopen Unboundr to retry, "
+                                + "or start fresh now.")
+                        .setCancelable(false)
+                        .setPositiveButton("Start fresh", (dialog, which) -> {
+                            preferences.edit().putBoolean(PREF_UNBOUNDR_MIGRATION_ASKED, true).apply();
+                            beginSetupIfStorageReady();
+                        })
+                        .setNegativeButton("Close", (dialog, which) -> finish())
+                        .show());
+            }
+        });
     }
 
     private static class DataRootOption {

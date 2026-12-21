@@ -54,7 +54,6 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix ".localtest"
             externalNativeBuild {
                 cmake {
                     if (System.getenv('UNBOUND_USE_CCACHE') == '1') {

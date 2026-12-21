@@ -50,7 +50,7 @@ bool AcceptsTouchInput() {
 #endif
 }
 bool ManualJumpActive() {
-    return CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"), 0) &&
+    return CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"), 1) &&
            !CVarGetInteger(CVAR_SETTING("DisableChanges"), 0);
 }
 bool OcarinaPlaying() {
@@ -92,7 +92,7 @@ extern "C" int TouchHud_GetBindings(int style, int32_t* bindings, int count) {
         bindings[i] = action >= 0 && action < TouchHud::ActionCount ? action : TouchHud::DefaultAction(style, i);
     }
     if (settingsReady && ManualJumpActive() && !OcarinaPlaying() && !(gPlayState && gPlayState->pauseCtx.state != 0)) {
-        int index = TouchHud::JumpIndex(style, CVarGetInteger(TouchHud::JumpCvar(style), 0));
+        int index = TouchHud::JumpIndex(style, CVarGetInteger(TouchHud::JumpCvar(style), 2));
         if (index >= 0) bindings[index] = TouchHud::ManualJump;
     }
     return TouchHud::BindingCount;
