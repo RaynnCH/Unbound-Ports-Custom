@@ -70,6 +70,12 @@ jobs:
       CCACHE_DIR: /tmp/unbound-ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_NOHASHDIR: 'true'
+      # The NDK is pinned, so identify the compiler by version instead of binary mtime; a runner image
+      # refresh would otherwise invalidate the whole cache.
+      CCACHE_COMPILERCHECK: string:ndk-26.0.10792818
+      CCACHE_COMPRESS: 'true'
+      CCACHE_MAXSIZE: 5G
+      CCACHE_LOGFILE: /tmp/unbound-ccache.log
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,6 +100,11 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" "cmake;3.31.5" "platforms;android-31" "build-tools;35.0.0"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > Android/local.properties
+      - uses: actions/cache@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
+        with:
+          path: ${{ runner.temp }}/unbound-shaderc
+          key: unbound-shaderc-ndk26-${{ hashFiles('scripts/build-android-shaderc.sh') }}
       - name: Build Android Vulkan shader compiler
         if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
         run: |
@@ -109,6 +120,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ccache
           ccache --max-size=5G
+          ccache --zero-stats
       - name: Prepare matching Android signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -119,7 +131,15 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
       - name: Build update-compatible ARM64 APK
         working-directory: Android
-        run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=2
+        run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=4
+      - name: ccache report
+        if: always()
+        run: |
+          ccache --show-stats --verbose || true
+          if [ -f "$CCACHE_LOGFILE" ]; then
+            echo "--- per-compile results ---"
+            grep -o 'Result: [a-z_]*' "$CCACHE_LOGFILE" | sort | uniq -c | sort -rn || true
+          fi
       - name: Check identity, signing and privacy
         env:
           PRIVATE_VALUES: ${{ secrets.RELEASE_PRIVACY_VALUES }}
