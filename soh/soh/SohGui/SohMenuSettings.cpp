@@ -1062,10 +1062,14 @@ void SohMenu::AddMenuSettings() {
     static const char* labels[4][TouchHud::BindingCount] = {
         {"A", "B", "C-left", "C-down", "C-right", "C-up", "Z", "L", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"},
         {"A", "B", "Y", "Z", "X", "C-up", "L", "Extra", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"},
-        {"A", "B", "X", "Y", "ZR", "Fairy", "ZL", "L", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"}
+        {"A", "B", "X", "Y", "ZR", "Fairy", "ZL", "L", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"},
+        // ReDemake (style 4). This row used to be missing, so labels[3][i] was nullptr and std::string(nullptr)
+        // crashed the app while the menu was being built, before the first frame.
+        {"A", "X (sword)", "LB", "Y (Manual Jump)", "D-pad right", "C-up", "LT", "B", "RB", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "RT (focused item)", "Map"}
     };
+    static_assert(sizeof(labels) / sizeof(labels[0]) == TouchHud::MaxStyle, "one label row per touch style");
     for (int style=1; style<=4; ++style) for (int i=0; i<TouchHud::BindingCount; ++i) {
-        AddWidget(path, std::string(labels[style-1][i]) + "##TouchBinding" + std::to_string(style) + "_" + TouchHud::Keys[i], WIDGET_CVAR_COMBOBOX)
+        AddWidget(path, std::string(labels[style-1][i] != nullptr ? labels[style-1][i] : TouchHud::Keys[i]) + "##TouchBinding" + std::to_string(style) + "_" + TouchHud::Keys[i], WIDGET_CVAR_COMBOBOX)
             .CVar(TouchHud::BindingCvar(style, i))
             .PreFunc([style, i](WidgetInfo& info) {
                 info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) != style ||
