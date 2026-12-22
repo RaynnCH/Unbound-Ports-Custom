@@ -12397,6 +12397,7 @@ static Vec3f sDogSpawnOffset = { 0.0f, 0.0f, -30.0f };
 
 s32 Player_UpdateNoclip(Player* this, PlayState* play);
 
+void RemakeControls_ModifyPlayerInput(Input* input);
 void Player_Update(Actor* thisx, PlayState* play) {
     static Vec3f sDogSpawnPos;
     Player* this = (Player*)thisx;
@@ -12443,6 +12444,7 @@ void Player_Update(Actor* thisx, PlayState* play) {
                 input.cur.button &= ~(BTN_A | BTN_B | BTN_CUP);
                 input.press.button &= ~(BTN_A | BTN_B | BTN_CUP);
             }
+            RemakeControls_ModifyPlayerInput(&input);
             GameInteractor_ExecuteOnPlayerFilterInput(this, &input);
         }
 

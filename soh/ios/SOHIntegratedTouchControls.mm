@@ -3,6 +3,7 @@
 #include "SOHiOSTouchControls.h"
 #include "soh/Enhancements/controls/TouchHud.h"
 #include "soh/Enhancements/controls/TouchHudLayout.h"
+#include "soh/Enhancements/RemakeControls/RemakeControls.h"
 #include <atomic>
 
 namespace {
@@ -59,8 +60,13 @@ UIFont* TouchFont(CGFloat size) {
     uintptr_t _editorFinger;
     int _state,_corner;
     float _dragX,_dragY,_resizeX,_resizeY,_resizeW,_resizeH,_resizeScale,_fixedX,_fixedY;
-    CGRect _toolbar[4];
+    CGRect _toolbar[7];
     BOOL _editing,_shown,_suspended,_menuVisible;
+    std::map<std::string,uint32_t> _sentMasks;
+    uintptr_t _songsFinger,_ringFinger;
+    int _stripBase,_stripCount,_stripTapOffset,_stripRingStart,_quickSizePercent;
+    float _stripStartX;
+    BOOL _stripMoved,_stripRing,_stripRingMoved,_stripSlider,_stripSliderStep;
     Config _config;
     CADisplayLink* _displayLink;
 }
@@ -76,7 +82,7 @@ UIFont* TouchFont(CGFloat size) {
     if((self=[super initWithFrame:frame])) {
         self.backgroundColor=UIColor.clearColor;self.multipleTouchEnabled=YES;self.opaque=NO;
         self.accessibilityLabel=@"Integrated touch controller";
-        _shown=YES;_corner=-1;
+        _shown=YES;_corner=-1;_quickSizePercent=125;
         _displayLink=[CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
         [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(suspend:)
@@ -119,9 +125,9 @@ UIFont* TouchFont(CGFloat size) {
     UIEdgeInsets s=self.safeAreaInsets;
     _layout.build(_config.style,self.bounds.size.width,self.bounds.size.height,
         {(float)s.left,(float)s.top,(float)s.right,(float)s.bottom},_config.scale,_state,_editing,_shown,_placement,_bindings);
-    float u=std::min(_layout.unit,_layout.width/500.f),gap=8*u;
-    float w=std::min(90*u,(_layout.width-_layout.left-_layout.right-3*gap)/4),x=(_layout.width-4*w-3*gap)/2;
-    for(int i=0;i<4;i++) _toolbar[i]=CGRectMake(x+i*(w+gap),_layout.top+32*u,w,40*u);
+    float u=std::min(_layout.unit,_layout.width/500.f),gap=6*u;
+    float w=std::min(84*u,(_layout.width-_layout.left-_layout.right-6*gap)/7),x=(_layout.width-7*w-6*gap)/2;
+    for(int i=0;i<7;i++) _toolbar[i]=CGRectMake(x+i*(w+gap),_layout.top+32*u,w,40*u);
     [self publish];[self setNeedsDisplay];
 }
 - (void)publish {
@@ -142,21 +148,41 @@ UIFont* TouchFont(CGFloat size) {
             diamondBottom=std::max(diamondBottom,(c.bounds.y+c.bounds.h)/_layout.height);
         }
     }
-    anchors[30]=(1+mapRight)*.5f;
-    anchors[31]=(1+(diamondBottom>0?diamondBottom:.89f))*.5f;
+    if(_config.style==4) { anchors[30]=.72f;anchors[31]=.86f; }
+    else {
+        anchors[30]=(1+mapRight)*.5f;
+        anchors[31]=(1+(diamondBottom>0?diamondBottom:.89f))*.5f;
+    }
     TouchHud_SetLayout(anchors.data(),anchors.size(),_shown&&!_editing&&!_suspended&&!_menuVisible&&!(_state&1),navi);
 }
 - (BOOL)floating:(const TouchHud::Control&)c { return c.stick==0?_config.left:c.stick==1&&_config.right; }
 - (BOOL)pressed:(const std::string&)key { for(auto& [finger,k]:_fingers)if(k==key)return YES;return NO; }
+- (uint32_t)effectiveMask:(const TouchHud::Control&)c {
+    if(_config.style==4&&(_state&128)&&!(_state&1)) {
+        if(c.key=="a")return 0x8000;
+        if(c.key=="cd")return 4;
+        if(c.key=="cr")return 1;
+        if(c.key=="cl")return 2;
+        if(c.key=="fairy")return 8;
+    }
+    return c.mask;
+}
 - (void)releaseControl:(TouchHud::Control&)c {
     if(c.stick==0)TouchHud_SetStick(0,0);
     else if(c.stick==1)SOHiOS_SetCameraStick(0,0);
-    else if(c.mask)TouchHud_SetButton(c.mask,NO);
+    else {
+        auto sent=_sentMasks.find(c.key);
+        uint32_t mask=sent==_sentMasks.end()?c.mask:sent->second;
+        if(mask)TouchHud_SetButton(mask,NO);
+        if(sent!=_sentMasks.end())_sentMasks.erase(sent);
+    }
     c.dx=c.dy=0;
 }
 - (void)cancelInputs {
     for(auto& c:_layout.controls)[self releaseControl:c];
-    _fingers.clear();TouchHud_Reset();SOHiOS_SetCameraStick(0,0);
+    _fingers.clear();_sentMasks.clear();_songsFinger=0;_ringFinger=0;
+    if(_stripSlider){RemakeControls_TouchSetSizePercent(_quickSizePercent,true);_stripSlider=NO;}
+    TouchHud_Reset();SOHiOS_SetCameraStick(0,0);
 }
 - (void)moveStick:(TouchHud::Control&)c point:(CGPoint)p {
     float r=std::min(c.bounds.w,c.bounds.h)*.34f;
@@ -170,7 +196,7 @@ UIFont* TouchFont(CGFloat size) {
     [self cancelInputs];_saved=_placement;_editing=YES;_selected.clear();_dragKey.clear();
     if(_menuVisible)SOHiOS_RequestMenuToggle();
     [self rebuild];UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
-        @"Drag controls to move. Select a control and drag its corner handles to resize. Save, Reset, Cancel, and Hide or Show are at the top.");
+        @"Drag controls to move. Add brings back a removed control, Remove hides the selected one, minus and plus resize it, corner handles also resize. Save, Reset, and Cancel are at the top.");
 }
 - (void)finishEditing:(BOOL)save {
     if(save)Save(_config.style,_placement);else _placement=_saved;
@@ -179,6 +205,66 @@ UIFont* TouchFont(CGFloat size) {
 - (void)toggleSelected {
     if(_selected.empty()||_selected=="settings"||_selected=="eye")return;
     _placement.show(_selected,!_placement.visible(_selected));[self rebuild];
+}
+- (void)addHidden {
+    for(auto& c:_layout.controls) if(!_placement.visible(c.key)&&c.key!="settings"&&c.key!="eye") {
+        _selected=c.key;_placement.show(c.key,true);[self rebuild];return;
+    }
+}
+- (void)resizeSelected:(float)factor {
+    auto c=_layout.find(_selected);if(!_editing||!c)return;
+    auto old=_placement.positions.find(_selected);
+    float scale=std::clamp((old==_placement.positions.end()?1:old->second[2])*factor,.5f,2.f);
+    _placement.set(_selected,c->bounds.cx()/_layout.width,c->bounds.cy()/_layout.height,scale);
+    [self rebuild];
+}
+- (BOOL)ocarinaNotes { return _config.style==4&&(_state&128)&&!(_state&1); }
+- (BOOL)noteKey:(const std::string&)key {
+    return key=="a"||key=="cd"||key=="cr"||key=="cl"||key=="fairy";
+}
+- (BOOL)barKey:(const std::string&)key {
+    return key=="start"||key=="aim"||key=="map"||key=="navi"||key=="settings";
+}
+- (NSString*)glyphLabel:(const TouchHud::Control&)c {
+    int family=(_state>>25)&7;
+    if(family==0||_editing)return Text(c.label);
+    int face=-1;NSString* shoulder=nil;
+    if(_config.style==4) {
+        if(c.key=="a")face=0;else if(c.key=="b")face=2;else if(c.key=="cd")face=3;else if(c.key=="l")face=1;
+        else if(c.key=="cl")shoulder=@"LB";else if(c.key=="z")shoulder=@"LT";
+        else if(c.key=="r")shoulder=@"RB";else if(c.key=="fairy")shoulder=@"RT";
+    } else if(_config.style==2) {
+        if(c.key=="a")face=0;else if(c.key=="b")face=1;else if(c.key=="cl")face=3;else if(c.key=="cr")face=2;
+        else if(c.key=="cd")shoulder=@"RT";else if(c.key=="z")shoulder=@"LB";else if(c.key=="r")shoulder=@"RB";
+    } else if(_config.style==1) {
+        if(c.key=="a")face=0;else if(c.key=="b")face=1;
+        else if(c.key=="z")shoulder=@"LT";else if(c.key=="l")shoulder=@"LB";else if(c.key=="r")shoulder=@"RB";
+    } else {
+        if(c.key=="a")face=0;else if(c.key=="b")face=1;else if(c.key=="cl")face=2;else if(c.key=="cd")face=3;
+        else if(c.key=="cr")shoulder=@"RT";else if(c.key=="z")shoulder=@"LT";
+        else if(c.key=="l")shoulder=@"LB";else if(c.key=="r")shoulder=@"RB";
+    }
+    if(face>=0) {
+        if(family==2)return @[@"\u2715",@"\u25cb",@"\u25a1",@"\u25b3"][face];
+        if(family==3)return @[@"B",@"A",@"Y",@"X"][face];
+        return @[@"A",@"B",@"X",@"Y"][face];
+    }
+    if(shoulder) {
+        if(family==2) {
+            if([shoulder isEqualToString:@"LB"])return @"L1";
+            if([shoulder isEqualToString:@"RB"])return @"R1";
+            if([shoulder isEqualToString:@"LT"])return @"L2";
+            if([shoulder isEqualToString:@"RT"])return @"R2";
+        }
+        if(family==3) {
+            if([shoulder isEqualToString:@"LB"])return @"L";
+            if([shoulder isEqualToString:@"RB"])return @"R";
+            if([shoulder isEqualToString:@"LT"])return @"ZL";
+            if([shoulder isEqualToString:@"RT"])return @"ZR";
+        }
+        return shoulder;
+    }
+    return Text(c.label);
 }
 - (void)drawLabel:(NSString*)label rect:(CGRect)rect size:(CGFloat)size color:(UIColor*)color align:(NSTextAlignment)align {
     NSMutableParagraphStyle* paragraph=[NSMutableParagraphStyle new];paragraph.alignment=align;
@@ -219,17 +305,36 @@ UIFont* TouchFont(CGFloat size) {
             CGContextRestoreGState(context);
         }
     }
+    if(_config.style==4&&!_editing&&![self ocarinaNotes]&&!(_state&1)&&!_menuVisible) {
+        CGRect bar=CGRectNull;
+        for(auto& c:_layout.controls) if([self barKey:c.key]&&_placement.visible(c.key))
+            bar=CGRectIsNull(bar)?TouchRect(c.bounds):CGRectUnion(bar,TouchRect(c.bounds));
+        if(!CGRectIsNull(bar)) {
+            bar=CGRectInset(bar,-3*u,-3*u);
+            UIBezierPath* path=[UIBezierPath bezierPathWithRoundedRect:bar cornerRadius:12*u];
+            [Color(0x10141c,_config.opacity*.84) setFill];[path fill];
+            [Color(0x8a919c,_config.opacity*.63) setStroke];path.lineWidth=1.2*u;[path stroke];
+        }
+    }
     for(auto& c:_layout.controls) {
         if(c.key=="pad")continue;
         bool visible=_placement.visible(c.key),down=[self pressed:c.key];
         if(!_editing&&(!visible||(((_state&1)||_menuVisible)&&c.key!="settings"&&c.key!="eye")))continue;
         if(!_editing&&_config.style==1&&c.stick==1)continue;
+        if(!_editing&&[self ocarinaNotes]&&![self noteKey:c.key]&&c.stick<0&&c.key!="settings"&&
+           c.key!="eye"&&c.key!="start"&&c.key!="map"&&!TouchHud::DpadDirection(c.key))continue;
         if(!_editing&&c.stick>=0&&[self floating:c]&&!down)continue;
         bool content=!_editing&&c.slot>=0&&(_state&(1<<(8+c.slot)));
         bool transparent=!_editing&&c.stick>=0&&(_config.transparent||[self floating:c]);
         CGRect b=TouchRect(c.bounds);bool round=c.stick>=0||fabs(c.bounds.w-c.bounds.h)<.5f;
         UIBezierPath* path=round?[UIBezierPath bezierPathWithOvalInRect:b]:[UIBezierPath bezierPathWithRoundedRect:b cornerRadius:12*u];
-        if(!(_config.style==3&&TouchHud::DpadDirection(c.key))) {
+        bool barSegment=_config.style==4&&!_editing&&![self ocarinaNotes]&&[self barKey:c.key];
+        if(barSegment) {
+            if(down) {
+                [Color(0xffffff,.25) setFill];
+                [[UIBezierPath bezierPathWithRoundedRect:b cornerRadius:9*u] fill];
+            }
+        } else if(!(_config.style==3&&TouchHud::DpadDirection(c.key))) {
             [Color(c.color,transparent?0:_editing?(visible?.74:.18):_config.opacity*(content?.12:.70)) setFill];[path fill];
             [Color(_editing&&_selected==c.key?0xffcf64:c.color,transparent?0:_editing?1:_config.opacity) setStroke];
             path.lineWidth=(_selected==c.key?3:1.5)*u;[path stroke];
@@ -238,7 +343,49 @@ UIFont* TouchFont(CGFloat size) {
             [UIColor.whiteColor setFill];CGRect knob=CGRectMake(c.cx+c.dx*c.bounds.w*.34f-12*u,c.cy+c.dy*c.bounds.h*.34f-12*u,24*u,24*u);
             [[UIBezierPath bezierPathWithOvalInRect:knob] fill];continue;
         }
-        bool utility=(c.key=="fairy"||c.key=="map"||(_config.style==3&&c.key=="cu"))&&(c.slot==8||c.mask==0x10000);
+        if(barSegment) {
+            float cx=CGRectGetMidX(b),cy=CGRectGetMidY(b)-6*u,r=8*u;
+            CGContextRef ctx=UIGraphicsGetCurrentContext();
+            CGContextSetLineWidth(ctx,1.8*u);[UIColor.whiteColor setStroke];[UIColor.whiteColor setFill];
+            if(c.key=="start") {
+                UIRectFill(CGRectMake(cx-5*u,cy-r,3.5*u,2*r));
+                UIRectFill(CGRectMake(cx+1.5*u,cy-r,3.5*u,2*r));
+            } else if(c.key=="aim") {
+                [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(cx-r*1.3,cy-r*.75,r*2.6,r*1.5)] stroke];
+                [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(cx-3*u,cy-3*u,6*u,6*u)] fill];
+            } else if(c.key=="map") {
+                CGContextStrokeRect(ctx,CGRectMake(cx-r,cy-r*.8,2*r,r*1.6));
+                CGContextMoveToPoint(ctx,cx-r/3,cy-r*.8);CGContextAddLineToPoint(ctx,cx-r/3,cy+r*.8);
+                CGContextMoveToPoint(ctx,cx+r/3,cy-r*.8);CGContextAddLineToPoint(ctx,cx+r/3,cy+r*.8);
+                CGContextStrokePath(ctx);
+            } else if(c.key=="navi") {
+                UIBezierPath* star=[UIBezierPath bezierPath];
+                [star moveToPoint:CGPointMake(cx,cy-r)];
+                [star addLineToPoint:CGPointMake(cx+2.5*u,cy-2.5*u)];
+                [star addLineToPoint:CGPointMake(cx+r,cy)];
+                [star addLineToPoint:CGPointMake(cx+2.5*u,cy+2.5*u)];
+                [star addLineToPoint:CGPointMake(cx,cy+r)];
+                [star addLineToPoint:CGPointMake(cx-2.5*u,cy+2.5*u)];
+                [star addLineToPoint:CGPointMake(cx-r,cy)];
+                [star addLineToPoint:CGPointMake(cx-2.5*u,cy-2.5*u)];
+                [star closePath];[Color(0xffdf79) setFill];[star fill];
+            } else {
+                for(int gx=-1;gx<=1;gx++)for(int gy=-1;gy<=1;gy++)
+                    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(cx+gx*6*u-1.8*u,cy+gy*6*u-1.8*u,3.6*u,3.6*u)] fill];
+            }
+            float size=9*u;
+            CGRect text=CGRectMake(b.origin.x,b.origin.y+b.size.height-4*u-TouchFont(size).lineHeight,b.size.width,TouchFont(size).lineHeight+2);
+            [self drawLabel:Text(c.label) rect:text size:size color:UIColor.whiteColor align:NSTextAlignmentCenter];
+            continue;
+        }
+        if([self ocarinaNotes]&&[self noteKey:c.key]) {
+            NSString* note=c.key=="a"?@"D":c.key=="cd"?@"F":c.key=="cr"?@"A":c.key=="cl"?@"B":@"D\u2191";
+            float size=std::min(c.bounds.w,c.bounds.h)*.44f;
+            CGRect text=CGRectMake(b.origin.x,CGRectGetMidY(b)-TouchFont(size).lineHeight/2,b.size.width,TouchFont(size).lineHeight+2);
+            [self drawLabel:note rect:text size:size color:UIColor.whiteColor align:NSTextAlignmentCenter];
+            continue;
+        }
+        bool utility=_config.style!=4&&(c.key=="fairy"||c.key=="map"||(_config.style==3&&c.key=="cu"))&&(c.slot==8||c.mask==0x10000);
         if(utility) {
             UIFont* icons=[UIFont fontWithName:@"MaterialSymbolsRounded-Regular" size:std::min(c.bounds.w,c.bounds.h)*.72f];
             NSString* glyph=c.slot==8?@"\ue65f":@"\ue55b";
@@ -248,10 +395,10 @@ UIFont* TouchFont(CGFloat size) {
                 withAttributes:@{NSFontAttributeName:icons,NSForegroundColorAttributeName:content?Color(0xffdf79):UIColor.whiteColor}];
             continue;
         }
-        float bs=std::min(c.bounds.w,c.bounds.h)/((c.key=="a"&&_config.style==2?74:58)*u);
-        bool letter=(c.slot>=0||c.mask==0x01000000)&&Text(c.label).length==1;
-        float size=(letter?(content?13:c.key=="a"&&_config.style==2?31:24)*bs:13)*u;
-        NSString* label=Text(c.label);
+        float bs=std::min(c.bounds.w,c.bounds.h)/((c.key=="a"&&(_config.style==2||_config.style==4)?74:58)*u);
+        bool letter=(c.slot>=0||c.mask==0x01000000||(_config.style==4&&c.key=="l"))&&Text(c.label).length==1;
+        float size=(letter?(content?13:c.key=="a"&&(_config.style==2||_config.style==4)?31:24)*bs:13)*u;
+        NSString* label=[self glyphLabel:c];
         if(c.label=="◀")label=@"◀\uFE0E";
         if(c.label=="▶")label=@"▶\uFE0E";
         if(_editing&&!visible)label=[label stringByAppendingString:@" (off)"];
@@ -272,22 +419,120 @@ UIFont* TouchFont(CGFloat size) {
             }
         }
         bool canHide=selected&&_selected!="settings"&&_selected!="eye";
-        NSArray* names=@[@"Save",@"Reset",@"Cancel",canHide&&!_placement.visible(_selected)?@"Show":@"Hide"];
-        for(int i=0;i<4;i++) {
-            [Color(i==0?0x66572c:i==3&&!canHide?0x20252d:0x2b3a4b) setFill];
-            [[UIBezierPath bezierPathWithRoundedRect:_toolbar[i] cornerRadius:5*u] fill];
+        NSArray* names=@[@"Save",@"Add",canHide&&!_placement.visible(_selected)?@"Show":@"Remove",@"-",@"+",@"Reset",@"Cancel"];
+        for(int i=0;i<7;i++) {
+            bool disabled=(i==2&&!canHide)||((i==3||i==4)&&_selected.empty());
+            [Color(i==0?0x66572c:disabled?0x20252d:0x141a24) setFill];
+            UIBezierPath* chip=[UIBezierPath bezierPathWithRoundedRect:_toolbar[i] cornerRadius:_toolbar[i].size.height/2];
+            [chip fill];[Color(0xe6c97a) setStroke];chip.lineWidth=1.2*u;[chip stroke];
             float size=std::min(14*u,(float)_toolbar[i].size.width/5);
             CGRect t=_toolbar[i];t.origin.y+=(t.size.height-TouchFont(size).lineHeight)/2;
-            [self drawLabel:names[i] rect:t size:size color:i==3&&!canHide?UIColor.grayColor:UIColor.whiteColor align:NSTextAlignmentCenter];
+            [self drawLabel:names[i] rect:t size:size color:disabled?UIColor.grayColor:UIColor.whiteColor align:NSTextAlignmentCenter];
         }
         NSString* title=selected?[NSString stringWithFormat:@"Selected: %@ · %@",Text(selected->label),_placement.visible(_selected)?@"On":@"Off"]:
-            @"Select a control · Drag to move · Drag corners to resize";
+            @"Drag to move · Add/Remove controls · -/+ or corners resize";
         [self drawLabel:title rect:CGRectMake(0,_toolbar[0].origin.y-23*u,self.bounds.size.width,20*u) size:12*u color:UIColor.whiteColor align:NSTextAlignmentCenter];
     }
+}
+
+- (BOOL)ringOpen { return _config.style==4&&(_state&(1<<18))&&!(_state&1)&&!_menuVisible; }
+- (float)stripSpacing {
+    float h=self.bounds.size.height,scale=_quickSizePercent/100.f;
+    float cap=std::max(.18f,(float)self.bounds.size.width/(4.f*h)-.042f*scale);
+    return h*std::min(.266f*scale,cap);
+}
+- (int)stripOffsetAt:(CGPoint)p {
+    float h=self.bounds.size.height,spacing=[self stripSpacing];
+    float half=h*.168f*(_quickSizePercent/100.f)*.6f;
+    if(fabs(p.y-h*.47f)>half)return INT_MIN;
+    int k=lround((p.x-self.bounds.size.width*.5f)/spacing);
+    if(k<-3||k>3||fabs(p.x-(self.bounds.size.width*.5f+k*spacing))>half)return INT_MIN;
+    return k;
+}
+- (int)ringIndexAt:(CGPoint)p count:(int)count {
+    float dx=p.x-self.bounds.size.width*.5f,dy=p.y-self.bounds.size.height*.5f;
+    float radius=self.bounds.size.height*std::min(.30f*(_quickSizePercent/100.f),.34f);
+    float dist=hypot(dx,dy);
+    if(count<=0||dist<radius*.30f||dist>radius*1.7f)return -1;
+    double angle=atan2(dy,dx)+M_PI/2;
+    if(angle<0)angle+=2*M_PI;
+    return (int)lround(angle/(2*M_PI/count))%count;
+}
+- (BOOL)stripBegin:(CGPoint)p {
+    int count=0,sel=-1;RemakeControls_GetRingInfo(&count,&sel);
+    if(count<=0)return NO;
+    _stripCount=count;
+    _quickSizePercent=std::clamp(RemakeControls_QuickSelectSizePercent(),70,180);
+    if(RemakeControls_TouchRingActive()) {
+        int hit=[self ringIndexAt:p count:count];
+        if(hit<0)return NO;
+        _stripRing=YES;_stripRingStart=hit;_stripRingMoved=NO;
+        RemakeControls_TouchSelect(hit);
+        return YES;
+    }
+    _stripRing=NO;
+    int k=[self stripOffsetAt:p];
+    if(k==INT_MIN)return NO;
+    _stripStartX=p.x;_stripBase=std::max(sel,0);_stripTapOffset=k;_stripMoved=NO;
+    return YES;
+}
+- (void)stripDrag:(CGPoint)p {
+    if(_stripRing) {
+        int hit=[self ringIndexAt:p count:_stripCount];
+        if(hit>=0){if(hit!=_stripRingStart)_stripRingMoved=YES;RemakeControls_TouchSelect(hit);}
+        return;
+    }
+    if(!_stripMoved&&fabs(p.x-_stripStartX)<self.bounds.size.height*.04f)return;
+    _stripMoved=YES;
+    int index=_stripBase-(int)lround((p.x-_stripStartX)/[self stripSpacing]);
+    if(_stripCount>0)RemakeControls_TouchSelect(((index%_stripCount)+_stripCount)%_stripCount);
+}
+- (void)sliderApply:(CGPoint)p commit:(BOOL)commit initial:(BOOL)initial {
+    float h=self.bounds.size.height,cx=self.bounds.size.width*.5f;
+    if(!commit&&_stripSliderStep) {
+        if(initial)_quickSizePercent+=p.x<cx?-5:5;
+    } else if(!commit) {
+        float t=(p.x-(cx-h*.21f))/(h*.42f);
+        _quickSizePercent=lround(70.f+std::clamp(t,0.f,1.f)*110.f);
+    }
+    _quickSizePercent=std::clamp(_quickSizePercent,70,180);
+    RemakeControls_TouchSetSizePercent(_quickSizePercent,commit);
+}
+- (BOOL)sliderBegin:(CGPoint)p {
+    float h=self.bounds.size.height,cx=self.bounds.size.width*.5f,cy=h*.0825f;
+    if(fabs(p.y-cy)>h*.055f||fabs(p.x-cx)>h*.44f)return NO;
+    _quickSizePercent=std::clamp(RemakeControls_QuickSelectSizePercent(),70,180);
+    _stripSlider=YES;
+    _stripSliderStep=fabs(fabs(p.x-cx)-h*.265f)<h*.035f;
+    [self sliderApply:p commit:NO initial:YES];
+    return YES;
+}
+- (BOOL)songsHit:(CGPoint)p {
+    float rect[6];TouchHud_SongsTouchRect(rect);
+    BOOL capsule=rect[0]>.5f,menu=rect[5]>.5f;
+    if(!capsule&&!menu)return NO;
+    float w=self.bounds.size.width,h=self.bounds.size.height,pad=12;
+    BOOL onCapsule=capsule&&p.x>=rect[1]*w-pad&&p.x<=(rect[1]+rect[3])*w+pad&&
+        p.y>=rect[2]*h-pad&&p.y<=(rect[2]+rect[4])*h+pad;
+    BOOL onPanel=menu&&p.x>=.13f*w&&p.x<=.87f*w&&p.y>=.07f*h&&p.y<=.68f*h;
+    return onCapsule||onPanel;
+}
+- (void)sendSongs:(CGPoint)p phase:(int)phase finger:(uintptr_t)finger {
+    TouchMenu_Pointer(p.x/std::max(1.f,(float)self.bounds.size.width),
+                      p.y/std::max(1.f,(float)self.bounds.size.height),phase,(int)(finger&0x7fffffff));
 }
 - (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event {
     if(_editing)return self;
     if(_suspended||self.hidden)return nil;
+    if([self songsHit:point])return self;
+    if([self ringOpen]) {
+        float h=self.bounds.size.height;
+        if(fabs(point.y-h*.0825f)<=h*.055f&&fabs(point.x-self.bounds.size.width*.5f)<=h*.44f)return self;
+        int count=0,sel=-1;RemakeControls_GetRingInfo(&count,&sel);
+        _quickSizePercent=std::clamp(RemakeControls_QuickSelectSizePercent(),70,180);
+        if(count>0&&(RemakeControls_TouchRingActive()?[self ringIndexAt:point count:count]>=0:
+                     [self stripOffsetAt:point]!=INT_MIN))return self;
+    }
     for(auto& c:_layout.controls) if(c.key!="pad"&&_placement.visible(c.key)&&c.stick<0&&c.bounds.contains(point.x,point.y)&&
         ((!(_state&1)&&!_menuVisible)||c.key=="settings"||c.key=="eye"))return self;
     if(!(_state&1)&&!_menuVisible)for(auto& c:_layout.controls)if(c.stick>=0&&_placement.visible(c.key)&&
@@ -296,9 +541,15 @@ UIFont* TouchFont(CGFloat size) {
 }
 - (void)editorBegan:(UITouch*)touch {
     CGPoint p=[touch locationInView:self];if(_editorFinger)return;
-    for(int i=0;i<4;i++)if(CGRectContainsPoint(_toolbar[i],p)) {
-        if(i==0)[self finishEditing:YES];else if(i==1){_placement={};_selected.clear();[self rebuild];}
-        else if(i==2)[self finishEditing:NO];else [self toggleSelected];return;
+    for(int i=0;i<7;i++)if(CGRectContainsPoint(_toolbar[i],p)) {
+        if(i==0)[self finishEditing:YES];
+        else if(i==1)[self addHidden];
+        else if(i==2)[self toggleSelected];
+        else if(i==3)[self resizeSelected:.9f];
+        else if(i==4)[self resizeSelected:1.1f];
+        else if(i==5){_placement={};_selected.clear();[self rebuild];}
+        else [self finishEditing:NO];
+        return;
     }
     _gestureStart=_placement;_corner=-1;_dragKey.clear();
     auto selected=_layout.find(_selected);
@@ -321,12 +572,19 @@ UIFont* TouchFont(CGFloat size) {
     if(_suspended)return;
     for(UITouch* touch in touches) {
         if(_editing){[self editorBegan:touch];continue;}
-        CGPoint p=[touch locationInView:self];TouchHud::Control* chosen=nullptr;
+        CGPoint p=[touch locationInView:self];
+        uintptr_t finger=(uintptr_t)(__bridge void*)touch;
+        if(!_songsFinger&&[self songsHit:p]) {
+            _songsFinger=finger;[self sendSongs:p phase:0 finger:finger];continue;
+        }
+        if([self ringOpen]&&!_ringFinger&&[self sliderBegin:p]) {_ringFinger=finger;continue;}
+        TouchHud::Control* chosen=nullptr;
         for(auto& c:_layout.controls)if(c.key!="pad"&&c.stick<0&&_placement.visible(c.key)&&![self pressed:c.key]&&c.bounds.contains(p.x,p.y)&&
             ((!(_state&1)&&!_menuVisible)||c.key=="settings"||c.key=="eye")){chosen=&c;break;}
         if(!chosen&&!(_state&1)&&!_menuVisible)for(int pass=0;pass<2&&!chosen;pass++)for(auto& c:_layout.controls)
             if(c.stick>=0&&_placement.visible(c.key)&&![self pressed:c.key]&&([self floating:c]==(pass==1))&&
                 (pass?(c.stick==0?p.x<self.bounds.size.width/2:p.x>=self.bounds.size.width/2):c.bounds.contains(p.x,p.y))){chosen=&c;break;}
+        if(!chosen&&[self ringOpen]&&!_ringFinger&&[self stripBegin:p]) {_ringFinger=finger;continue;}
         if(!chosen)continue;
         if(chosen->key=="eye"){[self cancelInputs];_shown=!_shown;[self rebuild];continue;}
         if(chosen->key=="settings"){[self cancelInputs];SOHiOS_RequestMenuToggle();continue;}
@@ -334,7 +592,11 @@ UIFont* TouchFont(CGFloat size) {
         if(chosen->stick>=0) {
             if([self floating:*chosen]){chosen->cx=p.x;chosen->cy=p.y;}
             [self moveStick:*chosen point:p];
-        } else TouchHud_SetButton(chosen->mask,YES);
+        } else {
+            uint32_t mask=[self effectiveMask:*chosen];
+            _sentMasks[chosen->key]=mask;
+            TouchHud_SetButton(mask,YES);
+        }
     }
     [self publish];[self setNeedsDisplay];
 }
@@ -349,10 +611,34 @@ UIFont* TouchFont(CGFloat size) {
                 scale=TouchHud::ResizedScale(_resizeScale,_resizeW,_resizeH,_resizeW+sx*(p.x-_resizeX),_resizeH+sy*(p.y-_resizeY));
                 _placement.set(_dragKey,(_fixedX+sx*_resizeW*scale/_resizeScale/2)/_layout.width,
                     (_fixedY+sy*_resizeH*scale/_resizeScale/2)/_layout.height,scale);
-            } else _placement.set(_dragKey,(p.x-_dragX)/_layout.width,(p.y-_dragY)/_layout.height,scale);
+            } else {
+                float cx=p.x-_dragX,cy=p.y-_dragY;
+                if(fabs(cx-_layout.width/2)<8*_layout.unit)cx=_layout.width/2;
+                if(fabs(cy-_layout.height/2)<8*_layout.unit)cy=_layout.height/2;
+                _placement.set(_dragKey,cx/_layout.width,cy/_layout.height,scale);
+            }
             [self rebuild];
+        } else if(id==_songsFinger) {
+            [self sendSongs:p phase:1 finger:id];
+        } else if(id==_ringFinger&&[self ringOpen]) {
+            if(_stripSlider)[self sliderApply:p commit:NO initial:NO];else [self stripDrag:p];
         } else {
-            auto owner=_fingers.find(id);if(owner==_fingers.end())continue;
+            if(id==_songsFinger) {
+            [self sendSongs:[touch locationInView:self] phase:cancelled?3:2 finger:id];
+            _songsFinger=0;continue;
+        }
+        if(id==_ringFinger) {
+            CGPoint p=[touch locationInView:self];
+            if(_stripSlider){[self sliderApply:p commit:YES initial:NO];_stripSlider=NO;}
+            else if(!cancelled&&!_stripRing&&!_stripMoved&&_stripTapOffset!=0) {
+                int index=_stripBase+_stripTapOffset;
+                if(_stripCount>0)RemakeControls_TouchSelect(((index%_stripCount)+_stripCount)%_stripCount);
+            } else if(!cancelled&&((!_stripRing&&!_stripMoved&&_stripTapOffset==0)||(_stripRing&&!_stripRingMoved))) {
+                RemakeControls_TouchUseFocused();
+            }
+            _ringFinger=0;continue;
+        }
+        auto owner=_fingers.find(id);if(owner==_fingers.end())continue;
             auto c=_layout.find(owner->second);if(c&&c->stick>=0)[self moveStick:*c point:p];
         }
     }
@@ -377,8 +663,8 @@ UIFont* TouchFont(CGFloat size) {
 static SOHIntegratedTouchOverlay* integrated;
 int SOHiOS_IntegratedTouchStyle() { return requestedStyle.load(); }
 void SOHiOS_ConfigureIntegratedTouch(int style,float scale,float opacity,int left,int right,int transparent) {
-    requestedStyle=std::clamp(style,0,3);
-    Config config{std::clamp(style,0,3),std::clamp(scale,.75f,1.5f),std::clamp(opacity,.15f,1.f),left!=0,right!=0,transparent!=0};
+    requestedStyle=std::clamp(style,0,4);
+    Config config{std::clamp(style,0,4),std::clamp(scale,.75f,1.5f),std::clamp(opacity,.15f,1.f),left!=0,right!=0,transparent!=0};
     dispatch_async(dispatch_get_main_queue(),^{current=config;[integrated configure:config];SOHiOS_RefreshOverlay();});
 }
 void SOHiOS_ApplyIntegratedTouch(void* target,int enabled,int menuVisible) {

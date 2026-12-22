@@ -42,7 +42,21 @@ void disableBetaQuest() {
 }
 }
 
+extern "C" int RemakeShowOcarinaSongs_ApplyL3();
+extern "C" int RemakeShowOcarinaSongs_ApplyR3();
+extern "C" int RemakeShowOcarinaSongs_Clear();
 namespace SohGui {
+static void DrawItemSwitchGuide() {
+    ImGui::TextWrapped("The focused item is shown in the top-right corner. The label above the frame opens the item "
+                       "list, the label below it uses the item, and the corner number is its ammo.");
+    ImGui::Spacing();
+    ImGui::BulletText("Use focused item: RT / R2 (touch RT).");
+    ImGui::BulletText("Hold LB or RB to open quick select; first press only opens it. Tap LB/RB or D-pad left/right to pick.");
+    ImGui::BulletText("Release the shoulder to close. On ReDemake touch, slide or tap the strip/ring; drag Size to resize it.");
+    ImGui::BulletText("Jump is Unbound Manual Jump (touch Y in ReDemake), not a second C-down jump system.");
+    ImGui::BulletText("D-pad down/left/right are pinned extra items; D-pad up calls Navi while Modern Item Switching is on.");
+}
+
 
 extern std::shared_ptr<SohMenu> mSohMenu;
 using namespace UIWidgets;
@@ -2238,6 +2252,107 @@ void SohMenu::AddMenuEnhancements() {
             .CVar(timer.timeEnable)
             .Callback([](WidgetInfo& info) { TimeDisplayUpdateDisplayOptions(); });
     }
+}
+
+
+void SohMenu::AddMenuReDemake() {
+    AddMenuEntry("ReDemake", CVAR_SETTING("Menu.ReDemakeSidebarSection"));
+    WidgetPath path = { "ReDemake", "Controls", SECTION_COLUMN_1 };
+    AddSidebarEntry("ReDemake", path.sidebarName, 1);
+    AddWidget(path, "Item Controls", WIDGET_SEPARATOR_TEXT);
+    AddWidget(path, "Modern Item Switching", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeControls"))
+        .RaceDisable(false)
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+            "Focused item in the corner, used with C-up carrier (touch RT); hold C-left/C-right carriers (LB/RB) for "
+            "the carousel/quick-select. C buttons hide from the vanilla HUD. Selecting ReDemake touch turns this on "
+            "once. Off restores original C-button behaviour."));
+    static const std::map<int32_t, const char*> remakeLabels = { { 0, "Automatic" },
+                                                                 { 1, "Xbox (LB / RB / RT)" },
+                                                                 { 2, "PlayStation (L1 / R1 / R2)" },
+                                                                 { 3, "Nintendo (L / R / ZR)" } };
+    AddWidget(path, "Button Names On The HUD", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeControlsLabels"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeControls"), 0); })
+        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(remakeLabels).Tooltip(
+            "Names beside the focused item. Automatic follows the connected gamepad."));
+    AddWidget(path, "Sort Carousel By Type", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeControlsSortByType"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeControls"), 0); })
+        .Options(CheckboxOptions().Tooltip("Groups quick-select items by type instead of inventory order."));
+    static const std::map<int32_t, const char*> touchQuickSelectStyles = { { 0, "Slide (like the remake)" }, { 1, "Ring" } };
+    AddWidget(path, "Touch Quick Select Style", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeTouchQuickSelect"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) {
+            info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeControls"), 0) ||
+                            CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 3) != 4;
+        })
+        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(touchQuickSelectStyles).Tooltip(
+            "ReDemake touch only. Hold LB: Slide strip or Ring; the Size slider on the HUD resizes either."));
+    AddWidget(path, "Guide: How To Use Modern Item Switching", WIDGET_SEPARATOR_TEXT)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeControls"), 0); });
+    AddWidget(path, "Item Switching Guide", WIDGET_CUSTOM)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeControls"), 0); })
+        .CustomFunction([](WidgetInfo&) { DrawItemSwitchGuide(); })
+        .HideInSearch(true);
+
+    AddWidget(path, "HUD Remake (Context Prompt)", WIDGET_SEPARATOR_TEXT);
+    AddWidget(path, "HUD Remake Mode", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("HudRemakeMode"))
+        .RaceDisable(false)
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+            "Clean remake HUD: diamond prompt, context pill, focused item and D-pad cluster; vanilla A/B can hide "
+            "until an interaction is available. Selecting ReDemake touch turns this on once."));
+    AddWidget(path, "Context Prompt A (Interaction Only)", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("HudRemakeContextPrompt"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 0); })
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip("A prompt only for Check/Open/Climb/Speak/Grab and similar; Attack never raises it."));
+    AddWidget(path, "Hide Vanilla A/B Buttons", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("HudRemakeHideAB"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 0); })
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip("Hides vanilla A/B circles and sword icon in the game HUD only; touch buttons stay visible."));
+    AddWidget(path, "ZR Tag On Focused Item", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("HudRemakeZrTag"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 0); })
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip("Labels the focused item ZR instead of the gamepad trigger name."));
+    AddWidget(path, "Minimap Always Visible", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("HudRemakeMinimapAlways"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 0); })
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip("Keeps the minimap on during gameplay. Map Remake dressing is not in this batch."));
+    AddWidget(path, "Ocarina Staff After First Note", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("HudRemakeOcarinaStaffAfterFirstNote"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 0); })
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip("Idle ocarina shows a small hint pill; parchment staff appears after the first note."));
+    AddWidget(path, "Ocarina Song Menu (Show Ocarina Songs binding)", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("HudRemakeOcarinaSongMenu"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 0); })
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+            "While the ocarina is out, Show Ocarina Songs or the Songs touch capsule opens learned songs with notes; "
+            "selecting one performs it. B closes. D-pad Up never opens it."));
+    AddWidget(path, "Apply Show Ocarina Songs On R3 (Recommended With Manual Jump L3)", WIDGET_BUTTON)
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 0); })
+        .Callback([](WidgetInfo&) { RemakeShowOcarinaSongs_ApplyR3(); })
+        .Options(ButtonOptions().Tooltip("Binds Show Ocarina Songs to R3 / RS click, leaving L3 for Manual Jump."));
+    AddWidget(path, "Apply Show Ocarina Songs On L3", WIDGET_BUTTON)
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 0); })
+        .Callback([](WidgetInfo&) { RemakeShowOcarinaSongs_ApplyL3(); })
+        .Options(ButtonOptions().Tooltip("Binds Show Ocarina Songs to L3 / LS click. This can conflict with Manual Jump on L3."));
+    AddWidget(path, "Restore Show Ocarina Songs Binding", WIDGET_BUTTON)
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 0); })
+        .Callback([](WidgetInfo&) { RemakeShowOcarinaSongs_Clear(); })
+        .Options(ButtonOptions().Tooltip("Clears the gamepad Show Ocarina Songs binding; the touch capsule still works."));
 }
 
 } // namespace SohGui

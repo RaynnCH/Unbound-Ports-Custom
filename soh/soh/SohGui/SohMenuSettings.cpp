@@ -39,6 +39,8 @@ extern "C" {
 #include "variables.h"
 }
 
+void RemakeHud_DrawIconPreview();
+
 namespace SohGui {
 
 extern std::shared_ptr<SohMenu> mSohMenu;
@@ -95,7 +97,7 @@ static const std::map<int32_t, const char*> touchFaceButtonLayoutMap = {
 
 #if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
 static const std::map<int32_t, const char*> touchStyleMap = {
-    { 0, "Classic" }, { 1, "N64" }, { 2, "GameCube" }, { 3, "Modern" },
+    { 0, "Classic" }, { 1, "N64" }, { 2, "GameCube" }, { 3, "Modern" }, { 4, "ReDemake" },
 };
 
 static const std::map<int32_t, const char*> touchActionMap = {
@@ -108,27 +110,29 @@ static const std::map<int32_t, const char*> touchActionMap = {
     {TouchHud::DpadUp, "Extra Item 1 / D-pad Up"}, {TouchHud::DpadDown, "Extra Item 2 / D-pad Down"},
     {TouchHud::DpadLeft, "Extra Item 3 / D-pad Left"}, {TouchHud::DpadRight, "Extra Item 4 / D-pad Right"},
     {TouchHud::ToggleMap, "Toggle minimap"},
+    {TouchHud::ManualJump, "Manual Jump"},
+    {TouchHud::ShowOcarinaSongs, "Show Ocarina Songs"},
     {TouchHud::Modifier1, "Modifier 1 / M1"},
     {TouchHud::Modifier2, "Modifier 2 / M2 (reset by default)"},
 };
 static const std::map<int32_t, const char*> touchNaviLocationMap = {
     {0, "Fairy button (default)"}, {1, "D-pad Up"}, {2, "Z"}, {3, "Custom assignment"}
 };
-static std::array<std::array<int, TouchHud::BindingCount>, 4> touchBindingSnapshot;
+static std::array<std::array<int, TouchHud::BindingCount>, 5> touchBindingSnapshot;
 
 static void SetMobileIntegratedTouch() {
     if (CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"), 1) && !CVarGetInteger(CVAR_SETTING("DisableChanges"), 0)) {
-        for (int style=1; style<=3; ++style) {
+        for (int style=1; style<=4; ++style) {
             int jumpIndex = TouchHud::JumpIndex(style, CVarGetInteger(TouchHud::JumpCvar(style), 2));
             if (jumpIndex >= 0 && CVarGetInteger(TouchHud::BindingCvar(style, jumpIndex), TouchHud::DefaultAction(style,jumpIndex)) == TouchHud::Navi) {
-                int fairyIndex = style == 2 ? 14 : 5;
+                int fairyIndex = (style == 2 || style == 4) ? 14 : 5;
                 int displaced = CVarGetInteger(TouchHud::BindingCvar(style,fairyIndex), TouchHud::DefaultAction(style,fairyIndex));
                 CVarSetInteger(TouchHud::BindingCvar(style,jumpIndex), displaced);
                 CVarSetInteger(TouchHud::BindingCvar(style,fairyIndex), TouchHud::Navi);
             }
         }
     }
-    for (int style=1; style<=3; ++style) for (int i=0; i<TouchHud::BindingCount; ++i)
+    for (int style=1; style<=4; ++style) for (int i=0; i<TouchHud::BindingCount; ++i)
         touchBindingSnapshot[style][i] = CVarGetInteger(TouchHud::BindingCvar(style, i), TouchHud::DefaultAction(style, i));
     int naviLocation = 3;
     if (touchBindingSnapshot[2][14] == TouchHud::Navi) naviLocation = 0;
@@ -142,7 +146,7 @@ static void SetMobileIntegratedTouch() {
     jclass type = env->GetObjectClass(activity);
     jmethodID method = env->GetMethodID(type, "setIntegratedTouchFromNative", "(IFFZZ)V");
     if (method) env->CallVoidMethod(activity, method,
-        std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle), 0, 3),
+        std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle), 0, TouchHud::MaxStyle),
         CVarGetFloat(CVAR_SETTING("TouchControls.Scale"), 1),
         CVarGetFloat(CVAR_SETTING("TouchControls.Opacity"), .55f),
         static_cast<jboolean>(CVarGetInteger(CVAR_SETTING("TouchControls.TransparentSticks"), 0) != 0),
@@ -785,6 +789,46 @@ void SohMenu::AddMenuSettings() {
     path.sidebarName = "Controls";
     path.column = SECTION_COLUMN_1;
     AddSidebarEntry("Settings", "Controls", 2);
+    AddWidget(path, "Button Icons", WIDGET_SEPARATOR_TEXT);
+    static const std::map<int32_t, const char*> buttonIconStyles = { { 0, "Original (N64)" },
+                                                                    { 1, "Xbox" },
+                                                                    { 2, "PlayStation" },
+                                                                    { 3, "Switch" },
+                                                                    { 4, "ReDemake" } };
+    AddWidget(path, "Button Icon Style", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeHudStyle"))
+        .RaceDisable(false)
+        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(buttonIconStyles).Tooltip(
+            "Which controller the button icons look like: diamond prompt, context pill, ocarina discs, corner item, "
+            "dialog icons and Restoration/WindWaker labels. The glyph follows the physical button really bound. "
+            "Applies immediately."));
+    static const std::map<int32_t, const char*> redemakeIconLayouts = { { 0, "Light Keys (Xbox Letters)" },
+                                                                        { 1, "Xbox Colours" },
+                                                                        { 2, "PlayStation Shapes" },
+                                                                        { 3, "Switch Letters" } };
+    AddWidget(path, "ReDemake Icon Layout", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeHudLayout"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("RemakeHudStyle"), 0) != 4; })
+        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(redemakeIconLayouts).Tooltip(
+            "Only for the ReDemake icon style. Applies immediately."));
+    static const std::map<int32_t, const char*> glyphThemes = { { 0, "Black" }, { 1, "White" } };
+    AddWidget(path, "HUD Glyph Theme", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("HudRemakeGlyphTheme"))
+        .RaceDisable(false)
+        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(glyphThemes).Tooltip(
+            "Black or white base for HUD glyph discs and pills. Touch button positions never move; only labels follow."));
+    AddWidget(path, "HUD Icons Follow Binding (Auto)", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("HudIconsFollowBinding"))
+        .RaceDisable(false)
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+            "On (default): HUD icons show the physical button really bound to the action. An unbound action reads ?. "
+            "Only the first gamepad binding is shown; touch/keyboard fill in when there is none. The preview below "
+            "shows every button as it resolves now and warns about binding conflicts."));
+    AddWidget(path, "Button Icon Preview", WIDGET_CUSTOM)
+        .RaceDisable(false)
+        .CustomFunction([](WidgetInfo&) { RemakeHud_DrawIconPreview(); })
+        .HideInSearch(true);
     AddWidget(path, "Clear Devices", WIDGET_BUTTON)
         .Callback([](WidgetInfo& info) {
             SohGui::mModalWindow->RegisterPopup(
@@ -822,10 +866,23 @@ void SohMenu::AddMenuSettings() {
     AddWidget(path, "Touch Controller Style", WIDGET_CVAR_COMBOBOX)
         .CVar(CVAR_SETTING("TouchControls.Style"))
         .RaceDisable(false)
-        .Callback([](WidgetInfo&) { SetMobileIntegratedTouch(); })
+        .Callback([](WidgetInfo&) {
+            if (CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 4 &&
+                !CVarGetInteger(CVAR_SETTING("TouchControls.ReDemakeApplied"), 0)) {
+                CVarSetInteger(CVAR_SETTING("TouchControls.ReDemakeApplied"), 1);
+                CVarSetInteger(CVAR_ENHANCEMENT("RemakeControls"), 1);
+                CVarSetInteger(CVAR_ENHANCEMENT("HudRemakeMode"), 1);
+                CVarSetInteger(CVAR_ENHANCEMENT("RemakeHudStyle"), 4);
+                CVarSetInteger(CVAR_ENHANCEMENT("ManualJump"), 1);
+                CVarSetInteger(CVAR_SETTING("TouchControls.JumpButton.4"), 2);
+                CVarSetInteger(CVAR_SETTING("FreeLook.Enabled"), 1);
+            }
+            SetMobileIntegratedTouch();
+        })
         .Options(ComboboxOptions().DefaultIndex(TouchHud::DefaultStyle).ComboMap(touchStyleMap).Tooltip(
-            "Classic preserves the existing controls and HUD. Integrated presets place live item icons on the touch buttons."));
-    AddWidget(path, "Edit Integrated Touch Layout", WIDGET_BUTTON)
+            "Classic preserves the existing controls and HUD. Modern is the fresh-install default. ReDemake is the "
+            "fifth style: GameCube geometry, X sword left of A, Y Manual Jump, bottom Pause/Aim/Map/Navi/Settings bar."));
+    AddWidget(path, "Edit Touch Layout (Add / Remove / Move / Resize)", WIDGET_BUTTON)
         .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
         .RaceDisable(false).Callback([](WidgetInfo&) { EditMobileIntegratedTouch(); });
     AddWidget(path, "Size", WIDGET_CVAR_SLIDER_FLOAT)
@@ -886,6 +943,39 @@ void SohMenu::AddMenuSettings() {
             SetMobileTouchControlsDisabled(CVarGetInteger(CVAR_SETTING("TouchControls.Disabled"), 0) != 0);
         })
         .Options(CheckboxOptions().Tooltip("Hides the touch controls and eye button."));
+    AddWidget(path, "Ocarina Songs Button", WIDGET_SEPARATOR_TEXT);
+    AddWidget(path, "Show Ocarina Songs Touch Button", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("ShowOcarinaSongsTouch"))
+        .RaceDisable(false)
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+            "Labelled Songs capsule that opens/closes the song menu while the ocarina is out, in every touch layout. "
+            "Selecting a learned song performs it. The label follows the live Show Ocarina Songs binding (R3 when L3 "
+            "is already Manual Jump)."));
+    AddWidget(path, "Show Ocarina Songs Button Always", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("ShowOcarinaSongsTouchAlways"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("ShowOcarinaSongsTouch"), 1); })
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip("Off: only while the ocarina is out. On: always in gameplay."));
+    AddWidget(path, "Show Ocarina Songs Button Opacity", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("ShowOcarinaSongsTouchOpacity"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("ShowOcarinaSongsTouch"), 1); })
+        .Options(IntSliderOptions().Min(15).Max(100).DefaultValue(95).Format("%d%%").ShowButtons(true));
+    AddWidget(path, "Show Ocarina Songs Button X", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("ShowOcarinaSongsTouchX"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("ShowOcarinaSongsTouch"), 1); })
+        .Options(IntSliderOptions().Min(4).Max(96).DefaultValue(90).Format("%d%%").ShowButtons(true));
+    AddWidget(path, "Show Ocarina Songs Button Y", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("ShowOcarinaSongsTouchY"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("ShowOcarinaSongsTouch"), 1); })
+        .Options(IntSliderOptions().Min(6).Max(94).DefaultValue(38).Format("%d%%").ShowButtons(true));
+    AddWidget(path, "Show Ocarina Songs Button Size", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("ShowOcarinaSongsTouchSize"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("ShowOcarinaSongsTouch"), 1); })
+        .Options(IntSliderOptions().Min(70).Max(150).DefaultValue(100).Format("%d%%").ShowButtons(true));
     AddWidget(path, "Extra Item Slots", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("DpadEquips"))
         .Options(CheckboxOptions().Tooltip(
@@ -918,12 +1008,13 @@ void SohMenu::AddMenuSettings() {
         .Options(CheckboxOptions().DefaultValue(true).Tooltip(
             "The existing Manual Jump enhancement. Enables grounded jumps and disables automatic ledge jumps. "
             "Touch button choices below are separate from physical controller bindings."));
-    static const std::map<int32_t,const char*> touchJumpButtons[3] = {
+    static const std::map<int32_t,const char*> touchJumpButtons[4] = {
         {{0,"Off"},{1,"C-left"},{2,"C-down"},{3,"C-right"}},
         {{0,"Off"},{1,"X"},{2,"Y"},{3,"Z"}},
-        {{0,"Off"},{1,"X"},{2,"Y"},{3,"ZR"}}
+        {{0,"Off"},{1,"X"},{2,"Y"},{3,"ZR"}},
+        {{0,"Off"},{1,"LB"},{2,"Y"},{3,"Next item"}}
     };
-    for (int style=1; style<=3; ++style) {
+    for (int style=1; style<=4; ++style) {
         AddWidget(path,"Jump Button##TouchJump"+std::to_string(style),WIDGET_CVAR_COMBOBOX)
             .CVar(TouchHud::JumpCvar(style))
             .PreFunc([style](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"),TouchHud::DefaultStyle) != style; })
@@ -968,17 +1059,17 @@ void SohMenu::AddMenuSettings() {
         .Options(ComboboxOptions().DefaultIndex(0).ComboMap(touchNaviLocationMap).Tooltip(
             "Defaults to the small Fairy button. D-pad Up and Z swap their current function with Navi, "
             "so no item input is lost. Physical controllers are unchanged."));
-    static const char* labels[3][TouchHud::BindingCount] = {
+    static const char* labels[4][TouchHud::BindingCount] = {
         {"A", "B", "C-left", "C-down", "C-right", "C-up", "Z", "L", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"},
         {"A", "B", "Y", "Z", "X", "C-up", "L", "Extra", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"},
         {"A", "B", "X", "Y", "ZR", "Fairy", "ZL", "L", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"}
     };
-    for (int style=1; style<=3; ++style) for (int i=0; i<TouchHud::BindingCount; ++i) {
+    for (int style=1; style<=4; ++style) for (int i=0; i<TouchHud::BindingCount; ++i) {
         AddWidget(path, std::string(labels[style-1][i]) + "##TouchBinding" + std::to_string(style) + "_" + TouchHud::Keys[i], WIDGET_CVAR_COMBOBOX)
             .CVar(TouchHud::BindingCvar(style, i))
             .PreFunc([style, i](WidgetInfo& info) {
                 info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) != style ||
-                    (i == 14 && style != 2) ||
+                    (i == 14 && style != 2 && style != 4) ||
                     (i == 15 && style == 1 && !CVarGetInteger(CVAR_CHEAT("MoonJumpOnL"),0));
                 bool jumpOverride = CVarGetInteger(CVAR_ENHANCEMENT("ManualJump"),1) &&
                     !CVarGetInteger(CVAR_SETTING("DisableChanges"),0) &&
@@ -1007,10 +1098,10 @@ void SohMenu::AddMenuSettings() {
         .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0; })
         .RaceDisable(false)
         .Callback([](WidgetInfo&) {
-            int style = std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle), 1, 3);
+            int style = std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle), 1, 4);
             for (int i=0; i<TouchHud::BindingCount; ++i)
                 CVarSetInteger(TouchHud::BindingCvar(style, i), TouchHud::DefaultAction(style, i));
-            CVarSetInteger(TouchHud::JumpCvar(style), 0);
+            CVarSetInteger(TouchHud::JumpCvar(style), 2);
             SetMobileIntegratedTouch();
             Ship::Context::GetRawInstance()->GetWindow()->GetGui()->SaveConsoleVariablesNextFrame();
         }).Options(ButtonOptions().Tooltip("Restores only this preset's touch assignments. Positions, sizes and physical controllers are unchanged."));

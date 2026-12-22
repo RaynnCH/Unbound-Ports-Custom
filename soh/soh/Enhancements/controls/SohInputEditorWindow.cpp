@@ -1760,6 +1760,11 @@ void SohInputEditorWindow::DrawLinkTab() {
             ImGui::TextWrapped("Default: left-stick click (L3). Use + to change the Jump binding.");
             ImGui::EndDisabled();
         }
+        if (ImGui::CollapsingHeader("Ocarina Songs")) {
+            ImGui::TextWrapped("Opens the song menu while the ocarina is out. R3 / RS click is recommended when Manual "
+                               "Jump uses L3; L3 also works if free. D-pad Up never opens it.");
+            DrawButtonLine("Show Ocarina Songs", portIndex, BTN_CUSTOM_SHOW_OCARINA_SONGS);
+        }
         if (mOpenManualJumpMenu) {
             ImGui::SetScrollHereY(1.0f);
             mOpenManualJumpMenu = false;

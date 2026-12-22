@@ -20,12 +20,20 @@ void TouchHud_Stick(int8_t* x, int8_t* y);
 int TouchHud_SetRightStick(int x, int y);
 uint32_t TouchHud_RightStick(int8_t* x, int8_t* y);
 // Platform-neutral interface used by Android JNI and the native Apple overlay.
+#define TOUCH_MASK_TOGGLE_MINIMAP 0x10000u
+#define TOUCH_MASK_NAVI 0x20000u
+#define TOUCH_MASK_FIRST_PERSON 0x40000u
 int TouchHud_GetState(void);
 int TouchHud_GetBindings(int style, int32_t* bindings, int count);
 void TouchHud_SetButton(uint32_t mask, int down);
 void TouchHud_SetStick(int x, int y);
 void TouchHud_Reset(void);
 void TouchHud_SetLayout(const float* values, int count, int visible, int useNaviIcon);
+void TouchHud_SetSongsTouchRect(float x, float y, float w, float h, int visible, int menuOpen);
+int TouchHud_SongsTouchRect(float* out);
+void TouchMenu_Pointer(float x, float y, int phase, int pointerId);
+int TouchMenu_PollPointer(float* x, float* y, int* phase, int* pointerId);
+void TouchMenu_ClearPointers(void);
 #ifdef __cplusplus
 }
 #endif

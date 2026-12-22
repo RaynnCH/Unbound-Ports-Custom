@@ -37,9 +37,9 @@ extern "C" int ControllerHud_OcarinaSlot();
 int main() {
  for (int style=0; style<=2; ++style) {
   selected=style;
-  for (touchStyle=1;touchStyle<=3;++touchStyle) for (int active=0; active<=1; ++active) {
+  for (touchStyle=1;touchStyle<=4;++touchStyle) for (int active=0; active<=1; ++active) {
    touch=active;
-   int itemStyle = touch && touchStyle != 3 ? 0 : style;
+   int itemStyle = touch && touchStyle != 3 && touchStyle != TouchHud::ReDemakeStyle ? 0 : style;
    assert(ControllerHud_OcarinaSlot()==ControllerHud::OcarinaSlot(itemStyle));
    for(int slot=0;slot<8;++slot) gSaveContext.equips.buttonItems[slot]=20+slot;
    gSaveContext.equips.buttonItems[2]=ITEM_OCARINA_FAIRY;
@@ -70,4 +70,4 @@ cpp=a.scratch/'touch_items.cpp'; binary=a.scratch/'touch_items'
 cpp.write_text(fixture)
 subprocess.run(['c++','-std=c++17','-I',str(root/'soh'),str(cpp),'-o',str(binary)],check=True)
 subprocess.run([str(binary)],check=True)
-print('PASS: Modern preserves Original/PR/WW item slots; N64/GameCube remain independent; Ocarina display/use, duplicates, ownership and restrictions verified')
+print('PASS: Modern/ReDemake preserve Original/PR/WW item slots; N64/GameCube remain independent; Ocarina display/use, duplicates, ownership and restrictions verified')

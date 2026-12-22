@@ -34,6 +34,11 @@ public final class TouchLayoutCheck {
         check(TouchBindings.mask(18,false) == 0x40 && TouchBindings.slot(18,false) == -1);
         check(TouchBindings.mask(19,false) == 0x80 && TouchBindings.slot(19,false) == -1);
         check(TouchBindings.mask(18,false,true) == 0x40 && TouchBindings.mask(19,false,true) == 0x80);
+        check(TouchBindings.mask(20,false) == 0x10000000 && TouchBindings.slot(20,false) == -1);
+        check(TouchBindings.mask(21,false) == 0x04000000 && TouchBindings.slot(21,false) == -1);
+        check(TouchBindings.index("aim") == -1 && TouchBindings.index("navi") == -1);
+        TouchLayout utility = TouchLayout.decode("v2;aim=0.4,0.9,1;navi=0.6,0.9,1;!aim");
+        check(utility.get("aim") != null && utility.get("navi") != null && !utility.isVisible("aim"));
         check(TouchBindings.slot(TouchBindings.NAVI,true) == 8);
         check(TouchBindings.mask(6,false) == 2 && TouchBindings.slot(6,false) == 1);
         check(TouchBindings.mask(7,false) == 4 && TouchBindings.slot(7,false) == 2);

@@ -1365,9 +1365,15 @@ public class MainActivity extends SDLActivity{
     native void integratedTouchStick(int x, int y);
     native void integratedTouchReset();
     native void integratedTouchLayout(float[] anchors, boolean active, boolean naviUtilityIcon);
+    native int[] integratedTouchRing();
+    native void integratedRingSelect(int index);
+    native void integratedRingUse();
+    native void integratedQuickSelectSize(int percent, boolean commit);
+    native void integratedTouchPointer(float x, float y, int phase, int pointerId);
+    native float[] integratedSongsTouch();
 
     public void setIntegratedTouchFromNative(int mode, float scale, float opacity, boolean transparentSticks, boolean floatingRight) {
-        preferences.edit().putInt("integratedTouchMode", Math.max(0, Math.min(3, mode)))
+        preferences.edit().putInt("integratedTouchMode", Math.max(0, Math.min(4, mode)))
                 .putFloat("integratedTouchScale", scale).putFloat("integratedTouchOpacity", opacity)
                 .putBoolean("touchTransparentSticks", transparentSticks)
                 .putBoolean("touchRightStickFloating", floatingRight).apply();

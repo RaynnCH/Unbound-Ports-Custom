@@ -695,11 +695,15 @@ void Play_Init(GameState* thisx) {
 #endif
 }
 
+s32 RemakeControls_UpdateCarousel(PlayState* play, s32 isPaused);
+s32 gRemakeCarouselFrozen = 0;
 void Play_Update(PlayState* play) {
     FleetRuntime_SetLoading(0);
     if (DualScreen_IsAssigning()) return;
     Input* input = play->state.input;
     s32 isPaused;
+    s32 remakeFrozen = 0;
+    gRemakeCarouselFrozen = 0;
     s32 pad1;
 
     if ((SREG(1) < 0) || (DREG(0) != 0)) {
@@ -1169,6 +1173,11 @@ void Play_Update(PlayState* play) {
 
             PLAY_LOG(3551);
             isPaused = (play->pauseCtx.state != 0) || (play->pauseCtx.debugState != 0);
+            if (RemakeControls_UpdateCarousel(play, isPaused)) {
+                isPaused = true;
+                remakeFrozen = 1;
+                gRemakeCarouselFrozen = 1;
+            }
 
             PLAY_LOG(3555);
             AnimationContext_Reset(&play->animationCtx);
@@ -1293,7 +1302,7 @@ void Play_Update(PlayState* play) {
             PLAY_LOG(3737);
 
             PLAY_LOG(3742);
-            Interface_Update(play);
+            if (!remakeFrozen) Interface_Update(play);
 
             PLAY_LOG(3765);
             AnimationContext_Update(play, &play->animationCtx);
@@ -1338,11 +1347,15 @@ skip:
     }
 
     PLAY_LOG(3816);
-    Environment_Update(play, &play->envCtx, &play->lightCtx, &play->pauseCtx, &play->msgCtx, &play->gameOverCtx,
-                       play->state.gfxCtx);
+    if (!remakeFrozen) {
+        Environment_Update(play, &play->envCtx, &play->lightCtx, &play->pauseCtx, &play->msgCtx, &play->gameOverCtx,
+                           play->state.gfxCtx);
+    }
 }
 
+void RemakeHud_BeginFrame(void);
 void Play_DrawOverlayElements(PlayState* play) {
+    RemakeHud_BeginFrame();
     if ((play->pauseCtx.state != 0) || (play->pauseCtx.debugState != 0)) {
         KaleidoScopeCall_Draw(play);
     }

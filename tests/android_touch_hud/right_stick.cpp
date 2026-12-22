@@ -2,7 +2,7 @@
 #include <cassert>
 #include <initializer_list>
 int main() {
-    for (int style = 0; style <= 3; ++style)
+    for (int style = 0; style <= 4; ++style)
     for (bool playing : {false, true})
     for (bool notes : {false, true})
     for (bool camera : {false, true})

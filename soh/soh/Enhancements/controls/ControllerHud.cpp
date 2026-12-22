@@ -41,6 +41,9 @@ extern "C" {
 int16_t OTRGetRectDimensionFromLeftEdge(float value);
 int16_t OTRGetRectDimensionFromRightEdge(float value);
 extern PlayState* gPlayState;
+const char* RemakeHud_BindingLabel(int mask, const char* fallback);
+int HudRemake_HideAB(void);
+int RemakeControls_IsEnabled(void);
 }
 
 constexpr const char* kStyle = CVAR_SETTING("ControllerHud.Style");
@@ -67,10 +70,13 @@ static int SelectedStyle() {
     return style >= ControllerHud::Original && style <= ControllerHud::WindWaker ? style : ControllerHud::Original;
 }
 
-// Modern replaces HUD artwork while retaining the selected theme's item slots.
-// N64 and GameCube keep their independent control layouts.
+// Modern and ReDemake replace HUD artwork while retaining the selected
+// theme's item slots. N64 and GameCube keep independent layouts. SelectedStyle
+// still returns Original while touch is active, so themed plates never draw
+// over the touch buttons; only item-slot geometry/labels follow the theme.
 static int ItemStyle() {
-    if (TouchHud_IsActive() && CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 3) {
+    const int touchStyle = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle);
+    if (TouchHud_IsActive() && (touchStyle == 3 || touchStyle == TouchHud::ReDemakeStyle)) {
         const int style = CVarGetInteger(kStyle, ControllerHud::Original);
         return style >= ControllerHud::Original && style <= ControllerHud::WindWaker ? style : ControllerHud::Original;
     }
@@ -193,11 +199,15 @@ static std::string LoadArt(const std::string& name, bool plate = false, bool bla
     return "__OTR__" + path;
 }
 
+static bool AutoLabels(int style) {
+    const int mode = CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0);
+    return CVarGetInteger(CVAR_ENHANCEMENT("HudIconsFollowBinding"), 1) != 0 && mode < 2;
+}
 static const char* Art(int style, int slot) {
     static std::map<std::string, std::string> cache;
     const int mode = CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0);
     const bool swap = mode == 1;
-    const bool blank = style == ControllerHud::WindWaker && mode >= 2;
+    const bool blank = style == ControllerHud::WindWaker && (mode >= 2 || AutoLabels(style));
     std::string name;
     if (style == ControllerHud::Restoration) {
         name = slot == 3 ? "restoration-zr.png" : "project-restoration.png";
@@ -277,6 +287,14 @@ static const char* Label(int style, int slot) {
     const int mode = CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0);
     if (mode == 3)
         return "";
+    if (AutoLabels(style)) {
+        static char label[24];
+        const int mask = slot == 9 ? BTN_A : slot == 0 ? BTN_B : slot == 1 ? BTN_CLEFT
+                         : slot == 2 ? BTN_CDOWN : slot == 3 ? BTN_CRIGHT : 0;
+        if (mask == 0) return "";
+        snprintf(label, sizeof(label), "%s", RemakeHud_BindingLabel(mask, ""));
+        return label;
+    }
     if (mode == 2) {
         const int custom = CVarGetInteger(LabelKey(slot).c_str(), 0);
         if (custom == 1)
@@ -419,7 +437,7 @@ extern "C" void ControllerHud_DrawMagicFill(PlayState* play, int x, int y, int w
 }
 
 static void DrawLabel(PlayState* play, int style, int slot, int alpha) {
-    if (style == ControllerHud::WindWaker && CVarGetInteger(kWindLabels, 0) != 2)
+    if (style == ControllerHud::WindWaker && CVarGetInteger(kWindLabels, 0) != 2 && !AutoLabels(style))
         return;
     const bool occupied = slot == 9 || (slot < 4 && gSaveContext.equips.buttonItems[slot] < 0xF0);
     if (style == ControllerHud::WindWaker && !occupied && CVarGetInteger(kLabels, 0) < 2)
@@ -483,7 +501,7 @@ extern "C" const char* ControllerHud_SlotLabel(int slot) {
 extern "C" int ControllerHud_DpadEquipsEnabled() {
     const int style = CVarGetInteger(kStyle, ControllerHud::Original);
     return style == ControllerHud::Restoration || style == ControllerHud::WindWaker ||
-           CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"), 0);
+           CVarGetInteger(CVAR_ENHANCEMENT("DpadEquips"), 0) || RemakeControls_IsEnabled();
 }
 
 extern "C" int ControllerHud_RestorationUtilities() {
@@ -582,8 +600,10 @@ extern "C" void ControllerHud_DrawButtons(PlayState* play) {
         return;
     const auto& interface = play->interfaceCtx;
     const int alpha[] = { interface.bAlpha, interface.cLeftAlpha, interface.cDownAlpha, interface.cRightAlpha };
-    for (int slot = 0; slot < 4; ++slot)
+    for (int slot = 0; slot < 4; ++slot) {
+        if (slot == 0 && HudRemake_HideAB()) continue;
         DrawPlate(play, style, slot, alpha[slot]);
+    }
 }
 
 static void DrawActionLabel(PlayState* play, void* texture, int slot, int alpha) {
@@ -617,10 +637,12 @@ static void DrawActionLabel(PlayState* play, void* texture, int slot, int alpha)
 }
 
 extern "C" void ControllerHud_DrawAction(PlayState* play, void* texture) {
+    if (HudRemake_HideAB()) return;
     DrawActionLabel(play, texture, 9, play->interfaceCtx.aAlpha);
 }
 
 extern "C" void ControllerHud_DrawBAction(PlayState* play, void* texture) {
+    if (HudRemake_HideAB()) return;
     DrawActionLabel(play, texture, 0, play->interfaceCtx.bAlpha);
 }
 

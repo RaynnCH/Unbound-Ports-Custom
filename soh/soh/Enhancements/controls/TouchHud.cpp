@@ -5,6 +5,7 @@
 #include "TouchHudBindings.h"
 #include "TouchOcarina.h"
 #include "TouchRightStick.h"
+#include "soh/Enhancements/RemakeControls/RemakeControls.h"
 #include "soh/ShipInit.hpp"
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
@@ -35,6 +36,13 @@ std::atomic<uint32_t> drawnContent{0};
 std::atomic<uint32_t> held{0}, pending{0};
 std::atomic<bool> pendingMap{false}, mapPressed{false};
 std::atomic<bool> pendingNavi{false}, naviPressed{false};
+std::atomic<int> naviLatchFrames{0};
+struct PointerEvent { float x, y; int phase, id; };
+std::mutex menuMutex;
+std::array<PointerEvent, 64> pointerQueue{};
+int pointerHead = 0, pointerCount = 0;
+std::atomic<float> songsX{0}, songsY{0}, songsW{0}, songsH{0};
+std::atomic<bool> songsVisible{false}, songsMenuOpen{false};
 std::atomic<int> stickX{0}, stickY{0};
 std::atomic<int> rightX{0}, rightY{0};
 std::mutex layoutMutex;
@@ -72,6 +80,19 @@ void Init() {
                    (CVarGetInteger(CVAR_CHEAT("MoonJumpOnL"), 0) ? 32 : 0) |
                    (gPlayState && gPlayState->pauseCtx.state != 0 ? 64 : 0) |
                    (OcarinaPlaying() ? 128 : 0);
+        if (RemakeControls_IsEnabled()) next |= 1 << 17;
+        {
+            const int hudStyle = CVarGetInteger(CVAR_ENHANCEMENT("RemakeHudStyle"), 0);
+            int family = hudStyle;
+            if (hudStyle == 4) {
+                const int layout = CVarGetInteger(CVAR_ENHANCEMENT("RemakeHudLayout"), 0);
+                family = layout == 0 ? 4 : layout;
+            }
+            next |= (family & 7) << 25;
+        }
+        if (naviLatchFrames.load() > 0 && naviLatchFrames.fetch_sub(1) <= 1) {
+            pendingNavi = false; naviPressed = false;
+        }
         const auto content = drawnContent.exchange(0);
         if (!menu && active && gPlayState != nullptr) next |= content << 8;
         state = next;
@@ -80,10 +101,41 @@ void Init() {
 }
 RegisterShipInitFunc init(Init);
 }
-extern "C" int TouchHud_GetState() { return state; }
+extern "C" int TouchHud_GetState() {
+    int ring = 0;
+    if (RemakeControls_IsCarouselOpen()) {
+        const auto context = Ship::Context::GetRawInstance();
+        if (context && context->GetConsoleVariables() && RemakeControls_TouchQuickActive()) ring = 1 << 18;
+    }
+    return state | ring;
+}
+extern "C" void TouchMenu_Pointer(float x, float y, int phase, int pointerId) {
+    std::lock_guard lock(menuMutex);
+    if (pointerCount == (int)pointerQueue.size()) { pointerHead = (pointerHead + 1) % (int)pointerQueue.size(); pointerCount--; }
+    pointerQueue[(pointerHead + pointerCount) % (int)pointerQueue.size()] = {x, y, phase, pointerId};
+    pointerCount++;
+}
+extern "C" int TouchMenu_PollPointer(float* x, float* y, int* phase, int* pointerId) {
+    std::lock_guard lock(menuMutex);
+    if (pointerCount == 0) return 0;
+    const PointerEvent event = pointerQueue[pointerHead];
+    pointerHead = (pointerHead + 1) % (int)pointerQueue.size(); pointerCount--;
+    if (x) *x = event.x; if (y) *y = event.y; if (phase) *phase = event.phase; if (pointerId) *pointerId = event.id;
+    return 1;
+}
+extern "C" void TouchMenu_ClearPointers() { std::lock_guard lock(menuMutex); pointerHead = pointerCount = 0; }
+extern "C" void TouchHud_SetSongsTouchRect(float x, float y, float w, float h, int visible, int menuOpen) {
+    songsX = x; songsY = y; songsW = w; songsH = h; songsVisible = visible != 0; songsMenuOpen = menuOpen != 0;
+}
+extern "C" int TouchHud_SongsTouchRect(float* out) {
+    if (!out) return 0;
+    out[0] = songsVisible ? 1.0f : 0.0f; out[1] = songsX; out[2] = songsY;
+    out[3] = songsW; out[4] = songsH; out[5] = songsMenuOpen ? 1.0f : 0.0f;
+    return songsVisible ? 1 : 0;
+}
 extern "C" int TouchHud_GetBindings(int style, int32_t* bindings, int count) {
     if (!bindings || count != TouchHud::BindingCount) return 0;
-    style = std::clamp<int>(style, 0, 3);
+    style = std::clamp<int>(style, 0, TouchHud::MaxStyle);
     const auto context = Ship::Context::GetRawInstance();
     const bool settingsReady = context && context->GetConsoleVariables();
     for (int i=0; i<TouchHud::BindingCount; ++i) {
@@ -98,11 +150,16 @@ extern "C" int TouchHud_GetBindings(int style, int32_t* bindings, int count) {
     return TouchHud::BindingCount;
 }
 extern "C" void TouchHud_SetButton(uint32_t mask, int down) {
-    // A semantic map action must not send N64 L: that may also answer Navi.
-    if (mask == 0x10000) { if (down) pendingMap = true; return; }
-    if (mask == 0x20000) {
-        if (down && !(state.load() & 128)) pendingNavi = true;
-        mask = 8; // Preserve the Fairy icon, but retain normal C-up look/note behavior.
+    if (mask == TOUCH_MASK_TOGGLE_MINIMAP) { if (down) pendingMap = true; return; }
+    if (mask == TOUCH_MASK_NAVI) {
+        // Latch alone: z_player accepts it, and no C-up carrier means this
+        // can never fall through to first-person look when Navi is silent.
+        if (down && !(state.load() & 128)) { pendingNavi = true; naviLatchFrames = 45; }
+        return;
+    }
+    if (mask == TOUCH_MASK_FIRST_PERSON) {
+        mask = 8;
+        if (RemakeControls_IsEnabled() && !(state.load() & 128)) mask = 0x800; // D-up carrier
     }
     if (down) { held.fetch_or(mask); pending.fetch_or(mask); }
     else held.fetch_and(~static_cast<uint32_t>(mask));
@@ -148,6 +205,22 @@ extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_setRegularHud
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dishii_soh_MainActivity_integratedRightStick(JNIEnv*, jobject, jint x, jint y) {
     return TouchHud_SetRightStick(x, y);
+}
+extern "C" JNIEXPORT jintArray JNICALL Java_com_dishii_soh_MainActivity_integratedTouchRing(JNIEnv* env, jobject) {
+    int count = 0, sel = -1; RemakeControls_GetRingInfo(&count, &sel);
+    const auto result = env->NewIntArray(4);
+    if (result) { jint values[4] = {count, sel, RemakeControls_TouchRingActive() ? 1 : 0, RemakeControls_QuickSelectSizePercent()}; env->SetIntArrayRegion(result, 0, 4, values); }
+    return result;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_integratedRingSelect(JNIEnv*, jobject, jint index) { RemakeControls_TouchSelect(index); }
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_integratedRingUse(JNIEnv*, jobject) { RemakeControls_TouchUseFocused(); }
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_integratedQuickSelectSize(JNIEnv*, jobject, jint percent, jboolean commit) { RemakeControls_TouchSetSizePercent(percent, commit); }
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_integratedTouchPointer(JNIEnv*, jobject, jfloat x, jfloat y, jint phase, jint pointerId) { TouchMenu_Pointer(x, y, phase, pointerId); }
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_dishii_soh_MainActivity_integratedSongsTouch(JNIEnv* env, jobject) {
+    float values[6]; TouchHud_SongsTouchRect(values);
+    const auto result = env->NewFloatArray(6);
+    if (result) env->SetFloatArrayRegion(result, 0, 6, values);
+    return result;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_dishii_soh_MainActivity_integratedTouchState(JNIEnv*, jobject) {
     return TouchHud_GetState();
@@ -259,4 +332,9 @@ extern "C" uint32_t TouchHud_Buttons() { return 0; }
 extern "C" int TouchHud_SetRightStick(int, int) { return 0; }
 extern "C" uint32_t TouchHud_RightStick(int8_t*, int8_t*) { return 0; }
 extern "C" void TouchHud_Stick(int8_t*, int8_t*) { }
+extern "C" void TouchMenu_Pointer(float, float, int, int) { }
+extern "C" int TouchMenu_PollPointer(float*, float*, int*, int*) { return 0; }
+extern "C" void TouchMenu_ClearPointers() { }
+extern "C" void TouchHud_SetSongsTouchRect(float, float, float, float, int, int) { }
+extern "C" int TouchHud_SongsTouchRect(float*) { return 0; }
 #endif
