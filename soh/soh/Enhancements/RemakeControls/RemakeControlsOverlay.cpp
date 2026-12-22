@@ -659,6 +659,7 @@ bool RemakeControlsOverlay_IsMenuOpen() {
     return sMenuOpen;
 }
 
+namespace {
 
 // HUD Remake: small context prompt pill near Link, lower-right of centre, like
 // the OoT remake reference. D-pad keeps its original position and drawing.
@@ -1574,6 +1575,10 @@ void DrawHudRemakeLayout() {
         }
     }
 }
+
+constexpr float kQuickSizeMin = 0.70f;
+constexpr float kQuickSizeMax = 1.80f;
+constexpr float kQuickSizeDefault = 1.25f;
 
 float QuickSelectScale() {
     int percent = 0;
@@ -2606,9 +2611,6 @@ bool DrawKeyIcon(ImDrawList* dl, ImVec2 c, float r, int style, int kind, float a
 void DrawHudButtons() {
     const int style = CVarGetInteger(CVAR_ENHANCEMENT("RemakeHudStyle"), 0);
     sHudFrame++;
-    if (TouchMenu_PauseActive()) {
-        return; // native touch pause: Back/OK chrome replaces the pause HUD badges
-    }
     if (!IconsActive() || sMenuOpen || gPlayState == nullptr) {
         return;
     }
@@ -2640,7 +2642,7 @@ void DrawHudButtons() {
                         (float)slot.alpha / 255.0f);
         }
     }
-    if (paused && !pauseOwnsGuide) {
+    if (paused) {
         DrawHudSlot(sHudStart, 2, style, true);
     }
 }
