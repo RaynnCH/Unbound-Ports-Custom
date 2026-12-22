@@ -2259,6 +2259,30 @@ void SohMenu::AddMenuReDemake() {
     AddMenuEntry("ReDemake", CVAR_SETTING("Menu.ReDemakeSidebarSection"));
     WidgetPath path = { "ReDemake", "Controls", SECTION_COLUMN_1 };
     AddSidebarEntry("ReDemake", path.sidebarName, 1);
+    AddWidget(path, "Quest Log (Remake Style)", WIDGET_SEPARATOR_TEXT);
+    AddWidget(path, "Quest Log", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("QuestLog.Enabled"))
+        .RaceDisable(false)
+        .Options(CheckboxOptions().DefaultValue(false).Tooltip(
+            "Tells you what to do next from your save file, and adds a Quest Journal chip on the pause Map page. "
+            "Main story only; off in randomizer saves."));
+    AddWidget(path, "Objective Card on the Pause Map Page", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("QuestLog.PauseMap"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("QuestLog.Enabled"), 0); })
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip("Shows the current objective at the bottom of the pause Map page."));
+    AddWidget(path, "Objective Toast on the HUD", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("QuestLog.Toast"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("QuestLog.Enabled"), 0); })
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip("Shows the objective for a few seconds when it changes."));
+    static const std::map<int32_t, const char*> questLogLanguages = { { 0, "English" }, { 1, "Bahasa Indonesia" } };
+    AddWidget(path, "Quest Log Language", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("QuestLog.Language"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("QuestLog.Enabled"), 0); })
+        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(questLogLanguages).Tooltip("Language of the quest log texts."));
+
     AddWidget(path, "Item Controls", WIDGET_SEPARATOR_TEXT);
     AddWidget(path, "Modern Item Switching", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("RemakeControls"))

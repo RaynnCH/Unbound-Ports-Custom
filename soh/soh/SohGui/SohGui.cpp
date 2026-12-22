@@ -44,6 +44,7 @@
 #include "soh/Enhancements/randomizer/Plandomizer.h"
 #include "soh/SohGui/SohModals.h"
 #include "soh/Enhancements/RemakeControls/RemakeControls.h"
+#include "soh/Enhancements/QuestLog/QuestLog.h"
 #include "soh/Enhancements/OcarinaSongMenu/OcarinaSongMenu.h"
 
 namespace SohGui {
@@ -123,6 +124,7 @@ class RemakeControlsWindow final : public Ship::GuiWindow {
     void DrawElement() override {
         RemakeControlsOverlay_SetMenuOpen(mSohMenu != nullptr && mSohMenu->IsVisible());
         RemakeControlsOverlay_Draw();
+        QuestLog_Draw();
     }
 };
 std::shared_ptr<RemakeControlsWindow> mRemakeControlsWindow;
