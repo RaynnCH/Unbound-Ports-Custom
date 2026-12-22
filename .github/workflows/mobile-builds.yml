@@ -108,7 +108,10 @@ jobs:
       - name: Build Android Vulkan shader compiler
         if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
         run: |
-          shaderc=$(bash scripts/build-android-shaderc.sh "$ANDROID_HOME/ndk/26.0.10792818" "$RUNNER_TEMP/unbound-shaderc")
+          shaderc="$RUNNER_TEMP/unbound-shaderc/libs/c++_shared/arm64-v8a/libshaderc.a"
+          if [ ! -s "$shaderc" ]; then
+            shaderc=$(bash scripts/build-android-shaderc.sh "$ANDROID_HOME/ndk/26.0.10792818" "$RUNNER_TEMP/unbound-shaderc")
+          fi
           echo "UNBOUND_VULKAN_SHADERC=$shaderc" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v4
         with:
