@@ -4410,7 +4410,7 @@ void Interface_DrawItemButtons(PlayState* play) {
     gDPPipeSync(OVERLAY_DISP++);
 
     // Empty C Button Arrows
-    for (temp = 1; temp < 4; temp++) {
+    for (temp = 1; temp < 4 && !hideCButtons; temp++) {
         if (!TouchHud_IsActive() && !ControllerHud_IsActive() && gSaveContext.equips.buttonItems[temp] > 0xF0) {
             s16 X_Margins_CL;
             s16 X_Margins_CR;
@@ -5817,7 +5817,8 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         gDPPipeSync(OVERLAY_DISP++);
 
         // C-Left Button Icon & Ammo Count
-        if (gSaveContext.equips.buttonItems[1] < 0xF0) {
+        if (!(RemakeControls_HideOriginalCButtons() && !ControllerHud_IsActive()) &&
+            gSaveContext.equips.buttonItems[1] < 0xF0) {
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->cLeftAlpha);
             gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
             Interface_DrawButtonItemIcon(play, 1);
@@ -5830,7 +5831,8 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         gDPPipeSync(OVERLAY_DISP++);
 
         // C-Down Button Icon & Ammo Count
-        if (gSaveContext.equips.buttonItems[2] < 0xF0) {
+        if (!(RemakeControls_HideOriginalCButtons() && !ControllerHud_IsActive()) &&
+            gSaveContext.equips.buttonItems[2] < 0xF0) {
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->cDownAlpha);
             gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
             Interface_DrawButtonItemIcon(play, 2);
@@ -5843,7 +5845,8 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         gDPPipeSync(OVERLAY_DISP++);
 
         // C-Right Button Icon & Ammo Count
-        if (gSaveContext.equips.buttonItems[3] < 0xF0) {
+        if (!(RemakeControls_HideOriginalCButtons() && !ControllerHud_IsActive()) &&
+            gSaveContext.equips.buttonItems[3] < 0xF0) {
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->cRightAlpha);
             gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
             Interface_DrawButtonItemIcon(play, 3);
