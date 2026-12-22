@@ -13,6 +13,7 @@ int ControllerHud_CompactMagicBar(void);
 int ControllerHud_OcarinaSlot(void);
 int ControllerHud_ItemHidden(int slot);
 int ControllerHud_MirrorItem(int slot);
+int ControllerHud_ThemedStyle(void);
 void ControllerHud_DrawMagicBorder(struct PlayState* play, int x, int y, int width, int r, int g, int b, int alpha);
 void ControllerHud_DrawMagicFill(struct PlayState* play, int x, int y, int width, int r, int g, int b, int alpha,
                                  float amount);
