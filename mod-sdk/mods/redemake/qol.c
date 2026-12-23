@@ -144,6 +144,7 @@
 //     host defines those buttons with the source values.
 
 #include "soh/ModApi/ModApi.h"
+#include "redemake_menu.h"
 #include "soh/ModApi/ModMenu/ModUI.h"
 
 #include <math.h>
@@ -221,8 +222,9 @@ static bool FeatureEnabled(const char* cvar, int32_t defaultValue) {
 static void AddCheckbox(const char* label, const char* cvar, int32_t defaultValue, const char* tooltip,
                         SOHModMenuCallback onChange) {
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
-    widget.section = "Enhancements";
-    widget.sidebar = "ReDemake";
+    widget.section = RM_SECTION;
+    widget.sidebar = sRmSidebar;
+    widget.column = sRmColumn;
     widget.type = SOH_MOD_MENU_CHECKBOX;
     widget.label = label;
     widget.cvar = cvar;
@@ -235,8 +237,9 @@ static void AddCheckbox(const char* label, const char* cvar, int32_t defaultValu
 static void AddFloatSlider(const char* label, const char* cvar, float defaultValue, float minValue, float maxValue,
                            const char* tooltip) {
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
-    widget.section = "Enhancements";
-    widget.sidebar = "ReDemake";
+    widget.section = RM_SECTION;
+    widget.sidebar = sRmSidebar;
+    widget.column = sRmColumn;
     widget.type = SOH_MOD_MENU_FLOAT_SLIDER;
     widget.label = label;
     widget.cvar = cvar;
@@ -249,8 +252,9 @@ static void AddFloatSlider(const char* label, const char* cvar, float defaultVal
 
 static void AddGroup(const char* label) {
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
-    widget.section = "Enhancements";
-    widget.sidebar = "ReDemake";
+    widget.section = RM_SECTION;
+    widget.sidebar = sRmSidebar;
+    widget.column = sRmColumn;
     widget.type = SOH_MOD_MENU_SEPARATOR_TEXT;
     widget.label = label;
     sApi->RegisterMenuWidget(&widget);
@@ -258,8 +262,9 @@ static void AddGroup(const char* label) {
 
 static void AddCustomWidget(const char* label, SOHModMenuCallback draw) {
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
-    widget.section = "Enhancements";
-    widget.sidebar = "ReDemake";
+    widget.section = RM_SECTION;
+    widget.sidebar = sRmSidebar;
+    widget.column = sRmColumn;
     widget.type = SOH_MOD_MENU_CUSTOM;
     widget.label = label;
     widget.onChange = draw;
@@ -1345,6 +1350,7 @@ void ReDemakeQoL_Init(const SOHModApi* api) {
     sThirdPersonAimHostReady = SOH_MOD_API_HAS(sApi, HasHook) && sApi->HasHook("OnCameraResolveFreeAim") &&
                                sApi->HasHook("OnPlayerResolveAimDirection");
 
+    ReDemakeMenu_Place(RM_GAMEPLAY, 0);
     AddGroup("Gameplay");
     AddCheckbox("Pickup Magnet", CVAR_PICKUP_MAGNET, 1,
                 "Dropped rupees, hearts, magic and ammo glide toward Link when he is close, like a modern "
@@ -1369,7 +1375,8 @@ void ReDemakeQoL_Init(const SOHModApi* api) {
                 NULL);
 
 #ifndef REDEMAKE_AIM_IN_HUD_MODULE
-    AddGroup("Aim Tuning");
+    ReDemakeMenu_Place(RM_AIM, 0);
+    AddGroup("Third-Person Aim");
     AddCheckbox("Third Person Aim", CVAR_THIRD_PERSON_AIM, 1,
                 "While aiming the slingshot or bow, the camera moves over Link's shoulder, Link walks while "
                 "aiming, and the shot lands under the reticle.",
@@ -1389,6 +1396,8 @@ void ReDemakeQoL_Init(const SOHModApi* api) {
                 NULL);
     AddCheckbox("Third Person Aim On Horseback", CVAR_TPA_HORSE_LOOP, 1,
                 "Allows third-person aim while riding.", NULL);
+    ReDemakeMenu_Place(RM_AIM, 1);
+    AddGroup("Aim Tuning");
     AddFloatSlider("Aim Walk Speed", CVAR_TPA_SPEED, 0.5f, 0.1f, 1.0f,
                    "How fast Link walks while aiming, relative to normal.");
     AddFloatSlider("Camera Zoom", CVAR_TPA_ZOOM, 0.6f, 0.3f, 1.0f,
@@ -1401,8 +1410,11 @@ void ReDemakeQoL_Init(const SOHModApi* api) {
 
 #endif // REDEMAKE_AIM_IN_HUD_MODULE (aim widgets)
 
-    AddGroup("Layout Presets");
+    ReDemakeMenu_Place(RM_CONTROLS, 0);
+    AddGroup("Gamepad Preset");
     AddCustomWidget("Gamepad Layout Preset", DrawGamepadPreset);
+    ReDemakeMenu_Place(RM_OCARINA, 0);
+    AddGroup("Ocarina Preset");
     AddCustomWidget("Ocarina Layout Preset", DrawOcarinaPreset);
 
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnActorUpdate, ACTOR_EN_ITEM00, OnItem00Update);

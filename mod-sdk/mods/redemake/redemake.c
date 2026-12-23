@@ -2,6 +2,7 @@
 // toggles live in the mod, not the APK. Each ported feature adds one widget
 // here and gates its hooks on its own CVar.
 #include "soh/ModApi/ModApi.h"
+#include "redemake_menu.h"
 
 #include <libultraship/bridge/consolevariablebridge.h>
 
@@ -47,8 +48,9 @@ SOH_MOD_EXPORT const SOHModRequirements* ModGetRequirements(void) {
 // the toggle below applies from the next launch.
 static void RegisterIndonesian(void) {
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
-    widget.section = "Enhancements";
-    widget.sidebar = "ReDemake";
+    widget.section = RM_SECTION;
+    widget.sidebar = sRmSidebar;
+    widget.column = sRmColumn;
     widget.type = SOH_MOD_MENU_CHECKBOX;
     widget.label = "Indonesian Language";
     widget.cvar = REDEMAKE_CVAR_INDONESIAN;
@@ -82,14 +84,25 @@ SOH_MOD_EXPORT void ModInit(void) {
     if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget)) {
         return;
     }
-    if (SOH_MOD_API_HAS(sApi, RegisterMenuSidebar)) {
-        // The host rejects a NULL selection CVar; use the Enhancements
-        // section's own selection CVar, as the built-in Missing Link mod does.
-        sApi->RegisterMenuSidebar("Enhancements", "ReDemake", "gSettings.Menu.EnhancementsSidebarSection", 1);
+    if (!SOH_MOD_API_HAS(sApi, RegisterMenuSidebar)) {
+        return;
     }
+    // Registration order is the sidebar order inside the ReDemake tab.
+    static const struct {
+        const char* name;
+        uint8_t columns;
+    } kSidebars[] = {
+        { RM_GENERAL, 2 }, { RM_CONTROLS, 2 }, { RM_HUD, 2 },      { RM_PAUSE, 1 },
+        { RM_AIM, 2 },     { RM_OCARINA, 2 },  { RM_GAMEPLAY, 1 },
+    };
+    for (size_t i = 0; i < sizeof(kSidebars) / sizeof(kSidebars[0]); i++) {
+        sApi->RegisterMenuSidebar(RM_SECTION, kSidebars[i].name, RM_SIDEBAR_CVAR, kSidebars[i].columns);
+    }
+    ReDemakeMenu_Place(RM_GENERAL, 0);
     SOHModMenuWidget enabled = { sizeof(SOHModMenuWidget) };
-    enabled.section = "Enhancements";
-    enabled.sidebar = "ReDemake";
+    enabled.section = RM_SECTION;
+    enabled.sidebar = sRmSidebar;
+    enabled.column = sRmColumn;
     enabled.type = SOH_MOD_MENU_CHECKBOX;
     enabled.label = "Enable ReDemake";
     enabled.cvar = REDEMAKE_CVAR_ENABLED;
@@ -98,8 +111,9 @@ SOH_MOD_EXPORT void ModInit(void) {
     sApi->RegisterMenuWidget(&enabled);
     {
         SOHModMenuWidget group = { sizeof(SOHModMenuWidget) };
-        group.section = "Enhancements";
-        group.sidebar = "ReDemake";
+        group.section = RM_SECTION;
+        group.sidebar = sRmSidebar;
+        group.column = sRmColumn;
         group.type = SOH_MOD_MENU_SEPARATOR_TEXT;
         group.label = "General";
         sApi->RegisterMenuWidget(&group);
@@ -112,6 +126,6 @@ SOH_MOD_EXPORT void ModInit(void) {
     RedemakeTouch_Init(sApi);
     RedemakePauseMap_Init(sApi);
     if (SOH_MOD_API_HAS(sApi, Log)) {
-        sApi->Log("[ReDemake] mod loaded; toggles under Enhancements > ReDemake");
+        sApi->Log("[ReDemake] mod loaded; settings in the ReDemake menu tab");
     }
 }

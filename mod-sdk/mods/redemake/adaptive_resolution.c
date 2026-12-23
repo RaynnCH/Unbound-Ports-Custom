@@ -10,6 +10,7 @@
 // at the presentation rate, exactly where the source updated it. On a host
 // without the claim/hook the toggle is shown but inert.
 #include "soh/ModApi/ModApi.h"
+#include "redemake_menu.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -181,15 +182,18 @@ void ReDemakeAdaptiveResolution_Init(const SOHModApi* api) {
     sHostReady = SOH_MOD_API_HAS(sApi, RequestResolutionScale) && SOH_MOD_API_HAS(sApi, HasHook) &&
                  sApi->HasHook("OnRenderFrameUpdate");
 
+    ReDemakeMenu_Place(RM_GENERAL, 1);
     SOHModMenuWidget group = { sizeof(SOHModMenuWidget) };
-    group.section = "Enhancements";
-    group.sidebar = "ReDemake";
+    group.section = RM_SECTION;
+    group.sidebar = sRmSidebar;
+    group.column = sRmColumn;
     group.type = SOH_MOD_MENU_SEPARATOR_TEXT;
     group.label = "Performance";
     sApi->RegisterMenuWidget(&group);
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
-    widget.section = "Enhancements";
-    widget.sidebar = "ReDemake";
+    widget.section = RM_SECTION;
+    widget.sidebar = sRmSidebar;
+    widget.column = sRmColumn;
     widget.type = SOH_MOD_MENU_CHECKBOX;
     widget.label = "Adaptive Internal Resolution";
     widget.cvar = CVAR_ADAPTIVE_RESOLUTION;

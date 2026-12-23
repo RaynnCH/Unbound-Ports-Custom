@@ -28,6 +28,7 @@
  * enabled-CVar mechanism: turning either off falls back to GameCube.
  */
 #include "soh/ModApi/ModApi.h"
+#include "redemake_menu.h"
 
 #include <libultraship/bridge/consolevariablebridge.h>
 
@@ -185,15 +186,18 @@ void RedemakeTouch_Init(const SOHModApi* api) {
     if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget)) {
         return;
     }
+    ReDemakeMenu_Place(RM_CONTROLS, 1);
     SOHModMenuWidget group = { sizeof(SOHModMenuWidget) };
-    group.section = "Enhancements";
-    group.sidebar = "ReDemake";
+    group.section = RM_SECTION;
+    group.sidebar = sRmSidebar;
+    group.column = sRmColumn;
     group.type = SOH_MOD_MENU_SEPARATOR_TEXT;
     group.label = "Touch Controls";
     sApi->RegisterMenuWidget(&group);
     SOHModMenuWidget toggle = { sizeof(SOHModMenuWidget) };
-    toggle.section = "Enhancements";
-    toggle.sidebar = "ReDemake";
+    toggle.section = RM_SECTION;
+    toggle.sidebar = sRmSidebar;
+    toggle.column = sRmColumn;
     toggle.type = SOH_MOD_MENU_CHECKBOX;
     toggle.label = "ReDemake Touch Style";
     toggle.cvar = CVAR_TOUCH;

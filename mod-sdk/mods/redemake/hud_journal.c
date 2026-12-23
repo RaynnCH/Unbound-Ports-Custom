@@ -1,5 +1,5 @@
 /*
- * hud_journal.c -- ReDemake HUD / Quest Journal / Third-person Aim for redemake.o2r
+ * hud_journal.c -- ReDemake HUD / Quest Journal for redemake.o2r
  *
  * Merge contract (redemake.c):
  *   - Call RedemakeHudJournal_Init(sApi) once from ModInit, after the master
@@ -47,6 +47,7 @@
  * Master toggle: gMods.ReDemake.Enabled (registered by redemake.c).
  */
 #include "soh/ModApi/ModApi.h"
+#include "redemake_menu.h"
 
 #include <libultraship/bridge/consolevariablebridge.h>
 
@@ -66,6 +67,7 @@
 /* ------------------------------------------------------------------ */
 #define CVAR_MASTER "gMods.ReDemake.Enabled"
 #define CVAR_HUD "gMods.ReDemake.HudRemake"                 /* 933 HudRemakeMode, default 0 */
+#define CVAR_HUD_MINIMAP "gMods.ReDemake.HudMinimapAlways" /* 933 HudRemakeMinimapAlways, default 1 */
 #define CVAR_HUD_CONTEXT "gMods.ReDemake.HudContextPrompt"  /* default 1 */
 #define CVAR_HUD_CORNER "gMods.ReDemake.HudCornerItem"      /* focused item corner, default 1 */
 #define CVAR_QUICK "gMods.ReDemake.QuickSelect"             /* 933 RemakeControls, default 1 */
@@ -76,12 +78,6 @@
 #define CVAR_JOURNAL_TOAST "gMods.ReDemake.JournalToast"    /* default 1 */
 #define CVAR_JOURNAL_CARD "gMods.ReDemake.JournalPauseCard" /* 933 QuestLog.PauseMap, default 1 */
 #define CVAR_JOURNAL_LANG "gMods.ReDemake.JournalLanguage"  /* 0 EN, 1 ID, 2 follow game */
-#define CVAR_AIM "gMods.ReDemake.ThirdPersonAim"            /* 933 default 1 */
-#define CVAR_AIM_RETICLE "gMods.ReDemake.AimReticle"        /* default 1 */
-#define CVAR_AIM_AMMO "gMods.ReDemake.AimAmmo"              /* default 1 */
-#define CVAR_AIM_SIZE "gMods.ReDemake.AimReticleSize"       /* percent of screen height x10 */
-#define CVAR_AIM_OPACITY "gMods.ReDemake.AimReticleOpacity" /* percent 10..100 */
-#define CVAR_AIM_GALLERY "gMods.ReDemake.AimInGallery"      /* 933 default 0 */
 
 static const SOHModApi* sApi;
 
@@ -100,10 +96,6 @@ static bool HudOn(void) {
 static bool JournalOn(void) {
     return On(CVAR_JOURNAL, 0);
 }
-static bool AimOn(void) {
-    return On(CVAR_AIM, 1);
-}
-
 /* ------------------------------------------------------------------ */
 /* GBI drawing helpers (320x240 overlay space)                         */
 /* Pattern follows mod-sdk z64wheel.h: solid rects via prim colour +   */
@@ -1660,226 +1652,6 @@ static bool OverlayBack_Quick(void) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* Third-person aim (933: z_player.c + z_camera.c + reticle)           */
-/* Mod path: VB_CHANGE_AIMING_CAMERA swaps the aim camera mode to      */
-/* CAM_MODE_TARGET (parallel), OnCameraResolveView applies the         */
-/* over-shoulder offset + zoom pull-in, OnPlayerUpdate converges the   */
-/* shot onto the reticle point. FOV narrowing (933: 60) and aim-move   */
-/* speed (933: 0.5x) have no mod hook today (debt list).                */
-/* ------------------------------------------------------------------ */
-static bool IsRangedAction(int action) {
-    return action == PLAYER_IA_BOW || action == PLAYER_IA_BOW_FIRE || action == PLAYER_IA_BOW_ICE ||
-           action == PLAYER_IA_BOW_LIGHT || action == PLAYER_IA_SLINGSHOT || action == PLAYER_IA_HOOKSHOT;
-}
-
-static bool UseThirdPersonAim(Player* player) {
-    if (!AimOn() || player == NULL || gPlayState == NULL) {
-        return false;
-    }
-    if (gPlayState->shootingGalleryStatus != 0 && !On(CVAR_AIM_GALLERY, 0)) {
-        return false; /* 933: gallery keeps vanilla aim, camera locks up there */
-    }
-    return IsRangedAction(player->heldItemAction) && !(player->stateFlags1 & PLAYER_STATE1_ON_HORSE);
-}
-
-static bool IsAimingNow(Player* player) {
-    return UseThirdPersonAim(player) && player->unk_6AD == 2 && player->csAction == 0 &&
-           gPlayState->pauseCtx.state == 0;
-}
-
-/* VB_CHANGE_AIMING_CAMERA: args (s32 heldItemAction, s32* camMode). */
-static void AimCameraVB(bool* should, va_list args) {
-    int32_t heldItemAction = va_arg(args, int32_t);
-    int32_t* camMode = va_arg(args, int32_t*);
-    (void)should;
-    Player* player = gPlayState != NULL ? GET_PLAYER(gPlayState) : NULL;
-    if (UseThirdPersonAim(player) && IsRangedAction(heldItemAction)) {
-        *camMode = CAM_MODE_TARGET;
-    }
-}
-
-/* Shoulder offset state, eased like 933's camera transition. */
-static float sAimBlend = 0.0f;
-
-static void AimResolveView(Camera* camera, Vec3f* eye, Vec3f* at, Vec3f* up) {
-    (void)camera;
-    (void)up;
-    Player* player = gPlayState != NULL ? GET_PLAYER(gPlayState) : NULL;
-    float target = IsAimingNow(player) ? 1.0f : 0.0f;
-    sAimBlend += (target - sAimBlend) * 0.18f;
-    if (sAimBlend < 0.01f) {
-        sAimBlend = 0.0f;
-        return;
-    }
-    /* Forward/right from the resolved view; shift eye+at right and up so
-     * Link sits left of the reticle, and pull eye toward at (933 zoom
-     * 0.6x distance, shoulder 0.35x Link height). */
-    Vec3f fwd = { at->x - eye->x, at->y - eye->y, at->z - eye->z };
-    float len = sqrtf(fwd.x * fwd.x + fwd.y * fwd.y + fwd.z * fwd.z);
-    if (len < 1.0f) {
-        return;
-    }
-    fwd.x /= len;
-    fwd.y /= len;
-    fwd.z /= len;
-    Vec3f right = { -fwd.z, 0.0f, fwd.x };
-    float rightLen = sqrtf(right.x * right.x + right.z * right.z);
-    if (rightLen < 0.01f) {
-        return;
-    }
-    right.x /= rightLen;
-    right.z /= rightLen;
-    float shoulder = 22.0f * sAimBlend;
-    float lift = 10.0f * sAimBlend;
-    float pull = len * 0.4f * sAimBlend; /* toward 0.6x distance */
-    eye->x += right.x * shoulder + fwd.x * pull;
-    eye->y += lift + fwd.y * pull;
-    eye->z += right.z * shoulder + fwd.z * pull;
-    at->x += right.x * shoulder;
-    at->y += lift;
-    at->z += right.z * shoulder;
-}
-
-/* Shot convergence: ray from camera through screen centre, aim focus.rot
- * from the shot origin to the hit point, clamped to ~34 degrees from the
- * camera direction (933 Player_AimConvergeAngles, geometry part; the
- * actor-proximity part needs the same actor walk and is included). */
-static void AimConverge(Player* player) {
-    PlayState* play = gPlayState;
-    Camera* cam = Play_GetCamera(play, CAM_ID_MAIN);
-    if (cam == NULL) {
-        return;
-    }
-    Vec3f eye = cam->eye;
-    Vec3f dir = { cam->at.x - eye.x, cam->at.y - eye.y, cam->at.z - eye.z };
-    float len = sqrtf(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-    if (len < 1.0f) {
-        return;
-    }
-    dir.x /= len;
-    dir.y /= len;
-    dir.z /= len;
-    Vec3f origin = player->heldActor != NULL ? player->heldActor->world.pos
-                                              : player->bodyPartsPos[PLAYER_BODYPART_R_HAND];
-    const float range = 3000.0f;
-    float tMin = (origin.x - eye.x) * dir.x + (origin.y - eye.y) * dir.y + (origin.z - eye.z) * dir.z + 30.0f;
-    if (tMin < 0.0f) {
-        tMin = 0.0f;
-    }
-    if (tMin >= range) {
-        return;
-    }
-    float tBest = range;
-    Vec3f rayStart = { eye.x + dir.x * tMin, eye.y + dir.y * tMin, eye.z + dir.z * tMin };
-    Vec3f rayEnd = { eye.x + dir.x * range, eye.y + dir.y * range, eye.z + dir.z * range };
-    Vec3f hit;
-    CollisionPoly* poly;
-    int32_t bgId;
-    if (BgCheck_ProjectileLineTest(&play->colCtx, &rayStart, &rayEnd, &hit, &poly, true, true, true, true, &bgId)) {
-        float dx = hit.x - eye.x, dy = hit.y - eye.y, dz = hit.z - eye.z;
-        tBest = sqrtf(dx * dx + dy * dy + dz * dz);
-    }
-    static const uint8_t kCategories[] = { ACTORCAT_ENEMY, ACTORCAT_BOSS, ACTORCAT_PROP, ACTORCAT_NPC, ACTORCAT_MISC };
-    for (size_t i = 0; i < sizeof(kCategories); i++) {
-        for (Actor* actor = play->actorCtx.actorLists[kCategories[i]].head; actor != NULL; actor = actor->next) {
-            if (actor == &player->actor || actor == player->heldActor || actor->update == NULL) {
-                continue;
-            }
-            if (i >= 2 && !(actor->flags & ACTOR_FLAG_ATTENTION_ENABLED)) {
-                continue;
-            }
-            float dx = actor->focus.pos.x - eye.x;
-            float dy = actor->focus.pos.y - eye.y;
-            float dz = actor->focus.pos.z - eye.z;
-            float t = dx * dir.x + dy * dir.y + dz * dir.z;
-            if (t < tMin || t >= tBest) {
-                continue;
-            }
-            float distSq = dx * dx + dy * dy + dz * dz - t * t;
-            if (distSq < 30.0f * 30.0f) {
-                tBest = t;
-            }
-        }
-    }
-    Vec3f target = { eye.x + dir.x * tBest, eye.y + dir.y * tBest, eye.z + dir.z * tBest };
-    int16_t camYaw = Camera_GetCamDirYaw(cam);
-    int16_t camPitch = Math_Vec3f_Pitch(&eye, &cam->at);
-    int16_t yaw = Math_Vec3f_Yaw(&origin, &target);
-    int16_t pitch = Math_Vec3f_Pitch(&origin, &target);
-    const int16_t maxDev = 0x1800;
-    int16_t dyaw = (int16_t)(yaw - camYaw);
-    int16_t dpitch = (int16_t)(pitch - camPitch);
-    dyaw = dyaw > maxDev ? maxDev : (dyaw < -maxDev ? -maxDev : dyaw);
-    dpitch = dpitch > maxDev ? maxDev : (dpitch < -maxDev ? -maxDev : dpitch);
-    player->actor.focus.rot.y = (int16_t)(camYaw + dyaw);
-    int16_t newPitch = (int16_t)(camPitch + dpitch);
-    player->actor.focus.rot.x = newPitch > 14000 ? 14000 : (newPitch < -14000 ? -14000 : newPitch);
-    player->unk_6AE_rotFlags |= UNK6AE_ROT_FOCUS_X | UNK6AE_ROT_FOCUS_Y;
-}
-
-static float sReticleFade = 0.0f;
-static int sReticleAmmo = -1;
-
-static int AimAmmo(Player* player) {
-    if (player->heldItemAction == PLAYER_IA_BOW || player->heldItemAction == PLAYER_IA_BOW_FIRE ||
-        player->heldItemAction == PLAYER_IA_BOW_ICE || player->heldItemAction == PLAYER_IA_BOW_LIGHT) {
-        if (gSaveContext.minigameState != 1 && gPlayState->shootingGalleryStatus > 0) {
-            return gPlayState->shootingGalleryStatus > 1 ? gPlayState->shootingGalleryStatus - 1 : 0;
-        }
-        return AMMO(ITEM_BOW);
-    }
-    if (player->heldItemAction == PLAYER_IA_SLINGSHOT) {
-        return AMMO(ITEM_SLINGSHOT);
-    }
-    return -1;
-}
-
-static void DrawAimReticle(PlayState* play) {
-    Player* player = GET_PLAYER(play);
-    bool aiming = AimOn() && On(CVAR_AIM_RETICLE, 1) && IsAimingNow(player);
-    if (aiming && On(CVAR_AIM_AMMO, 1)) {
-        sReticleAmmo = AimAmmo(player);
-    }
-    float target = aiming ? 1.0f : 0.0f;
-    sReticleFade += (target - sReticleFade) * 0.35f;
-    if (sReticleFade < 0.01f) {
-        sReticleFade = 0.0f;
-        return;
-    }
-    int32_t opacityPct = CVarGetInteger(CVAR_AIM_OPACITY, 90);
-    opacityPct = opacityPct < 10 ? 10 : (opacityPct > 100 ? 100 : opacityPct);
-    uint8_t alpha = (uint8_t)(255.0f * sReticleFade * opacityPct / 100.0f);
-    int32_t sizeX10 = CVarGetInteger(CVAR_AIM_SIZE, 16); /* 1.6% of screen height */
-    int16_t r = (int16_t)(240 * sizeX10 / 1000);
-    if (r < 3) {
-        r = 3;
-    }
-    const int16_t cx = 160, cy = 120;
-    Rgba shadow = { 0, 0, 0, (uint8_t)(alpha * 3 / 4) };
-    Rgba white = { 255, 255, 255, alpha };
-    /* Ring as short spans, shadow pass then white pass (933 reticle). */
-    for (int pass = 0; pass < 2; pass++) {
-        Rgba c = pass == 0 ? shadow : white;
-        int16_t thick = pass == 0 ? 2 : 1;
-        for (int i = 0; i < 40; i++) {
-            float a = (float)i / 40.0f * 6.2831853f;
-            int16_t x = (int16_t)(cx + cosf(a) * r);
-            int16_t y = (int16_t)(cy + sinf(a) * r);
-            Rect(play, x, y, (int16_t)(x + thick), (int16_t)(y + thick), c);
-        }
-        Rect(play, (int16_t)(cx - thick), (int16_t)(cy - thick), (int16_t)(cx + thick + 1),
-             (int16_t)(cy + thick + 1), c);
-    }
-    if (sReticleAmmo >= 0) {
-        char buf[16];
-        snprintf(buf, sizeof(buf), "%d", sReticleAmmo);
-        Rgba ammoColor = sReticleAmmo == 0 ? (Rgba){ 255, 90, 90, alpha } : white;
-        DrawText(play, buf, (int16_t)(cx + r + 6), (int16_t)(cy - 5), 2, ammoColor);
-    }
-}
-
-/* ------------------------------------------------------------------ */
 /* Hook glue                                                           */
 /* ------------------------------------------------------------------ */
 static void OnInterfaceDrawEnd_HudJournal(PlayState* play) {
@@ -1894,13 +1666,11 @@ static void OnInterfaceDrawEnd_HudJournal(PlayState* play) {
     DrawObjectiveToast(play);
     DrawPauseCard(play);
     DrawJournalPanel(play);
-    DrawAimReticle(play);
 }
 
 static void OnPlayerUpdate_HudJournal(void) {
-    Player* player = gPlayState != NULL ? GET_PLAYER(gPlayState) : NULL;
-    if (IsAimingNow(player)) {
-        AimConverge(player);
+    if (gPlayState != NULL && gPlayState->pauseCtx.state == 0 && On(CVAR_HUD, 0) && On(CVAR_HUD_MINIMAP, 1)) {
+        R_MINIMAP_DISABLED = 0;
     }
 }
 
@@ -1908,7 +1678,7 @@ static void OnPlayerUpdate_HudJournal(void) {
  * touch utility -- none reachable from a mod today); while open, D-Pad
  * navigates and B closes, consuming the input so vanilla pause stays put. */
 static void OnKaleidoInput_HudJournal(PlayState* play, Input* input, bool* handled) {
-    if (CVarGetInteger("gMods.ReDemake.TabbedPause", 1) != 0 &&
+    if (CVarGetInteger("gMods.ReDemake.TabbedPause", 0) != 0 &&
         CVarGetInteger(CVAR_MASTER, 1) != 0) {
         return; /* pause_map.c drives the Journal tab through the wrappers below */
     }
@@ -2011,8 +1781,9 @@ void RedemakeJournal_DrawPanel(PlayState* play) {
 /* ------------------------------------------------------------------ */
 static void AddCheckbox(const char* label, const char* cvar, const char* tooltip, int32_t def) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-    w.section = "Enhancements";
-    w.sidebar = "ReDemake";
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
     w.type = SOH_MOD_MENU_CHECKBOX;
     w.label = label;
     w.cvar = cvar;
@@ -2022,10 +1793,21 @@ static void AddCheckbox(const char* label, const char* cvar, const char* tooltip
 }
 
 
+static void AddText(const char* label) {
+    SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
+    w.type = SOH_MOD_MENU_TEXT;
+    w.label = label;
+    sApi->RegisterMenuWidget(&w);
+}
+
 static void AddGroup(const char* label) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-    w.section = "Enhancements";
-    w.sidebar = "ReDemake";
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
     w.type = SOH_MOD_MENU_SEPARATOR_TEXT;
     w.label = label;
     sApi->RegisterMenuWidget(&w);
@@ -2034,8 +1816,9 @@ static void AddGroup(const char* label) {
 static void AddSlider(const char* label, const char* cvar, const char* tooltip, int32_t def, int32_t min,
                       int32_t max) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-    w.section = "Enhancements";
-    w.sidebar = "ReDemake";
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
     w.type = SOH_MOD_MENU_INT_SLIDER;
     w.label = label;
     w.cvar = cvar;
@@ -2051,12 +1834,18 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
     if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget) || !SOH_MOD_API_HAS(sApi, RegisterHookByName)) {
         return;
     }
-    AddGroup("HUD & Journal");
+    ReDemakeMenu_Place(RM_HUD, 0);
+    AddGroup("HUD Remake");
     AddCheckbox("HUD Remake", CVAR_HUD, "Context prompt pill and clean HUD prompts, like the remake.", 0);
     AddCheckbox("HUD Context Prompt", CVAR_HUD_CONTEXT, "Show the interaction prompt (Check, Open, Speak...).", 1);
     AddCheckbox("Focused Item Corner", CVAR_HUD_CORNER, "Show the focused quick-select item in the top-right corner.",
                 1);
     AddCheckbox("Songs Capsule", CVAR_SONGS, "Show the Songs capsule hint while you carry an ocarina.", 1);
+    AddCheckbox("Minimap Always Visible", CVAR_HUD_MINIMAP,
+                "With HUD Remake on, keeps the minimap on screen during gameplay instead of letting it toggle off.",
+                1);
+    ReDemakeMenu_Place(RM_CONTROLS, 0);
+    AddGroup("Item Controls");
     AddCheckbox("Modern Item Switching", CVAR_QUICK,
                 "Hold LB/RB (or C-Left/C-Right) to open the item strip, stick/D-Pad or tap to select, RT/C-Up uses "
                 "the focused item, B cancels. Tap the top-right item to open it on touch. Changes C-button "
@@ -2067,14 +1856,21 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
               180);
     AddCheckbox("Sort Carousel By Type", CVAR_QUICK_SORT,
                 "Groups the item carousel by item type instead of inventory order.", 0);
+    AddGroup("How To Use");
+    AddText("Hold LB or RB (C-Left / C-Right): open the item strip.");
+    AddText("Stick, D-Pad or tap: pick an item. B: cancel.");
+    AddText("RT (C-Up): use the focused item, shown top-right.");
+    ReDemakeMenu_Place(RM_HUD, 1);
+    AddGroup("Quest Journal");
     AddCheckbox("Quest Journal", CVAR_JOURNAL, "Objective guide from story progress. Off in randomizer saves.", 0);
     AddCheckbox("Journal Objective Toast", CVAR_JOURNAL_TOAST, "Show the new objective when it changes.", 1);
     AddCheckbox("Journal Pause Card", CVAR_JOURNAL_CARD, "Objective card on the pause Map page.", 1);
     {
         static const char* const kLangValues[] = { "English", "Indonesian", "Follow game" };
         SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-        w.section = "Enhancements";
-        w.sidebar = "ReDemake";
+        w.section = RM_SECTION;
+        w.sidebar = sRmSidebar;
+        w.column = sRmColumn;
         w.type = SOH_MOD_MENU_COMBOBOX;
         w.label = "Journal Language";
         w.cvar = CVAR_JOURNAL_LANG;
@@ -2084,23 +1880,10 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
         w.valueCount = 3;
         sApi->RegisterMenuWidget(&w);
     }
-    AddGroup("Third-Person Aim");
-    AddCheckbox("Third-Person Aim", CVAR_AIM, "Over-the-shoulder aiming for bow, slingshot and hookshot.", 1);
-    AddCheckbox("Aim Reticle", CVAR_AIM_RETICLE, "Show the centre reticle while aiming.", 1);
-    AddCheckbox("Aim Ammo", CVAR_AIM_AMMO, "Show ammo next to the reticle.", 1);
-    AddSlider("Aim Reticle Size", CVAR_AIM_SIZE, "Reticle radius, tenths of a percent of screen height.", 16, 6, 40);
-    AddSlider("Aim Reticle Opacity", CVAR_AIM_OPACITY, "Reticle opacity in percent.", 90, 10, 100);
-    AddCheckbox("Aim In Shooting Gallery", CVAR_AIM_GALLERY,
-                "Force third-person aim in the shooting gallery (can lock up there).", 0);
-
     SOH_REGISTER_HOOK(sApi, OnInterfaceDrawEnd, OnInterfaceDrawEnd_HudJournal);
     SOH_REGISTER_HOOK(sApi, OnPlayerFilterInput, QuickSelectFilterInput);
     SOH_REGISTER_HOOK(sApi, OnPlayerUpdate, OnPlayerUpdate_HudJournal);
     SOH_REGISTER_HOOK(sApi, OnKaleidoInput, OnKaleidoInput_HudJournal);
-    SOH_REGISTER_HOOK(sApi, OnCameraResolveView, AimResolveView);
-    if (SOH_MOD_API_HAS(sApi, RegisterVB)) {
-        sApi->RegisterVB(VB_CHANGE_AIMING_CAMERA, AimCameraVB);
-    }
     if (SOH_MOD_API_HAS(sApi, RegisterOverlay)) {
         /* Pointer for the strip (tap/slide, size slider, corner-tap open)
          * and contextual Back while it is up. Above the mic overlay (10):
@@ -2116,7 +1899,7 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
         sApi->RegisterOverlay(&overlay);
     }
     if (SOH_MOD_API_HAS(sApi, Log)) {
-        sApi->Log("[ReDemake] HUD/Journal/Aim module registered");
+        sApi->Log("[ReDemake] HUD/Journal module registered");
     }
 }
 

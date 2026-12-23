@@ -43,6 +43,7 @@
  *     else, so the mod still loads.
  */
 #include "soh/ModApi/ModApi.h"
+#include "redemake_menu.h"
 #include "soh/ModApi/ModMenu/ModUI.h"
 
 #include <math.h>
@@ -910,8 +911,9 @@ static bool OverlayBack_Mic(void) {
 /* ------------------------------------------------------------------ */
 static void AddCheckbox(const char* label, const char* cvar, int32_t def, const char* tooltip) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-    w.section = "Enhancements";
-    w.sidebar = "ReDemake";
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
     w.type = SOH_MOD_MENU_CHECKBOX;
     w.label = label;
     w.cvar = cvar;
@@ -923,8 +925,9 @@ static void AddCheckbox(const char* label, const char* cvar, int32_t def, const 
 
 static void AddGroup(const char* label) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-    w.section = "Enhancements";
-    w.sidebar = "ReDemake";
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
     w.type = SOH_MOD_MENU_SEPARATOR_TEXT;
     w.label = label;
     sApi->RegisterMenuWidget(&w);
@@ -933,8 +936,9 @@ static void AddGroup(const char* label) {
 static void AddSlider(const char* label, const char* cvar, int32_t def, int32_t min, int32_t max,
                       const char* tooltip) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-    w.section = "Enhancements";
-    w.sidebar = "ReDemake";
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
     w.type = SOH_MOD_MENU_INT_SLIDER;
     w.label = label;
     w.cvar = cvar;
@@ -947,8 +951,9 @@ static void AddSlider(const char* label, const char* cvar, int32_t def, int32_t 
 
 static void AddCustom(const char* label, SOHModMenuCallback draw) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-    w.section = "Enhancements";
-    w.sidebar = "ReDemake";
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
     w.type = SOH_MOD_MENU_CUSTOM;
     w.label = label;
     w.onChange = draw;
@@ -1040,6 +1045,7 @@ void ReDemakeMicOcarina_Init(const SOHModApi* api) {
                  sApi->HasHook("OnOcarinaResolveSongMatch") && SOH_MOD_API_HAS(sApi, RegisterOverlay) &&
                  SOH_MOD_API_HAS(sApi, QueueButtonPress) && SOH_MOD_API_HAS(sApi, OpenMicrophone);
 
+    ReDemakeMenu_Place(RM_OCARINA, 0);
     AddGroup("Microphone Ocarina");
     AddCheckbox("Microphone Ocarina Playback", CVAR_MIC, 0,
                 "Off by default. Android microphone permission is only requested after you turn this on and "
@@ -1054,8 +1060,9 @@ void ReDemakeMicOcarina_Init(const SOHModApi* api) {
     AddSlider("Mic Noise Gate", CVAR_MIC_NOISE_GATE, 35, 0, 100,
               "Rejects steady room noise above the learned quiet-room floor. Higher is safer in a noisy room "
               "or with speaker sound, but very quiet humming may be gated out.");
-    stability.section = "Enhancements";
-    stability.sidebar = "ReDemake";
+    stability.section = RM_SECTION;
+    stability.sidebar = sRmSidebar;
+    stability.column = sRmColumn;
     stability.type = SOH_MOD_MENU_COMBOBOX;
     stability.label = "Mic Note Stability";
     stability.cvar = CVAR_MIC_STABILITY;
@@ -1065,6 +1072,8 @@ void ReDemakeMicOcarina_Init(const SOHModApi* api) {
     stability.values = kStabilityValues;
     stability.valueCount = 3;
     sApi->RegisterMenuWidget(&stability);
+    ReDemakeMenu_Place(RM_OCARINA, 1);
+    AddGroup("Playing & Calibration");
     AddCheckbox("Mic Practice Mode", CVAR_MIC_PRACTICE, 0,
                 "Free practice: the pill shows the detected note, confidence and cents, but no note is "
                 "entered and no song can trigger. Turn it off to play for real. Tap the mic pill while "

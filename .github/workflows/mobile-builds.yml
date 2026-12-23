@@ -169,6 +169,22 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+      - name: Build ReDemake mod against this APK
+        run: |
+          mkdir -p "$RUNNER_TEMP/host" dist-mod
+          unzip -o -j dist/*.apk lib/arm64-v8a/libsoh.so -d "$RUNNER_TEMP/host"
+          cmake -S mod-sdk -B build-mods -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/26.0.10792818/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_shared \
+            -DUNBOUND_BUILD_TEMPLATES=OFF -DUNBOUND_ANDROID_HOST_LIBRARY="$RUNNER_TEMP/host/libsoh.so"
+          cmake --build build-mods --parallel 4
+          cp build-mods/packages/Release/redemake.o2r dist-mod/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: redemake-mod-${{ github.run_number }}
+          path: dist-mod/redemake.o2r
+          if-no-files-found: error
+          retention-days: 14
 
   apple:
     if: github.repository == 'linkzenic/Unbound-Ports' && (github.event_name != 'workflow_dispatch' || !inputs.android_only)

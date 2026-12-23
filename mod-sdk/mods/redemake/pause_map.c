@@ -32,7 +32,7 @@
  * backdrop, footer Select/Save badges). Five tabs instead of 933's four
  * (Journal is the fifth, redemake-feature), so tabs are 48 wide from x=40
  * with chips at 18..32 and 288..302 instead of 56 wide from x=48.
- * Default ON, as in wt-delta (TabbedPauseMenu DefaultValue(true)); 933
+ * Default OFF, as in Shipwright-Android (TabbedPauseMenu); 933
  * itself defaults off and enables it via the ReDemake profile.
  * Tap zones (generic overlay pointer): tabs, L/R chips and save-panel
  * rows, hit-tested in 320x240 units like wt-delta's kaleido touch test
@@ -47,6 +47,7 @@
  * hooks, dungeon floor list selection relies on the vanilla sync.
  */
 #include "soh/ModApi/ModApi.h"
+#include "redemake_menu.h"
 
 #include <libultraship/bridge/consolevariablebridge.h>
 
@@ -68,7 +69,7 @@ int16_t OTRGetRectDimensionFromLeftEdge(float v);
 int16_t OTRGetRectDimensionFromRightEdge(float v);
 
 #define CVAR_MASTER "gMods.ReDemake.Enabled"
-#define CVAR_TABBED "gMods.ReDemake.TabbedPause"   /* 933 TabbedPauseMenu; wt-delta default 1 */
+#define CVAR_TABBED "gMods.ReDemake.TabbedPause"   /* 933 TabbedPauseMenu, default 0 */
 #define CVAR_MAP "gMods.ReDemake.MapRemake"        /* 933 MapRemakeMode, default 1 */
 #define CVAR_JOURNAL_LANG "gMods.ReDemake.JournalLanguage"
 #define CVAR_BETTER_SAVE "gEnhancements.BetterSaveMenu" /* host toggle, not a copy */
@@ -85,7 +86,7 @@ static bool MasterOn(void) {
     return CVarGetInteger(CVAR_MASTER, 1) != 0;
 }
 static bool TabbedOn(void) {
-    return MasterOn() && CVarGetInteger(CVAR_TABBED, 1) != 0;
+    return MasterOn() && CVarGetInteger(CVAR_TABBED, 0) != 0;
 }
 static bool MapOn(void) {
     return MasterOn() && CVarGetInteger(CVAR_MAP, 1) != 0;
@@ -1198,8 +1199,9 @@ static void OnSavePromptInput(PlayState* play, int32_t phase, Input* input, int3
 
 static void AddGroup(const char* label) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-    w.section = "Enhancements";
-    w.sidebar = "ReDemake";
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
     w.type = SOH_MOD_MENU_SEPARATOR_TEXT;
     w.label = label;
     sApi->RegisterMenuWidget(&w);
@@ -1207,8 +1209,9 @@ static void AddGroup(const char* label) {
 
 static void AddCheckbox(const char* label, const char* cvar, const char* tooltip, int32_t def) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
-    w.section = "Enhancements";
-    w.sidebar = "ReDemake";
+    w.section = RM_SECTION;
+    w.sidebar = sRmSidebar;
+    w.column = sRmColumn;
     w.type = SOH_MOD_MENU_CHECKBOX;
     w.label = label;
     w.cvar = cvar;
@@ -1222,12 +1225,13 @@ void RedemakePauseMap_Init(const SOHModApi* api) {
     if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget)) {
         return;
     }
+    ReDemakeMenu_Place(RM_PAUSE, 0);
     AddGroup("Pause Menu & Map");
     AddCheckbox("Tabbed Pause Menu", CVAR_TABBED,
                 "Replaces the pause menu with the ReDemake tabbed layout: Collection, Equipment, Items, Map and "
-                "Journal tabs (L/R or tap a tab to switch), remake-style save panel. On by default; takes effect "
+                "Journal tabs (L/R or tap a tab to switch), remake-style save panel. Off by default; takes effect "
                 "the next time you pause.",
-                1);
+                0);
     AddCheckbox("Map Remake", CVAR_MAP,
                 "Remake world/dungeon map in the tabbed pause: zoom, pan, area/floor list, destination marker and "
                 "collectible counts.",
@@ -1251,10 +1255,8 @@ void RedemakePauseMap_Init(const SOHModApi* api) {
         replacement.onDraw = OnDraw;
         replacement.flags = SOH_PAUSE_REPLACEMENT_OWNS_SAVE_PANEL;
         replacement.alsoEnabledCvar = CVAR_MASTER;
-        /* wt-delta defaults TabbedPauseMenu on; without these the host
-         * reads an unset CVar as off and vanilla pause wins on fresh
-         * installs until the menu materialises the widget default. */
-        replacement.enabledDefault = 1;
+        /* Off by default, like TabbedPauseMenu in Shipwright-Android. */
+        replacement.enabledDefault = 0;
         replacement.alsoEnabledDefault = 1;
         if (sApi->RegisterPauseReplacement(&replacement) && SOH_MOD_API_HAS(sApi, Log)) {
             sApi->Log("[ReDemake] tabbed pause + Map Remake registered");
