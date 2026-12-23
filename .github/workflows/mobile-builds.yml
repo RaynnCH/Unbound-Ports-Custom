@@ -124,6 +124,14 @@ jobs:
         env:
           PRIVATE_VALUES: ${{ secrets.RELEASE_PRIVACY_VALUES }}
         run: python3 scripts/ci-package.py android
+      - name: Package Android host SDK
+        run: python3 scripts/package-android-host-sdk.py "dist/unboundr-android-${{ github.run_number }}_armv64.apk" "${{ github.sha }}" "Unboundr-Android-ModSdk-${{ github.run_number }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unboundr-android-mod-sdk-${{ github.run_number }}
+          path: Unboundr-Android-ModSdk-${{ github.run_number }}.zip
+          if-no-files-found: error
+          retention-days: 14
       - name: Remove signing key
         if: always()
         run: python3 -c "from pathlib import Path; (Path.home()/'.android/debug.keystore').unlink(missing_ok=True)"
