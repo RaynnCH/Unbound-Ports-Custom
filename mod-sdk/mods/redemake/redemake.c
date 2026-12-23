@@ -10,7 +10,16 @@
 #define REDEMAKE_CVAR_ENABLED "gMods.ReDemake.Enabled"
 
 static const SOHModApi* sApi;
-static const SOHModRequirements sRequirements = { sizeof(SOHModRequirements), NULL, 0 };
+
+void ReDemakeQoL_Init(const SOHModApi* api);
+void RedemakeHudJournal_Init(const SOHModApi* api);
+
+static const char* const sRequiredHooks[] = {
+    "OnActorUpdate", "OnPlayerUpdate", "OnInterfaceDrawEnd",
+    "OnPlayerFilterInput", "OnKaleidoInput", "OnCameraResolveView",
+};
+static const SOHModRequirements sRequirements = { sizeof(SOHModRequirements), sRequiredHooks,
+                                                  sizeof(sRequiredHooks) / sizeof(sRequiredHooks[0]) };
 
 SOH_MOD_EXPORT void ModSetApi(const SOHModApi* api) {
     sApi = api;
@@ -25,7 +34,9 @@ SOH_MOD_EXPORT void ModInit(void) {
         return;
     }
     if (SOH_MOD_API_HAS(sApi, RegisterMenuSidebar)) {
-        sApi->RegisterMenuSidebar("Enhancements", "ReDemake", NULL, 1);
+        // The host rejects a NULL selection CVar; use the Enhancements
+        // section's own selection CVar, as the built-in Missing Link mod does.
+        sApi->RegisterMenuSidebar("Enhancements", "ReDemake", "gSettings.Menu.EnhancementsSidebarSection", 1);
     }
     SOHModMenuWidget enabled = { sizeof(SOHModMenuWidget) };
     enabled.section = "Enhancements";
@@ -33,9 +44,11 @@ SOH_MOD_EXPORT void ModInit(void) {
     enabled.type = SOH_MOD_MENU_CHECKBOX;
     enabled.label = "Enable ReDemake";
     enabled.cvar = REDEMAKE_CVAR_ENABLED;
-    enabled.tooltip = "Master toggle for the ReDemake mod. Feature toggles appear here as they are ported.";
+    enabled.tooltip = "Master toggle for the ReDemake mod. Every ReDemake feature has its own toggle below.";
     enabled.defaultInt = 1;
     sApi->RegisterMenuWidget(&enabled);
+    ReDemakeQoL_Init(sApi);
+    RedemakeHudJournal_Init(sApi);
     if (SOH_MOD_API_HAS(sApi, Log)) {
         sApi->Log("[ReDemake] mod loaded; toggles under Enhancements > ReDemake");
     }
