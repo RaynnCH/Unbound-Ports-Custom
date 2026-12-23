@@ -36,6 +36,9 @@ The ones most mods need:
 | `OnResolveCustomGetItem` | A custom pickup is about to be announced. | Decide what a variable pickup gives. |
 | `OnLoadGame(fileNum)` / `OnSaveFile(fileNum, section)` | A save is loaded / written. | Reset or persist per-file state. |
 | `OnGameFrameUpdate()` | Once per game frame, anywhere. | Refresh state that is not tied to gameplay. |
+| `OnRenderFrameUpdate(frameTimeSeconds)` | After each presented frame, at the interpolation rate. | Dynamic resolution, frame-time sampling. |
+| `OnCameraResolveFreeAim(camera, useFreeCamera, shoulder, distScale, fov, transitionSpeed)` | Top of the parallel camera. | Claim the free camera for a frame (third-person aim): set `*useFreeCamera` and the shoulder offset (player heights), distance scale, FOV and transition speed. Defaults `false, 0, 1, 65, 25`. |
+| `OnPlayerResolveAimDirection(play, player, aimYaw)` | After the vanilla stick/gyro/touch aim math. | Rewrite focus/upper-limb rotation and adjust `*aimYaw` before it is returned. |
 
 Hook callbacks run on the game thread, in registration order, after the game's own subscribers.
 
@@ -57,6 +60,11 @@ sApi->RegisterVB(VB_CRAWL, AllowCrawlWhileGripping);
 ```
 
 Mod callbacks run after every built-in handler (the randomizer's included), so a mod has the final say.
+
+Two recent additions: `VB_KING_ZORA_1PT0` (default `false`, no args) switches King Zora to his NTSC 1.0/1.1
+talk/attention behaviour, and `VB_AUDIO_SPLIT_BGM_CHANNELS` (default `true`; args `playerIdx`, `seqId`,
+`isStreamed`, `channelBits*`) is asked before a BGM player's channels are stopped for the enemy/minigame
+sequence — answer `false` to stop nothing, which is how a streamed track (one held note) survives the split.
 
 ## Services
 
@@ -99,6 +107,45 @@ if (SOH_MOD_API_HAS(sApi, GetGamepadStick) && sApi->IsGamepadConnected(0)) {
 Bits follow the Xbox layout whatever the gamepad; `LT`/`RT` turn on past the mapper's trigger threshold. Several
 gamepads on one port add their buttons together. Both reads return nothing while game input is blocked (unfocused
 window, menu navigation with the controller), like the game's own input; `IsGamepadConnected` does not.
+
+### Dynamic resolution
+
+```c
+SOHResolutionState state = { sizeof(SOHResolutionState) };
+if (sApi->GetResolutionState(&state)) {
+    // state.configuredScale (the player's slider), effectiveScale,
+    // frameTimeSeconds, targetFps, sceneNum, and whether Advanced
+    // Resolution / N64 mode / the debugger currently own the framebuffer.
+}
+sApi->RequestResolutionScale("yourname.dynres", 100, 0.8f);
+sApi->ReleaseResolutionScale("yourname.dynres");
+```
+
+The highest-priority claim wins (ties: smallest scale), never above the player's configured scale, and the
+host applies it after each presented frame and restores the configured scale when the last claim is released.
+Claims are not applied while Advanced Resolution, N64 mode or the graphics debugger own the framebuffer.
+Drive your controller from `OnRenderFrameUpdate`, which fires at the presentation rate with the measured
+frame time. That callback runs inside the presentation loop: keep it to sampling and claim updates, no
+drawing. Release your claim when your feature turns off (and on quest sleep, via `OnModQuestAwake`).
+
+### Binding labels and gamepad layouts
+
+```c
+char label[24];
+if (sApi->GetBindingLabel(BTN_A, SOH_BINDING_FAMILY_AUTO, label, sizeof(label))) {
+    // "A", "Cross", "B", a touch slot name, or a key name -- whatever is
+    // really bound to A on port 1 (gamepad, then touch, then keyboard/mouse).
+}
+uint32_t conflicts[8];
+uint32_t count = sApi->GetBindingConflicts(BTN_A, conflicts, 8); // masks sharing A's physical control
+```
+
+Families are `SOH_BINDING_FAMILY_AUTO/XBOX/PLAYSTATION/NINTENDO`; AUTO follows the first connected gamepad.
+To *write* a layout, the host publishes two services (look them up at use time; signatures and the
+`SOHGamepadBinding` layout are in `soh/soh/ModApi/ModGamepad/ModGamepad.h`): `host.gamepad.applyBindings`
+replaces the SDL-gamepad mappings of the listed buttons on a port and saves them (keyboard/mouse mappings are
+untouched; a `SOH_GAMEPAD_BINDING_CLEAR_ONLY` entry ends up unbound), and `host.gamepad.getSdlButton` reads
+the SDL button currently bound to a mask, or -1.
 
 ### Hazards and countdown
 
@@ -152,6 +199,15 @@ sApi->RegisterMenuWidget(&volume);
 sets default cells (also for vanilla entries, `vanilla.<kind>.<slot>`, to regroup the OoT grid into wheels), and
 `RegisterLayoutVanilla` shows a vanilla slot on your page. Players rearrange everything in *Mods Items Layout*.
 
+### Pause replacement
+
+`RegisterPauseReplacement` hands the whole interactive pause (update + draw) to one mod — its own tabs and chrome —
+while the host keeps open/close/save/game-over, vanilla page content, equip commits and save-prompt transitions.
+Services draw vanilla pages flat (`PauseDrawVanillaPage`, `PauseDrawVanillaMapPage` with zoom/pan and a pin
+callback), select pages, equip, close, request the save prompt, shift/hide HUD elements, and confirm an owned save
+panel (`PauseGetSavePromptState` / `PauseSavePromptConfirm`). `OnSavePromptInput` rewrites the Better Save choice
+before it is read (B = No / Continue). Full contract: [Pause replacement](PAUSE.md).
+
 ### SoH's windows
 
 The save editor, gameplay stats and time splits name things from SoH's own tables. `SetLabel(kind, language,
@@ -161,6 +217,72 @@ index, name)` renames an item or quest item (per `LANGUAGE_*`), a scene or a sta
 `ClearTimeSplitGroups()` the items an item split's popup offers. `SetItemIcon(item, source)` draws
 `item`'s icon in those windows as `source`'s; `SetItemIcon(item, item)` puts its own back. These are table entries,
 so they work on Windows too, where the host exports C names only.
+
+### Alternative ocarina input
+
+A mod can supply ocarina notes from another source (microphone, MIDI) and forgive imperfect song performances.
+Guard both hooks with `HasHook` instead of listing them in `ModGetRequirements`, so your mod still loads on an
+older host:
+
+```c
+static void ResolveInput(PlayState* play, int8_t controllerNote, int8_t* note, bool* practice, bool* muteEcho,
+                         bool* lenient) {
+    if (MyNote() >= 0 && *note < 0) {
+        *note = MyNote();   // 0..4 = D4, F4, A4, B4, D5
+        *practice = false;  // true: heard, never entered
+        *muteEcho = true;   // silence the game's echo of this note
+        *lenient = true;    // allow the forgiving match below
+    }
+}
+static void ResolveSongMatch(PlayState* play, const uint8_t* notes, uint8_t count, uint16_t availableSongFlags,
+                             uint8_t firstSong, uint8_t lastSong, int8_t* songIndex) {
+    // notes are OCARINA_PITCH_* values, oldest first; propose *songIndex or leave -1.
+}
+if (sApi->HasHook("OnOcarinaResolveInput")) {
+    sApi->RegisterHookByName("OnOcarinaResolveInput", (void*)ResolveInput);
+    sApi->RegisterHookByName("OnOcarinaResolveSongMatch", (void*)ResolveSongMatch);
+}
+```
+
+`OnOcarinaResolveInput` runs after the controller note is decided and before sharp/flat; the host only enters
+your note when the controller produced none and still applies the per-note `VB_HAVE_OCARINA_NOTE_*` checks.
+`OnOcarinaResolveSongMatch` runs after an exact match failed, only when the last entered note was yours with
+`lenient` set; the host validates your proposal against `availableSongFlags` and applies it. Song definitions
+are readable from the exported `gOcarinaSongButtons`. Full contract: `soh/ModApi/OcarinaInput/OcarinaInput.h`.
+
+### Overlays, pointer and contextual Back/OK
+
+`RegisterOverlay` (append-only row; guard with `SOH_MOD_API_HAS`) gives a mod a per-frame screen-space draw,
+touch pointer events and contextual Back/OK:
+
+```c
+static void Draw(float width, float height) {
+    ModUI_DrawRectFilled(0, 0, width, 40, 0xB40A0A0E, 8); // colours are 0xAABBGGRR
+    ModUI_DrawText(12, 12, 0xFFFFFFFF, "Hello");
+}
+static bool OnPointer(float x, float y, int32_t phase, int32_t pointerId) { return false; }
+static bool OnBack(void) {
+    if (!MyScreenOpen()) return false;
+    sApi->QueueButtonPress(BTN_B); // one frame of pad buttons, touch gate bypassed
+    return true;
+}
+SOHModOverlay overlay = { sizeof(SOHModOverlay) };
+overlay.key = "mymod.screen";
+overlay.priority = 10; // draw ascending, events descending; higher wins events
+overlay.draw = Draw;
+overlay.onPointer = OnPointer;
+overlay.onBack = OnBack;
+sApi->RegisterOverlay(&overlay);
+```
+
+Draw runs inside a fullscreen input-transparent ImGui window (so `ModUI_Draw*` works) and is skipped while the
+SoH menu captures input unless `SOH_MOD_OVERLAY_DRAW_OVER_MENU` is set. Pointer coordinates are normalised
+0..1; on Android, touches that hit a touch-control belong to the touch controls and unclaimed touches are
+offered to overlays (claim on `SOH_POINTER_DOWN` to keep move/up). Android Back is offered to overlays after
+the touch-layout editor and before SDL opens the SoH menu; return true when consumed. `onConfirm` is the OK
+counterpart (no platform OK event source yet; treat a tap on your own chrome as OK). Pointer/Back callbacks
+may run on the platform UI thread: only touch thread-safe state there and do game work in a game hook. Full
+contract: `soh/ModApi/Overlay/ModOverlay.h`.
 
 ### Services between mods
 

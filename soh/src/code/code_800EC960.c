@@ -3,6 +3,7 @@
 #include "global.h"
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/audio/AudioEditor.h"
+#include "soh/Enhancements/audio/StreamedMusic.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/savestate_serialize.h"
@@ -1295,6 +1296,9 @@ static u32 sOcarinaInputButtonPrev;
 static s32 sOcarinaInputButtonPress;
 static s32 D_8016BA1C;
 static u8 sCurOcarinaSongWithoutMusicStaff[8];
+// SoH: the most recent entered note came from an alternative input
+// (OnOcarinaResolveInput) that asked for forgiving song matching.
+static u8 sLastNoteLenient = 0;
 static u8 sOcarinaWithoutMusicStaffPos;
 static u8 sOcarinaHasStartedSong;
 u8 sFirstOcarinaSongIndex;
@@ -1628,6 +1632,7 @@ void AudioOcarina_Start(u16 ocarinaFlags) {
         sAvailOcarinaSongFlags = ocarinaFlags & 0x3FFF;
         sMusicStaffNumNotesPerTest = 8; // Ocarina Check
         sOcarinaHasStartedSong = false;
+        sLastNoteLenient = 0;
         sPlayedOcarinaSongIndexPlusOne = 0;
         sStaffOcarinaPlayingPos = 0;
         sPlayingStaff.state = AudioOcarina_GetPlayingState();
@@ -1849,6 +1854,23 @@ void AudioOcarina_CheckSongsWithoutMusicStaff(void) {
                     }
                 }
             }
+
+            // SoH: no exact match. If the last note came from an alternative
+            // input that asked for leniency, let subscribers propose a song
+            // (forgiving match); the host validates and applies it.
+            if (sOcarinaFlags != 0 && sLastNoteLenient) {
+                s8 songIndex = -1;
+                GameInteractor_ExecuteOnOcarinaResolveSongMatch(gPlayState, sCurOcarinaSongWithoutMusicStaff,
+                                                                sOcarinaWithoutMusicStaffPos, sAvailOcarinaSongFlags,
+                                                                sFirstOcarinaSongIndex, sLastOcarinaSongIndex,
+                                                                &songIndex);
+                if (songIndex >= sFirstOcarinaSongIndex && songIndex < sLastOcarinaSongIndex &&
+                    (sAvailOcarinaSongFlags & (u16)(1 << songIndex)) != 0) {
+                    sPlayedOcarinaSongIndexPlusOne = songIndex + 1;
+                    sIsOcarinaInputEnabled = false;
+                    sOcarinaFlags = 0;
+                }
+            }
         }
     }
 }
@@ -1909,6 +1931,43 @@ void AudioOcarina_PlayControllerInput(u8 unused) {
             sCurOcarinaButtonIndex = OCARINA_BTN_C_UP;
         }
 
+        // SoH: alternative ocarina input (microphone, MIDI, ...). Subscribers
+        // may offer a note; it is only entered when the controller produced
+        // none, practice notes are heard but never entered, and the per-note
+        // VB checks still apply. See ModApi/OcarinaInput/OcarinaInput.h.
+        bool alternativeNoteActive = false;
+        bool alternativeMuteEcho = false;
+        {
+            static const u8 sAlternativePitches[5] = { OCARINA_PITCH_D4, OCARINA_PITCH_F4, OCARINA_PITCH_A4,
+                                                       OCARINA_PITCH_B4, OCARINA_PITCH_D5 };
+            static const GIVanillaBehavior sAlternativeNoteVbs[5] = { VB_HAVE_OCARINA_NOTE_D4, VB_HAVE_OCARINA_NOTE_F4,
+                                                                      VB_HAVE_OCARINA_NOTE_A4, VB_HAVE_OCARINA_NOTE_B4,
+                                                                      VB_HAVE_OCARINA_NOTE_D5 };
+            s8 controllerNote = -1;
+            s8 alternativeNote = -1;
+            bool alternativePractice = false;
+            bool alternativeLenient = false;
+            int i;
+            for (i = 0; i < 5; i++) {
+                if (sCurOcarinaPitch == sAlternativePitches[i]) {
+                    controllerNote = (s8)i;
+                    break;
+                }
+            }
+            if (sOcarinaInstrumentId != OCARINA_INSTRUMENT_OFF) {
+                GameInteractor_ExecuteOnOcarinaResolveInput(gPlayState, controllerNote, &alternativeNote,
+                                                            &alternativePractice, &alternativeMuteEcho,
+                                                            &alternativeLenient);
+            }
+            if (sCurOcarinaPitch == OCARINA_PITCH_NONE && !alternativePractice && alternativeNote >= 0 &&
+                alternativeNote <= 4 && GameInteractor_Should(sAlternativeNoteVbs[alternativeNote], true)) {
+                sCurOcarinaPitch = sAlternativePitches[alternativeNote];
+                sCurOcarinaButtonIndex = (u8)alternativeNote; // OCARINA_BTN_* share the 0..4 order
+                alternativeNoteActive = true;
+            }
+            sLastNoteLenient = (alternativeNoteActive && alternativeLenient) ? 1 : 0;
+        }
+
         // SoH
         u32 noteSharpBtnMap;
         if (customControls) {
@@ -1959,8 +2018,12 @@ void AudioOcarina_PlayControllerInput(u8 unused) {
             Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
             // Sets pitch to io port 5
             Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, sCurOcarinaPitch);
-            Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sCurOcarinaBendFreq, &sRelativeOcarinaVolume,
-                                 &gSfxDefaultReverb);
+            // SoH: an alternative input may mute the in-game echo of its own
+            // notes (e.g. a microphone hearing the speaker hold the note).
+            if (!(alternativeNoteActive && alternativeMuteEcho)) {
+                Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sCurOcarinaBendFreq,
+                                     &sRelativeOcarinaVolume, &gSfxDefaultReverb);
+            }
         } else if ((sPrevOcarinaPitch != OCARINA_PITCH_NONE) && (sCurOcarinaPitch == OCARINA_PITCH_NONE)) {
             // Stops ocarina sound when transitioning from playing to not playing a note
             Audio_StopSfxById(NA_SE_OC_OCARINA);
@@ -4772,6 +4835,21 @@ void Audio_SplitBgmChannels(s8 volSplit) {
                     // If this condition fails, then the channel will be shut off
                     channelBits += (1 << channelIdx);
                 }
+            }
+
+            // An empty player is about to receive the enemy sequence, queued
+            // a step earlier: never stop its channels. A subscriber may also
+            // refuse the split (e.g. for a streamed sequence, whose single
+            // held note would never be issued again once stopped).
+            if (!gAudioContext.seqPlayers[bgmPlayers[i]].enabled) {
+                channelBits = 0;
+            }
+            if (!GameInteractor_Should(VB_AUDIO_SPLIT_BGM_CHANNELS, true, (s32)bgmPlayers[i],
+                                       (s32)gAudioContext.seqPlayers[bgmPlayers[i]].seqId,
+                                       (s32)SOH_StreamedMusic_IsStreamed(
+                                           gAudioContext.seqPlayers[bgmPlayers[i]].seqId),
+                                       &channelBits)) {
+                channelBits = 0;
             }
 
             Audio_SeqCmdA(bgmPlayers[i], channelBits);

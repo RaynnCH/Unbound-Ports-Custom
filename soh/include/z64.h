@@ -548,6 +548,12 @@ typedef enum {
     LANGUAGE_MAX
 } Language;
 
+// Mods can register extra selectable languages (RegisterLanguage); their
+// Languages setting values are allocated dynamically at or above
+// LANGUAGE_MAX. LANGUAGE_MAX itself must not grow: the game always runs
+// as a built-in language and only the message table is swapped, so
+// nothing indexed by language ever sees a dynamic value.
+
 #define TODO_TRANSLATE "TranslateThis" 
 
 // TODO get these properties from the textures themselves

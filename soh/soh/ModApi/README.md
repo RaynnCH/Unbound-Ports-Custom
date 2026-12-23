@@ -155,4 +155,17 @@ camera modes, before the view is built), `OnResolveSwordDamage` (after Ivan's mu
 (before the "enough magic?" gate, so a discount can make a spell castable), `OnPlayerShieldBlocked` (the only frame
 the guard flags still say who was blocked), `OnModVanillaBehavior` (a phase after the built-in VB handlers, which
 re-register on every settings apply). `OnBgCheckResolveWallFlags` is not id-dispatched on purpose: bg ids are
-assigned at scene load.
+assigned at scene load. `OnOcarinaResolveInput` sits in
+`AudioOcarina_PlayControllerInput` after the controller note and before
+sharp/flat (alternative notes only fill silence, VB note checks still
+apply, practice/mute-echo/lenient are flags on the offer);
+`OnOcarinaResolveSongMatch` sits after the exact match in
+`AudioOcarina_CheckSongsWithoutMusicStaff`, gated on the last note being
+lenient alternative input, and the host validates/applies the proposed
+song. Both use primitive arguments because the hook table is included
+inside class/function bodies. The overlay primitive
+(`Overlay/ModOverlay.h`) is one GuiWindow bridge drawing every registered
+overlay in priority order; pointer/Back dispatch may run on the platform
+UI thread, so callbacks there must stay thread-safe, and queued OK/Back
+button presses are taken by `TouchHud_Buttons` (both branches) exactly
+once, bypassing the touch gate.

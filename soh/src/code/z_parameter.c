@@ -26,6 +26,7 @@
 #include "soh/Enhancements/speedrun/Speedrun.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
 #include "soh/ModApi/Layout/ModLayout.h"
+#include "soh/ModApi/Pause/ModPause.h"
 #include "soh/ModApi/ModDungeons/DungeonRegistry.h"
 #include "soh/Enhancements/controls/TouchHud.h"
 #include "soh/Enhancements/controls/ControllerHud.h"
@@ -3896,6 +3897,9 @@ void Interface_DrawActionLabel(GraphicsContext* gfxCtx, void* texture) {
 }
 
 void Interface_DrawItemButtons(PlayState* play) {
+    // Pause replacement HUD shift/hide (PauseSetHudOffset), 0 when inactive.
+    s16 pauseHudOffsetY = ModPause_GetHudOffsetY(play);
+    bool pauseHideCButtons = (ModPause_GetHudHideMask(play) & SOH_PAUSE_HUD_HIDE_C_BUTTONS) != 0;
     static void* cUpLabelTextures[] = { gNaviCUpENGTex, gNaviCUpENGTex, gNaviCUpENGTex, gNaviCUpJPTex };
     static s16 startButtonLeftPos[] = { 132, 130, 130, 132 };
     InterfaceContext* interfaceCtx = &play->interfaceCtx;
@@ -3954,10 +3958,10 @@ void Interface_DrawItemButtons(PlayState* play) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.BButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_BtnB = Right_HUD_Margin;
         };
-        Y_Margins_BtnB = (Top_HUD_Margin * -1);
+        Y_Margins_BtnB = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_BtnB = 0;
-        Y_Margins_BtnB = 0;
+        Y_Margins_BtnB = pauseHudOffsetY;
     }
     s16 PosX_BtnB_ori = OTRGetRectDimensionFromRightEdge(R_ITEM_BTN_X(0) + X_Margins_BtnB);
     s16 PosY_BtnB_ori = R_ITEM_BTN_Y(0) + Y_Margins_BtnB;
@@ -3993,10 +3997,10 @@ void Interface_DrawItemButtons(PlayState* play) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.StartButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_StartBtn = Right_HUD_Margin;
         };
-        Y_Margins_StartBtn = Top_HUD_Margin * -1;
+        Y_Margins_StartBtn = Top_HUD_Margin * -1 + pauseHudOffsetY;
     } else {
         X_Margins_StartBtn = 0;
-        Y_Margins_StartBtn = 0;
+        Y_Margins_StartBtn = pauseHudOffsetY;
     }
     s16 StartBtn_Icon_H = 32;
     s16 StartBtn_Icon_W = 32;
@@ -4056,37 +4060,37 @@ void Interface_DrawItemButtons(PlayState* play) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CL = Right_HUD_Margin;
         };
-        Y_Margins_CL = (Top_HUD_Margin * -1);
+        Y_Margins_CL = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CL = 0;
-        Y_Margins_CL = 0;
+        Y_Margins_CL = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CR = Right_HUD_Margin;
         };
-        Y_Margins_CR = (Top_HUD_Margin * -1);
+        Y_Margins_CR = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CR = 0;
-        Y_Margins_CR = 0;
+        Y_Margins_CR = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CUpButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CUpButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CU = Right_HUD_Margin;
         };
-        Y_Margins_CU = (Top_HUD_Margin * -1);
+        Y_Margins_CU = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CU = 0;
-        Y_Margins_CU = 0;
+        Y_Margins_CU = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CD = Right_HUD_Margin;
         };
-        Y_Margins_CD = (Top_HUD_Margin * -1);
+        Y_Margins_CD = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CD = 0;
-        Y_Margins_CD = 0;
+        Y_Margins_CD = pauseHudOffsetY;
     }
     const s16 C_Left_BTN_Pos_ori[] = { C_LEFT_BUTTON_X + X_Margins_CL, C_LEFT_BUTTON_Y + Y_Margins_CL }; //(X,Y)
     const s16 C_Right_BTN_Pos_ori[] = { C_RIGHT_BUTTON_X + X_Margins_CR, C_RIGHT_BUTTON_Y + Y_Margins_CR };
@@ -4242,7 +4246,7 @@ void Interface_DrawItemButtons(PlayState* play) {
         // C-Left Button Color & Texture
         gDPPipeSync(OVERLAY_DISP++);
         gDPSetPrimColor(OVERLAY_DISP++, 0, 0, cLeftButtonColor.r, cLeftButtonColor.g, cLeftButtonColor.b,
-                        TouchHud_IsActive() || ControllerHud_IsActive() ? 0 : interfaceCtx->cLeftAlpha);
+                        pauseHideCButtons || TouchHud_IsActive() || ControllerHud_IsActive() ? 0 : interfaceCtx->cLeftAlpha);
         gSPWideTextureRectangle(OVERLAY_DISP++, C_Left_BTN_Pos[0] << 2, C_Left_BTN_Pos[1] << 2,
                                 (C_Left_BTN_Pos[0] + R_ITEM_BTN_WIDTH(1)) << 2,
                                 (C_Left_BTN_Pos[1] + R_ITEM_BTN_WIDTH(1)) << 2, G_TX_RENDERTILE, 0, 0,
@@ -4250,7 +4254,7 @@ void Interface_DrawItemButtons(PlayState* play) {
 
         // C-Down Button Color & Texture
         gDPSetPrimColor(OVERLAY_DISP++, 0, 0, cDownButtonColor.r, cDownButtonColor.g, cDownButtonColor.b,
-                        TouchHud_IsActive() || ControllerHud_IsActive() ? 0 : interfaceCtx->cDownAlpha);
+                        pauseHideCButtons || TouchHud_IsActive() || ControllerHud_IsActive() ? 0 : interfaceCtx->cDownAlpha);
         gSPWideTextureRectangle(OVERLAY_DISP++, C_Down_BTN_Pos[0] << 2, C_Down_BTN_Pos[1] << 2,
                                 (C_Down_BTN_Pos[0] + R_ITEM_BTN_WIDTH(2)) << 2,
                                 (C_Down_BTN_Pos[1] + R_ITEM_BTN_WIDTH(2)) << 2, G_TX_RENDERTILE, 0, 0,
@@ -4258,7 +4262,7 @@ void Interface_DrawItemButtons(PlayState* play) {
 
         // C-Right Button Color & Texture
         gDPSetPrimColor(OVERLAY_DISP++, 0, 0, cRightButtonColor.r, cRightButtonColor.g, cRightButtonColor.b,
-                        TouchHud_IsActive() || ControllerHud_IsActive() ? 0 : interfaceCtx->cRightAlpha);
+                        pauseHideCButtons || TouchHud_IsActive() || ControllerHud_IsActive() ? 0 : interfaceCtx->cRightAlpha);
         gSPWideTextureRectangle(OVERLAY_DISP++, C_Right_BTN_Pos[0] << 2, C_Right_BTN_Pos[1] << 2,
                                 (C_Right_BTN_Pos[0] + R_ITEM_BTN_WIDTH(3)) << 2,
                                 (C_Right_BTN_Pos[1] + R_ITEM_BTN_WIDTH(3)) << 2, G_TX_RENDERTILE, 0, 0,
@@ -4380,28 +4384,28 @@ void Interface_DrawItemButtons(PlayState* play) {
                 if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.PosType"), 0) == ORIGINAL_LOCATION) {
                     X_Margins_CL = Right_HUD_Margin;
                 };
-                Y_Margins_CL = (Top_HUD_Margin * -1);
+                Y_Margins_CL = (Top_HUD_Margin * -1) + pauseHudOffsetY;
             } else {
                 X_Margins_CL = 0;
-                Y_Margins_CL = 0;
+                Y_Margins_CL = pauseHudOffsetY;
             }
             if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.UseMargins"), 0) != 0) {
                 if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.PosType"), 0) == ORIGINAL_LOCATION) {
                     X_Margins_CR = Right_HUD_Margin;
                 };
-                Y_Margins_CR = (Top_HUD_Margin * -1);
+                Y_Margins_CR = (Top_HUD_Margin * -1) + pauseHudOffsetY;
             } else {
                 X_Margins_CR = 0;
-                Y_Margins_CR = 0;
+                Y_Margins_CR = pauseHudOffsetY;
             }
             if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.UseMargins"), 0) != 0) {
                 if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.PosType"), 0) == ORIGINAL_LOCATION) {
                     X_Margins_CD = Right_HUD_Margin;
                 };
-                Y_Margins_CD = (Top_HUD_Margin * -1);
+                Y_Margins_CD = (Top_HUD_Margin * -1) + pauseHudOffsetY;
             } else {
                 X_Margins_CD = 0;
-                Y_Margins_CD = 0;
+                Y_Margins_CD = pauseHudOffsetY;
             }
             const s16 ItemIconWidthFactor[3][2] = {
                 { CLeftScaled, CLeft_factor },
@@ -4541,6 +4545,8 @@ const char* Interface_ResolveButtonIconPath(PlayState* play, u8 button) {
 void Interface_DrawItemIconTexture(PlayState* play, void* texture, s16 button) {
     if (ControllerHud_ItemHidden(button)) return;
     if (TouchHud_ItemHidden(button)) return;
+    if (button >= 1 && button <= 3 && (ModPause_GetHudHideMask(play) & SOH_PAUSE_HUD_HIDE_C_BUTTONS) != 0) return;
+    s16 pauseHudOffsetY = ModPause_GetHudOffsetY(play);
     OPEN_DISPS(play->state.gfxCtx);
     GraphicsContext* gfxCtx = play->state.gfxCtx;
     InterfaceContext* interfaceCtx = &play->interfaceCtx;
@@ -4559,37 +4565,37 @@ void Interface_DrawItemIconTexture(PlayState* play, void* texture, s16 button) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.BButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_BtnB = Right_HUD_Margin;
         };
-        Y_Margins_BtnB = (Top_HUD_Margin * -1);
+        Y_Margins_BtnB = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_BtnB = 0;
-        Y_Margins_BtnB = 0;
+        Y_Margins_BtnB = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CL = Right_HUD_Margin;
         };
-        Y_Margins_CL = (Top_HUD_Margin * -1);
+        Y_Margins_CL = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CL = 0;
-        Y_Margins_CL = 0;
+        Y_Margins_CL = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CR = Right_HUD_Margin;
         };
-        Y_Margins_CR = (Top_HUD_Margin * -1);
+        Y_Margins_CR = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CR = 0;
-        Y_Margins_CR = 0;
+        Y_Margins_CR = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CD = Right_HUD_Margin;
         };
-        Y_Margins_CD = (Top_HUD_Margin * -1);
+        Y_Margins_CD = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CD = 0;
-        Y_Margins_CD = 0;
+        Y_Margins_CD = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.PosType"), 0) == ORIGINAL_LOCATION) {
@@ -4841,6 +4847,8 @@ void Interface_DrawAmmoCount(PlayState* play, s16 button, s16 alpha) {
     if (ControllerHud_IsActive() && button == ControllerHud_OcarinaSlot()) return;
     if (ControllerHud_ItemHidden(button)) return;
     if (TouchHud_ItemHidden(button)) return;
+    if (button >= 1 && button <= 3 && (ModPause_GetHudHideMask(play) & SOH_PAUSE_HUD_HIDE_C_BUTTONS) != 0) return;
+    s16 pauseHudOffsetY = ModPause_GetHudOffsetY(play);
     s16 i;
     s16 ammo;
     s16 X_Margins_CL;
@@ -4857,37 +4865,37 @@ void Interface_DrawAmmoCount(PlayState* play, s16 button, s16 alpha) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.BButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_BtnB = Right_HUD_Margin;
         };
-        Y_Margins_BtnB = (Top_HUD_Margin * -1);
+        Y_Margins_BtnB = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_BtnB = 0;
-        Y_Margins_BtnB = 0;
+        Y_Margins_BtnB = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CL = Right_HUD_Margin;
         };
-        Y_Margins_CL = (Top_HUD_Margin * -1);
+        Y_Margins_CL = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CL = 0;
-        Y_Margins_CL = 0;
+        Y_Margins_CL = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CR = Right_HUD_Margin;
         };
-        Y_Margins_CR = (Top_HUD_Margin * -1);
+        Y_Margins_CR = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CR = 0;
-        Y_Margins_CR = 0;
+        Y_Margins_CR = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CD = Right_HUD_Margin;
         };
-        Y_Margins_CD = (Top_HUD_Margin * -1);
+        Y_Margins_CD = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CD = 0;
-        Y_Margins_CD = 0;
+        Y_Margins_CD = pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.PosType"), 0) == ORIGINAL_LOCATION) {
@@ -5394,7 +5402,8 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
             if (swapCorners) {
                 TouchHud_WalletOrigin(&walletX, &walletY);
             }
-            if (GameInteractor_Should(VB_RENDER_RUPEE_COUNTER, true)) {
+            if (GameInteractor_Should(VB_RENDER_RUPEE_COUNTER, true) &&
+                    (ModPause_GetHudHideMask(play) & SOH_PAUSE_HUD_HIDE_RUPEES) == 0) {
                 // Rupee Icon
                 if (CVarGetInteger(CVAR_ENHANCEMENT("DynamicWalletIcon"), 0)) {
                     switch (CUR_UPG_VALUE(UPG_WALLET)) {
@@ -5586,7 +5595,8 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
                 }
             }
 
-            if (GameInteractor_Should(VB_RENDER_RUPEE_COUNTER, true)) {
+            if (GameInteractor_Should(VB_RENDER_RUPEE_COUNTER, true) &&
+                    (ModPause_GetHudHideMask(play) & SOH_PAUSE_HUD_HIDE_RUPEES) == 0) {
                 // Rupee Counter
                 gDPPipeSync(OVERLAY_DISP++);
 

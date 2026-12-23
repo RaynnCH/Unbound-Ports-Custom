@@ -1507,6 +1507,211 @@ static void KaleidoScope_DrawMapPageContents(PlayState* play, GraphicsContext* g
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Pause replacement services (soh/soh/ModApi/Pause/ModPause.h). A registered
+// mod replacement owns the interactive pause update/draw; these helpers let
+// it select and draw the vanilla pages flat (front face only, no cube) and
+// commit equips through the vanilla paths, so cursor/age/equip rules and
+// the Link preview stay host-side. Dispatch: KaleidoScope_DrawPages calls
+// the replacement's onDraw after the cursor-repeat head; KaleidoScope_Update
+// latches the session and offers input before START/B/save handling.
+// ---------------------------------------------------------------------------------------------------------------
+
+bool KaleidoScope_ModPauseSetPage(PlayState* play, int32_t page) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+
+    if (pauseCtx->state != 6 || page < PAUSE_ITEM || page > PAUSE_EQUIP) {
+        return false;
+    }
+    if (pauseCtx->pageIndex != page) {
+        pauseCtx->pageIndex = page;
+        pauseCtx->cursorSpecialPos = 0;
+        pauseCtx->namedItem = PAUSE_ITEM_NONE;
+        pauseCtx->nameDisplayTimer = 0;
+        for (int buttonIndex = 0; buttonIndex < ARRAY_COUNT(gSaveContext.buttonStatus); buttonIndex++) {
+            gSaveContext.buttonStatus[buttonIndex] = D_8082AB6C[page][buttonIndex];
+        }
+        if ((CVarGetInteger(CVAR_ENHANCEMENT("AssignableTunicsAndBoots"), 0) != 0) && (page == PAUSE_EQUIP)) {
+            gSaveContext.buttonStatus[1] = BTN_ENABLED;
+            gSaveContext.buttonStatus[2] = BTN_ENABLED;
+            gSaveContext.buttonStatus[3] = BTN_ENABLED;
+            gSaveContext.buttonStatus[5] = BTN_ENABLED;
+            gSaveContext.buttonStatus[6] = BTN_ENABLED;
+            gSaveContext.buttonStatus[7] = BTN_ENABLED;
+            gSaveContext.buttonStatus[8] = BTN_ENABLED;
+        }
+        gSaveContext.hudVisibilityMode = 0;
+        Interface_ChangeHudVisibilityMode(50);
+        KaleidoScope_ResetItemCycling();
+        KaleidoScope_SetDefaultCursor(play);
+        Interface_LoadActionLabelB(play, DO_ACTION_SAVE);
+    }
+    return true;
+}
+
+// Front-face matrix shared by every flat page: the item face's transform, so
+// page-local vertex coordinates land where the cube's front face would.
+static void KaleidoScope_ModPauseFrontMatrix(PlayState* play, GraphicsContext* gfxCtx) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+
+    KaleidoScope_SetView(pauseCtx, 0.0f, 0.0f, 64.0f);
+    OPEN_DISPS(gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA, G_CC_MODULATEIA);
+    Matrix_Translate(0.0f, (f32)WREG(2) / 100.0f, -(f32)WREG(3) / 100.0f, MTXMODE_NEW);
+    Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
+    Matrix_RotateX(-pauseCtx->unk_1F4 / 100.0f, MTXMODE_APPLY);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    CLOSE_DISPS(gfxCtx);
+}
+
+bool KaleidoScope_ModPauseDrawVanillaPage(PlayState* play, int32_t page) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    GraphicsContext* gfxCtx = play->state.gfxCtx;
+    Input* input = &play->state.input[0];
+
+    if (page < PAUSE_ITEM || page > PAUSE_EQUIP || pauseCtx->pageIndex != page) {
+        return false;
+    }
+    KaleidoScope_ModPauseFrontMatrix(play, gfxCtx);
+    if (page == PAUSE_ITEM) {
+        OPEN_DISPS(gfxCtx);
+        POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->itemPageVtx,
+                                                      sSelectItemTexs[gSaveContext.language]);
+        CLOSE_DISPS(gfxCtx);
+        KaleidoScope_DrawItemSelect(play);
+    } else if (page == PAUSE_EQUIP) {
+        OPEN_DISPS(gfxCtx);
+        POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->equipPageVtx,
+                                                      sEquipmentTexs[gSaveContext.language]);
+        CLOSE_DISPS(gfxCtx);
+        // A queued PauseEquipEquipment commit rides the vanilla draw,
+        // which owns age rules, toggle-off and custom equipment.
+        if (ModPause_ConsumePendingEquipmentEquip(play)) {
+            u16 savedPress = input->press.button;
+            input->press.button |= BTN_A;
+            KaleidoScope_DrawEquipment(play);
+            input->press.button = savedPress;
+        } else {
+            KaleidoScope_DrawEquipment(play);
+        }
+        if (pauseCtx->cursorSpecialPos == 0) {
+            KaleidoScope_DrawCursor(play, PAUSE_EQUIP);
+        }
+    } else if (page == PAUSE_QUEST) {
+        OPEN_DISPS(gfxCtx);
+        gDPSetTextureFilter(POLY_OPA_DISP++, G_TF_BILERP);
+        POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->questPageVtx,
+                                                      sQuestStatusTexs[gSaveContext.language]);
+        CLOSE_DISPS(gfxCtx);
+        KaleidoScope_DrawQuestStatus(play, gfxCtx);
+        if (pauseCtx->cursorSpecialPos == 0) {
+            KaleidoScope_DrawCursor(play, PAUSE_QUEST);
+        }
+    } else { // PAUSE_MAP
+        KaleidoScope_DrawMapPageContents(play, gfxCtx, true);
+    }
+    return true;
+}
+
+bool KaleidoScope_ModPauseDrawVanillaMapPage(PlayState* play, float scale, float transX, float transY,
+                                             SOHModPauseMapPinFunc drawPins, void* userData) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    GraphicsContext* gfxCtx = play->state.gfxCtx;
+
+    if (pauseCtx->pageIndex != PAUSE_MAP) {
+        return false;
+    }
+    if (pauseCtx->randoQuestMode) {
+        return KaleidoScope_ModPauseDrawVanillaPage(play, PAUSE_MAP);
+    }
+    // Page background stays fixed; only the map content zooms/pans, and the
+    // pin callback draws in that same transformed vertex space.
+    KaleidoScope_ModPauseFrontMatrix(play, gfxCtx);
+    OPEN_DISPS(gfxCtx);
+    POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapTexs[gSaveContext.language]);
+    Matrix_Translate(transX, transY, 0.0f, MTXMODE_APPLY);
+    Matrix_Scale(scale, scale, scale, MTXMODE_APPLY);
+    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+    CLOSE_DISPS(gfxCtx);
+
+    if (sInDungeonScene) {
+        KaleidoScope_DrawDungeonMapPage(play, gfxCtx, true);
+    } else {
+        KaleidoScope_DrawWorldMap(play, gfxCtx);
+    }
+    if (drawPins != NULL) {
+        drawPins(play, sInDungeonScene, userData);
+    }
+    return true;
+}
+
+bool KaleidoScope_ModPauseDrawInfoPanel(PlayState* play) {
+    KaleidoScope_SetView(&play->pauseCtx, 0.0f, 0.0f, 64.0f);
+    Gfx_SetupDL_42Opa(play->state.gfxCtx);
+    KaleidoScope_DrawInfoPanel(play);
+    return true;
+}
+
+bool KaleidoScope_ModPauseEquipItem(PlayState* play, uint8_t button, uint16_t item, uint16_t slot) {
+    static const u16 sButtonMasks[] = { 0, BTN_CLEFT, BTN_CDOWN, BTN_CRIGHT, BTN_DUP, BTN_DDOWN, BTN_DLEFT, BTN_DRIGHT };
+    PauseContext* pauseCtx = &play->pauseCtx;
+    Input* input = &play->state.input[0];
+    bool handled = false;
+    s16 animX = 0;
+    s16 animY = 0;
+
+    if (button < 1 || button > 7 || item == ITEM_NONE || item == ITEM_SOLD_OUT) {
+        return false;
+    }
+    GameInteractor_ExecuteOnKaleidoItemEquip(play, button, item, &handled);
+    if (handled) {
+        return true;
+    }
+    if (!GameInteractor_Should(VB_EQUIP_ITEM_TO_C_BUTTON, true, play, slot, item)) {
+        return false;
+    }
+    if (slot < 24 && pauseCtx->itemVtx != NULL) {
+        animX = pauseCtx->itemVtx[slot * 4].v.ob[0] * 10;
+        animY = pauseCtx->itemVtx[slot * 4].v.ob[1] * 10;
+    }
+    // KaleidoScope_SetupItemEquip reads the pressed button to pick its target.
+    u16 savedPress = input->press.button;
+    input->press.button |= sButtonMasks[button];
+    KaleidoScope_SetupItemEquip(play, item, slot, animX, animY);
+    input->press.button = savedPress;
+    return true;
+}
+
+void KaleidoScope_ModPauseClose(PlayState* play) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+
+    Interface_SetDoAction(play, DO_ACTION_NONE);
+    pauseCtx->state = 0x12;
+    WREG(2) = -6240;
+    func_800F64E0(0);
+}
+
+bool KaleidoScope_ModPauseRequestSavePrompt(PlayState* play) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+
+    // The exact B-button transition from KaleidoScope_Update state 6.
+    pauseCtx->mode = 0;
+    pauseCtx->promptChoice = 0;
+    Audio_PlaySfxGeneral(NA_SE_SY_DECIDE, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                         &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+    gSaveContext.buttonStatus[0] = gSaveContext.buttonStatus[1] = gSaveContext.buttonStatus[2] =
+        gSaveContext.buttonStatus[3] = BTN_DISABLED;
+    gSaveContext.buttonStatus[4] = BTN_ENABLED;
+    gSaveContext.buttonStatus[5] = gSaveContext.buttonStatus[6] = gSaveContext.buttonStatus[7] =
+        gSaveContext.buttonStatus[8] = BTN_DISABLED;
+    gSaveContext.hudVisibilityMode = 0;
+    Interface_ChangeHudVisibilityMode(50);
+    pauseCtx->unk_1EC = 0;
+    pauseCtx->state = 7;
+    return true;
+}
+
 void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
     static Color_RGB8 D_8082ACF4[12] = {
         { 0, 0, 0 }, { 0, 0, 0 },     { 0, 0, 0 },    { 0, 0, 0 }, { 255, 255, 0 }, { 0, 0, 0 },
@@ -1673,6 +1878,14 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
             } else {
                 D_8082AD50 = 0;
             }
+        }
+
+        // Pause replacement: flat pages + mod chrome instead of the cube.
+        // The head above (cursor colour, stick/D-pad repeat gating) still ran.
+        // goto, not return: OPEN_DISPS/CLOSE_DISPS braces must pair textually.
+        if (ModPause_IsReplacementActive(play)) {
+            ModPause_DrawReplacement(play);
+            goto modPauseDone;
         }
 
         if (pauseCtx->pageIndex) { // pageIndex != PAUSE_ITEM
@@ -1923,6 +2136,7 @@ void KaleidoScope_DrawPages(PlayState* play, GraphicsContext* gfxCtx) {
         }
     }
 
+modPauseDone:
     CLOSE_DISPS(gfxCtx);
     FrameInterpolation_RecordCloseChild();
 }
@@ -3586,7 +3800,7 @@ void KaleidoScope_Draw(PlayState* play) {
 
         KaleidoScope_SetView(pauseCtx, 0.0f, 0.0f, 64.0f);
 
-        if (!((pauseCtx->state >= 8) && (pauseCtx->state <= 0x11))) {
+        if (!((pauseCtx->state >= 8) && (pauseCtx->state <= 0x11)) && !ModPause_IsReplacementActive(play)) {
             KaleidoScope_DrawInfoPanel(play);
         }
     }
@@ -3928,6 +4142,8 @@ void KaleidoScope_Update(PlayState* play) {
     s16 stepA;
     s32 pad;
 
+    ModPause_OnKaleidoUpdate(play);
+
     if ((R_PAUSE_MENU_MODE >= 3) && (((pauseCtx->state >= 4) && (pauseCtx->state <= 7)) ||
                                      ((pauseCtx->state >= 0xA) && (pauseCtx->state <= 0x12)))) {
 
@@ -3935,7 +4151,10 @@ void KaleidoScope_Update(PlayState* play) {
             pauseCtx->stickRelX = input->rel.stick_x;
             pauseCtx->stickRelY = input->rel.stick_y;
             KaleidoScope_UpdateCursorSize(&play->pauseCtx);
-            KaleidoScope_HandlePageToggles(pauseCtx, input);
+            // A pause replacement owns tab/page switching (L/R included).
+            if (!ModPause_IsReplacementActive(play)) {
+                KaleidoScope_HandlePageToggles(pauseCtx, input);
+            }
         } else if ((pauseCtx->pageIndex == PAUSE_QUEST) && ((pauseCtx->unk_1E4 < 3) || (pauseCtx->unk_1E4 == 5))) {
             KaleidoScope_UpdateCursorSize(&play->pauseCtx);
         }
@@ -4339,6 +4558,9 @@ void KaleidoScope_Update(PlayState* play) {
         case 6:
             switch (pauseCtx->unk_1E4) {
                 case 0: {
+                    if (ModPause_OnKaleidoInput(play, input)) {
+                        break;
+                    }
                     bool modInputHandled = false;
                     GameInteractor_ExecuteOnKaleidoInput(play, input, &modInputHandled);
                     if (modInputHandled) {
@@ -4487,6 +4709,9 @@ void KaleidoScope_Update(PlayState* play) {
             break;
 
         case 7:
+            if ((pauseCtx->unk_1EC == 1 || pauseCtx->unk_1EC == 4) && ModPause_OnKaleidoInput(play, input)) {
+                break;
+            }
             if (GameInteractor_Should(VB_LOAD_SAVE_MENU, 1, play)) {
                 switch (pauseCtx->unk_1EC) {
                     case 0:

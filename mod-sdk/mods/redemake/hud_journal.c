@@ -504,9 +504,14 @@ static const SideQuest kSide[] = {
 static bool JournalIndonesian(void) {
     int32_t mode = CVarGetInteger(CVAR_JOURNAL_LANG, 2);
     if (mode == 2) {
-        /* Host language CVar; value 5 = Indonesian in 933's setting. If the
-         * host renumbers languages this must move to a host query (debt). */
-        return CVarGetInteger("gSettings.Languages", 0) == 5;
+        /* Follow the game language: Indonesian is a registered mod
+         * language (redemake.c), asked for by key, never by setting
+         * value. On a host without the query, follow means English. */
+        if (sApi != NULL && SOH_MOD_API_HAS(sApi, GetSelectedLanguageKey)) {
+            const char* key = sApi->GetSelectedLanguageKey();
+            return key != NULL && strcmp(key, "ind") == 0;
+        }
+        return false;
     }
     return mode == 1;
 }
@@ -705,22 +710,34 @@ static bool ShowContextPrompt(int action) {
            action != DO_ACTION_PUTAWAY && action < DO_ACTION_MAX;
 }
 
-/* Prompt pill: button disc + label. The glyph letter is the N64 button;
- * following the live physical binding (933 Auto HUD) needs a host binding
- * read API (debt list) -- the gamepad service only reads raw pads. */
+/* Prompt pill: button disc + label. The glyph follows the live physical
+ * binding (933 Auto HUD) through the host binding-label read; on a host
+ * without it, or with nothing bound, it falls back to the N64 button. */
 static void DrawPromptPill(PlayState* play, int16_t cx, int16_t cy, char button, const char* label, uint8_t alpha) {
+    char btn[2] = { button, '\0' };
+    char binding[24];
+    const char* glyph = btn;
+    if (sApi != NULL && SOH_MOD_API_HAS(sApi, GetBindingLabel) &&
+        sApi->GetBindingLabel(button == 'A' ? BTN_A : BTN_B, SOH_BINDING_FAMILY_AUTO, binding, sizeof(binding)) &&
+        binding[0] != '\0') {
+        glyph = binding;
+    }
+    int16_t glyphW = TextWidth(glyph, 2);
+    int16_t discR = (int16_t)(glyphW / 2 + 3);
+    if (discR < 6) {
+        discR = 6;
+    }
     int16_t labelW = TextWidth(label, 2);
-    int16_t w = (int16_t)(labelW + 30);
+    int16_t w = (int16_t)(labelW + discR * 2 + 18);
     int16_t x = (int16_t)(cx - w / 2);
     int16_t y = (int16_t)(cy - 9);
     Panel(play, x, y, w, 18, alpha);
     Rgba disc = (button == 'A') ? (Rgba){ 60, 140, 220, alpha } : (Rgba){ 90, 180, 90, alpha };
-    Disc(play, (int16_t)(x + 11), cy, 6, disc);
-    char btn[2] = { button, '\0' };
+    Disc(play, (int16_t)(x + 5 + discR), cy, discR, disc);
     Rgba tc = kText;
     tc.a = alpha;
-    DrawText(play, btn, (int16_t)(x + 8), (int16_t)(cy - 5), 2, tc);
-    DrawText(play, label, (int16_t)(x + 22), (int16_t)(cy - 5), 2, tc);
+    DrawText(play, glyph, (int16_t)(x + 5 + discR - glyphW / 2), (int16_t)(cy - 5), 2, tc);
+    DrawText(play, label, (int16_t)(x + 10 + discR * 2), (int16_t)(cy - 5), 2, tc);
 }
 
 static void DrawHudRemake(PlayState* play) {
@@ -1274,6 +1291,10 @@ static void OnPlayerUpdate_HudJournal(void) {
  * touch utility -- none reachable from a mod today); while open, D-Pad
  * navigates and B closes, consuming the input so vanilla pause stays put. */
 static void OnKaleidoInput_HudJournal(PlayState* play, Input* input, bool* handled) {
+    if (CVarGetInteger("gMods.ReDemake.TabbedPause", 0) != 0 &&
+        CVarGetInteger(CVAR_MASTER, 1) != 0) {
+        return; /* pause_map.c drives the Journal tab through the wrappers below */
+    }
     if (!JournalOn() || !JournalUsable() || play->pauseCtx.state != 6) {
         sJournalOpen = false;
         return;
@@ -1310,6 +1331,62 @@ static void OnKaleidoInput_HudJournal(PlayState* play, Input* input, bool* handl
         }
         CarouselSfx();
     }
+}
+
+/* Touch utility bar (touch.c) opens the Journal directly, like 933.
+ * Returns false when the Journal feature is off/unusable so the caller
+ * can fall back to the pause Map page instead of a dead button. */
+bool RedemakeJournal_OpenFromUtility(void) {
+    if (!JournalOn() || !JournalUsable()) {
+        return false;
+    }
+    sJournalOpen = true;
+    sJournalSel = 0;
+    return true;
+}
+/* Wrappers for the tabbed pause (pause_map.c): the Journal is its fifth
+ * tab there instead of the D-Up overlay above. */
+bool RedemakeJournal_IsEnabled(void) {
+    return JournalOn() && JournalUsable();
+}
+void RedemakeJournal_SetOpen(bool open) {
+    sJournalOpen = open && RedemakeJournal_IsEnabled();
+    if (open) {
+        sJournalSel = 0;
+    }
+}
+bool RedemakeJournal_IsOpen(void) {
+    return sJournalOpen;
+}
+/* D-Pad navigation while the Journal tab is shown; true = consumed.
+ * B is left to the caller (it leaves the tab / opens the save prompt). */
+bool RedemakeJournal_HandleNav(PlayState* play, Input* input) {
+    (void)play;
+    if (!sJournalOpen) {
+        return false;
+    }
+    if (CHECK_BTN_ANY(input->press.button, BTN_DLEFT)) {
+        sJournalTab = (sJournalTab + 2) % 3;
+        sJournalSel = 0;
+    } else if (CHECK_BTN_ANY(input->press.button, BTN_DRIGHT)) {
+        sJournalTab = (sJournalTab + 1) % 3;
+        sJournalSel = 0;
+    } else if (CHECK_BTN_ANY(input->press.button, BTN_DDOWN)) {
+        if (sJournalSel < JournalRowCount() - 1) {
+            sJournalSel++;
+        }
+    } else if (CHECK_BTN_ANY(input->press.button, BTN_DUP)) {
+        if (sJournalSel > 0) {
+            sJournalSel--;
+        }
+    } else {
+        return false;
+    }
+    CarouselSfx();
+    return true;
+}
+void RedemakeJournal_DrawPanel(PlayState* play) {
+    DrawJournalPanel(play);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1408,17 +1485,26 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
 /*    z_parameter.c/z_message_PAL.c. A mod can only draw over them.    */
 /*    Shape: VB_INTERFACE_DRAW_ELEMENT(element, bool* draw) or         */
 /*    OnInterfaceResolveElementVisibility.                             */
-/* 3. Binding read API: physical button/key bound to an N64 mask,      */
-/*    button-family/look, conflict detection (933 Auto HUD follows     */
-/*    live bindings incl. swaps). GetGamepadButtons reads raw pads     */
-/*    only, past the mapper, and says nothing about touch/keyboard.    */
-/*    Shape: GetBindingLabel(mask, family, buf) + GetBindingConflicts. */
+/* 3. Binding read API: DONE in host (GetBindingLabel(mask, family,    */
+/*    buf, capacity) + GetBindingConflicts; gamepad, then touch slot,  */
+/*    then keyboard/mouse). The prompt pill above uses it; the rest    */
+/*    of the HUD still draws static glyphs until it is rewired.        */
 /* 4. Touch layout/input hook: register a touch style (ReDemake =      */
 /*    GameCube base + Aim/Map/Journal/Navi utility buttons), Edit      */
 /*    Layout add/remove/resize/drag + persistence, utility-button      */
 /*    events into the mod, touch rects for capsule/journal/quick-      */
 /*    select ring + size slider drag. Today touch is host Java/C++     */
 /*    with styles 0-3 only; a mod gets no touch events at all.         */
+/* 3. Binding read API: physical button/key bound to an N64 mask,      */
+/*    button-family/look, conflict detection (933 Auto HUD follows     */
+/*    live bindings incl. swaps). GetGamepadButtons reads raw pads     */
+/*    only, past the mapper, and says nothing about touch/keyboard.    */
+/*    Shape: GetBindingLabel(mask, family, buf) + GetBindingConflicts. */
+/* 4. Touch rects for capsule/journal/quick-select ring + size slider  */
+/*    drag. The generic RegisterTouchStyle/RegisterTouchAction host    */
+/*    hook now exists (touch.c registers the ReDemake style, Edit      */
+/*    Layout and Aim/Map/Journal/Navi utility actions through it);     */
+/*    what remains is reading back live control rects for overlays.    */
 /* 5. Pause replacement/theme hook: tabbed pause utuh (Collection/     */
 /*    Equipment/Items/Map/Journal tab bar, page request like           */
 /*    KaleidoScope_RequestPage, tap-to-equip hit zones, OK/Back        */
@@ -1430,20 +1516,19 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
 /* 6. Song menu service: open/close/is-open for the host               */
 /*    OcarinaSongMenu so the Songs capsule is tappable, plus ocarina   */
 /*    state (playing/performing/notes) for the staff overlay.          */
-/* 7. Camera FOV + aim-move hooks: OnCameraResolveView gets eye/at/up  */
-/*    but not fov (933 aim FOV 60, zoom/transition in z_camera.c),     */
-/*    and no player move-speed scale hook (933 aim speed 0.5x,         */
-/*    strafe-while-aiming in z_player.c). Shape: fov pointer in the    */
-/*    resolve-view hook + OnPlayerResolveMotionScale already exists    */
-/*    for kinds -- needs an aim kind or a generic speed kind.          */
+/* 7. Camera FOV + aim-move hooks: DONE in host for the QoL module     */
+/*    (OnCameraResolveFreeAim carries shoulder/distScale/fov/          */
+/*    transitionSpeed; OnPlayerResolveAimDirection rewrites the aim;   */
+/*    walk-while-aiming rides the first-person VBs). This module's     */
+/*    own aim still uses OnCameraResolveView until the two aim         */
+/*    implementations are merged into one.                              */
 /* 8. World-freeze for carousel: RequestTimeControl(0) stops actors    */
 /*    except Link/projectiles; 933 freezes the whole play update.      */
 /*    Shape: RequestWorldFreeze(owner) honoured by Play_Update.        */
 /* 9. Item assign/age service: host ItemAssign_Assign/EnsureFocus and  */
 /*    the item-age usability table (933 RemakeControls). Mod writes    */
 /*    cButtonSlots/buttonItems directly and approximates age rules.    */
-/* 10. Language query: current UI language enum for "follow game"      */
-/*     (Journal EN/ID); today this module guesses a CVar value.        */
-/*     Pairs with the language-slot/bulk-override hook for selectable  */
-/*     Indonesian dialog text.                                         */
+/* 10. (Resolved) Language query + selectable Indonesian: the host     */
+/*     RegisterLanguage/GetSelectedLanguageKey services; see           */
+/*     redemake.c and JournalIndonesian above.                         */
 /* ------------------------------------------------------------------ */

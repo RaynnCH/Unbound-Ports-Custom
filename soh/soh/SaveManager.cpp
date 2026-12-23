@@ -29,6 +29,7 @@
 #include "soh/util.h"
 #include "Enhancements/randomizer/hint.h"
 #include "soh/Enhancements/randomizer/settings.h"
+#include "soh/ModApi/Languages/ModLanguages.h"
 #include "soh/ModApi/RandoOptions/RandoOptions.h"
 #include "ResourceManagerHelpers.h"
 #include "soh/SohGui/SohGui.hpp"
@@ -637,6 +638,9 @@ void SaveManager::Init() {
                 LoadData("audioSetting", gSaveContext.audioSetting);
                 LoadData("zTargetSetting", gSaveContext.zTargetSetting);
                 LoadData("language", gSaveContext.language);
+                if (gSaveContext.language >= LANGUAGE_MAX) {
+                    gSaveContext.language = LANGUAGE_ENG;
+                }
                 break;
             default:
                 SPDLOG_WARN("Global save has no version or an unrecognized one. We are reconstructing it.");
@@ -1612,7 +1616,9 @@ int SaveManager::GetSaveSectionID(std::string& sectionName) {
 void SaveManager::CreateDefaultGlobal() {
     gSaveContext.audioSetting = 0;
     gSaveContext.zTargetSetting = 0;
-    gSaveContext.language = CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG);
+    // A mod language setting (>= LANGUAGE_MAX) is stored as its base
+    // language; the setting itself lives only in the CVar.
+    gSaveContext.language = ModLanguages_ResolveSetting(CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG));
 
     SaveGlobal();
 }
@@ -2975,7 +2981,8 @@ void SaveManager::ConvertFromUnversioned() {
     gSaveContext.zTargetSetting = data[SRAM_HEADER_ZTARGET] & 1;
     gSaveContext.language = data[SRAM_HEADER_LANGUAGE];
     if (gSaveContext.language >= LANGUAGE_MAX) {
-        gSaveContext.language = CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG);
+        gSaveContext.language =
+            ModLanguages_ResolveSetting(CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG));
     }
     SaveGlobal();
 

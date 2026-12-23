@@ -11,32 +11,34 @@
 // (gMods.ReDemake.Enabled, default on) stay owned by redemake.c; every
 // feature here is gated on master && its own gMods.ReDemake.* CVar.
 //
-// What is pure mod today (host wt-host as of 2026-12-23):
+// Host support (generic hooks/services, implemented in the host; this file
+// still loads and stays inert feature-by-feature on an older host):
 //   - PickupMagnet:      OnActorUpdate for ACTOR_EN_ITEM00. 1:1 port.
 //   - FasterSpinCharge:  OnPlayerUpdate. 1:1 port.
 //   - KingZora1pt0:      VB_GIVE_EYEBALL_FROG_EARLY + VB_KING_ZORA_1PT0_TIMER
-//                        exist in the host. The remaining 1.0 talk/attention
-//                        behaviour needs VB_KING_ZORA_1PT0 + the z_en_kz.c
-//                        call sites from wt-qol 46737d2 (see below).
+//                        + VB_KING_ZORA_1PT0 (talk/attention) in the host;
+//                        the last is compiled in via the manifest definition
+//                        REDEMAKE_HOST_VB_KING_ZORA_1PT0.
 //   - ThirdPersonAim:    toggles/sliders, VB_CHANGE_AIMING_CAMERA,
 //                        VB_PLAYER_AIM_WITH_LEFT_STICK,
 //                        VB_PLAYER_FIRST_PERSON_DECELERATE / _ALIGN_YAW
 //                        (walk-while-aiming), converge math, ammo/score and
-//                        the reticle are mod-side. The camera itself and the
-//                        aim-direction rewrite need two generic host hooks
-//                        (see below); until the host has them the feature is
-//                        inert (widgets shown, nothing hooked into gameplay)
-//                        instead of half-working.
-//   - StreamedMusic:     needs one generic host VB + the streamed-sequence
-//                        registry in the host audio loader (see below). The
-//                        source has no toggle (always-on bugfix); here it is
-//                        a toggle defaulting on, per the per-feature rule.
+//                        the reticle are mod-side; the camera and the
+//                        aim-direction rewrite use OnCameraResolveFreeAim +
+//                        OnPlayerResolveAimDirection (detected at init; inert
+//                        without them instead of half-working).
+//   - StreamedMusic:     VB_AUDIO_SPLIT_BGM_CHANNELS + the host's
+//                        streamed-sequence registry; compiled in via the
+//                        manifest definition
+//                        REDEMAKE_HOST_VB_AUDIO_SPLIT_BGM_CHANNELS. The source
+//                        has no toggle (always-on bugfix); here it is a
+//                        toggle defaulting on, per the per-feature rule.
 //   - RemakeGamepadPreset: UI (CUSTOM widget + ModUI buttons/modal) and the
-//                        CVar writes are mod-side. Writing SDL gamepad
-//                        mappings needs a generic host service (see below);
-//                        the buttons report that until the host publishes it.
+//                        CVar writes are mod-side; writing SDL gamepad
+//                        mappings goes through the host.gamepad.* services,
+//                        looked up at click time.
 //
-// Generic host additions this file is written against (exact spec):
+// The generic host additions, as implemented (kept as the exact spec):
 //
 // 1. Hook OnCameraResolveFreeAim
 //      DEFINE_HOOK(OnCameraResolveFreeAim,
@@ -78,8 +80,8 @@
 // 3. Vanilla behaviour VB_KING_ZORA_1PT0 (append before VB_MOD_BASE in
 //    GIVanillaBehavior.h, no args, default false) plus the three
 //    GameInteractor_Should(VB_KING_ZORA_1PT0, ...) call sites in
-//    ovl_En_Kz/z_en_kz.c from wt-qol 46737d2, verbatim. Then build this
-//    file with -DREDEMAKE_HOST_VB_KING_ZORA_1PT0.
+//    ovl_En_Kz/z_en_kz.c from wt-qol 46737d2, verbatim. Compiled in via the
+//    manifest definition REDEMAKE_HOST_VB_KING_ZORA_1PT0.
 //
 // 4. Vanilla behaviour VB_AUDIO_SPLIT_BGM_CHANNELS (append before
 //    VB_MOD_BASE, default true, args: int32_t playerIdx, int32_t seqId,
@@ -94,7 +96,8 @@
 //        asks GameInteractor_Should(VB_AUDIO_SPLIT_BGM_CHANNELS, true,
 //        bgmPlayers[i], seqPlayers[bgmPlayers[i]].seqId, isStreamed,
 //        &channelBits); a false answer zeroes channelBits (unstop all).
-//    Then build this file with -DREDEMAKE_HOST_VB_AUDIO_SPLIT_BGM_CHANNELS.
+//    Compiled in via the manifest definition
+//    REDEMAKE_HOST_VB_AUDIO_SPLIT_BGM_CHANNELS.
 //
 // 5. Host services for gamepad mappings (PublishService, looked up at click
 //    time so this file compiles and loads on today's host):
@@ -383,7 +386,7 @@ static void OnPlayerUpdateSpinCharge(void) {
 // built-ins, so registering the same VBs here gives this toggle the final
 // say when it is on; the onChange sync keeps the host CVar (and its menu
 // checkbox, still labelled "Early Eyeball Frog") in step when toggled here.
-// The talk/attention part needs VB_KING_ZORA_1PT0 in the host (spec item 3).
+// The talk/attention part answers VB_KING_ZORA_1PT0 (spec item 3).
 // ---------------------------------------------------------------------------
 
 // EnKz layout from ovl_En_Kz/z_en_kz.h; replicated to avoid including the
@@ -427,8 +430,8 @@ static void VbKingZora1pt0(bool* should, va_list args) {
 // A streamed track is one note held for the whole song: once its channel is
 // stopped by the BGM channel split, nothing issues the note again. The fix
 // is to never split a streamed sequence. That decision point is inside
-// Audio_SplitBgmChannels, so it needs the host VB (spec item 4); there is no
-// mod-side interception point today (raising channel notePriority from the
+// Audio_SplitBgmChannels, so it answers the host VB (spec item 4); there is
+// no mod-side interception point (raising channel notePriority from the
 // game thread would race the audio thread and distort voice allocation).
 // ---------------------------------------------------------------------------
 
@@ -1063,15 +1066,8 @@ static void OnInterfaceDrawEndReticle(PlayState* play) {
 // services from spec item 5, looked up at click time.
 // ---------------------------------------------------------------------------
 
-#define SOH_GAMEPAD_BINDING_CLEAR_ONLY 1u
-
-typedef struct {
-    uint32_t button;      // N64/custom button bitmask (BTN_*)
-    int32_t sdlButton;    // SDL_GameControllerButton, or -1
-    int32_t sdlAxis;      // SDL_GameControllerAxis, or -1
-    int32_t axisDirection; // +1 / -1 for axis bindings
-    uint32_t flags;       // SOH_GAMEPAD_BINDING_*
-} SOHGamepadBinding;
+// SOHGamepadBinding + SOH_GAMEPAD_BINDING_CLEAR_ONLY come from the host
+// header (ModApi/ModGamepad/ModGamepad.h, via ModApi.h).
 
 typedef bool (*SOHApplyGamepadBindingsFunc)(uint8_t port, const SOHGamepadBinding* bindings, uint32_t count);
 typedef int32_t (*SOHGetSdlButtonFunc)(uint8_t port, uint32_t button);

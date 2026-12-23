@@ -122,6 +122,8 @@ static int sAimingGraceFrames = 0;
 #include "Enhancements/game-interactor/GameInteractor.h"
 #include "EmbedderBridge.h"
 #include "ModApi/ModApi.h"
+#include "ModApi/Resolution/Resolution.h"
+#include "Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "ModApi/ModArchiveOrder.h"
 #include "ModApi/ModStore/ModStore.h"
 #include "ModApi/ModDialogs/ModDialogs.h"
@@ -2477,7 +2479,14 @@ void RunCommands(Gfx* Commands, int time, int step, int denom, int count) {
         std::unordered_map<Mtx*, MtxF> mtx_replacements =
             (time == denom) ? std::unordered_map<Mtx*, MtxF>() : FrameInterpolation_Interpolate((float)time / denom);
         intp->mInterpolationT = (float)time / denom;
-        wnd->DrawAndRunGraphicsCommands(Commands, mtx_replacements);
+        const bool rendered = wnd->DrawAndRunGraphicsCommands(Commands, mtx_replacements);
+        if (rendered) {
+            // Mods see the presented frame (dynamic resolution and the
+            // like), then the host applies any resolution claim they made.
+            Resolution_NoteRenderFrame(ImGui::GetIO().DeltaTime);
+            GameInteractor_ExecuteOnRenderFrameUpdate(ImGui::GetIO().DeltaTime);
+            Resolution_Apply();
+        }
         intp->mInterpolationIndex++;
     }
     ImGui::PopStyleColor();

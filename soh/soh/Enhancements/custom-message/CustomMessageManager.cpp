@@ -117,6 +117,9 @@ typedef struct {
 extern "C" MessageTableEntry* sNesMessageEntryTablePtr;
 extern "C" MessageTableEntry* sGerMessageEntryTablePtr;
 extern "C" MessageTableEntry* sFraMessageEntryTablePtr;
+// Declared with the local MessageTableEntry typedef above (identical
+// layout to message_data_static.h, which this file cannot also include).
+extern "C" MessageTableEntry* OTRMessage_GetSelectedDynamicTable(int32_t* baseLanguageOut);
 
 CustomMessage CustomMessage::LoadVanillaMessageTableEntry(uint16_t textId) {
     MessageTableEntry* msgEntry = sNesMessageEntryTablePtr;
@@ -127,17 +130,35 @@ CustomMessage CustomMessage::LoadVanillaMessageTableEntry(uint16_t textId) {
     } else if (gSaveContext.language == LANGUAGE_FRA) {
         msgEntry = sFraMessageEntryTablePtr;
     }
-    while (msgEntry->textId != 0xFFFF) {
-        if (msgEntry->textId == bufferId) {
-            TextBoxPosition position = static_cast<TextBoxPosition>(msgEntry->typePos & 0xF);
-            TextBoxType type = static_cast<TextBoxType>(msgEntry->typePos >> 4);
-            // uint8_t icon = msgEntry->segment[1];
-            std::string message = std::string(msgEntry->segment, msgEntry->msgSize);
-            msg = CustomMessage(message, type, position);
-            // msg.Format(static_cast<ItemID>(icon));
-            return msg;
+    // A selected mod language layers on its base language: try its table
+    // first, then fall back per id to the base table.
+    int32_t baseLanguage = LANGUAGE_ENG;
+    MessageTableEntry* dynamicEntry = OTRMessage_GetSelectedDynamicTable(&baseLanguage);
+    MessageTableEntry* baseEntry = msgEntry;
+    if (dynamicEntry != nullptr) {
+        baseEntry = baseLanguage == LANGUAGE_GER   ? sGerMessageEntryTablePtr
+                    : baseLanguage == LANGUAGE_FRA ? sFraMessageEntryTablePtr
+                                                   : sNesMessageEntryTablePtr;
+        msgEntry = dynamicEntry;
+    }
+    for (int attempt = 0; attempt < 2; attempt++) {
+        MessageTableEntry* entry = msgEntry;
+        while (entry != nullptr && entry->textId != 0xFFFF) {
+            if (entry->textId == bufferId) {
+                TextBoxPosition position = static_cast<TextBoxPosition>(entry->typePos & 0xF);
+                TextBoxType type = static_cast<TextBoxType>(entry->typePos >> 4);
+                // uint8_t icon = entry->segment[1];
+                std::string message = std::string(entry->segment, entry->msgSize);
+                msg = CustomMessage(message, type, position);
+                // msg.Format(static_cast<ItemID>(icon));
+                return msg;
+            }
+            entry++;
         }
-        msgEntry++;
+        if (dynamicEntry == nullptr || msgEntry != dynamicEntry || baseEntry == nullptr) {
+            break;
+        }
+        msgEntry = baseEntry;
     }
     return CustomMessage();
 }
@@ -160,6 +181,10 @@ const std::string CustomMessage::GetForCurrentLanguage(MessageFormat format) con
 }
 
 const std::string CustomMessage::GetForLanguage(uint8_t language, MessageFormat format) const {
+    // A mod language setting (>= LANGUAGE_MAX) has no slot here; English.
+    if (language >= messages.size()) {
+        language = LANGUAGE_ENG;
+    }
     std::string output = !messages[language].starts_with(TODO_TRANSLATE) ? messages[language] : messages[LANGUAGE_ENG];
     ProcessMessageFormat(output, format);
     return output;

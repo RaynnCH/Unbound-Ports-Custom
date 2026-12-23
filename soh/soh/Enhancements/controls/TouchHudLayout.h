@@ -38,7 +38,20 @@ struct Control {
     int slot,stick;
     Bounds bounds;
     float cx=0,cy=0,dx=0,dy=0;
+    std::string customAction; // mod action key to dispatch, empty = host mask
+    bool fixed=false;         // layout editor cannot hide it
+    bool utility=false;       // utility-bar segment styling
 };
+// A mod-defined control (ModApi/Touch/ModTouch.h is the ABI; flag values
+// must stay in sync with SOH_TOUCH_ANCHOR_*/SOH_TOUCH_FLAG_* there).
+struct CustomControl {
+    std::string key,label,customAction;
+    int action=0,slot=-1,stick=-1;
+    float x=0,y=0,w=0,h=0;
+    uint32_t color=0,flags=0;
+};
+constexpr uint32_t CustomAnchorLeft=1u<<0,CustomAnchorRight=1u<<1,CustomAnchorTop=1u<<2,
+                   CustomAnchorBottom=1u<<3,CustomUtility=1u<<4,CustomFixed=1u<<5;
 inline bool DpadDirection(const std::string& key) { return key=="du"||key=="dd"||key=="dl"||key=="dr"; }
 inline float ResizedScale(float original,float w,float h,float requestedW,float requestedH) {
     if(!std::isfinite(original)||!std::isfinite(requestedW)||!std::isfinite(requestedH)||w<=0||h<=0) return 1;
@@ -50,8 +63,19 @@ struct Layout {
     Control* find(const std::string& key) { for(auto& c:controls) if(c.key==key) return &c; return nullptr; }
     void build(int style,float w,float h,std::array<float,4> safe,float scale,int state,bool editing,
                bool shown,const Placement& placement,const std::array<int32_t,BindingCount>& bindings) {
+        build(style,w,h,safe,scale,state,editing,shown,placement,bindings,nullptr,style,false);
+    }
+    // custom != nullptr: a registered mod style. inherit builds the base
+    // host layout first and applies custom controls as additions/overrides
+    // by key; otherwise the custom list is the whole layout.
+    void build(int style,float w,float h,std::array<float,4> safe,float scale,int state,bool editing,
+               bool shown,const Placement& placement,const std::array<int32_t,BindingCount>& bindings,
+               const std::vector<CustomControl>* custom,int baseStyle,bool inherit) {
         controls.clear(); width=w; height=h;
-        if(style<1||style>3||w<=0||h<=0) return;
+        const bool customOnly=custom!=nullptr&&!inherit;
+        if(w<=0||h<=0) return;
+        if(custom==nullptr&&(style<1||style>3)) return;
+        style=custom!=nullptr?std::clamp(baseStyle,1,3):style;
         unit=std::clamp(scale,.75f,1.5f)*std::clamp(h/390.f,.82f,1.35f);
         left=safe[0]+(style==3?16:12)*unit; top=safe[1]+(style==3?16:12)*unit;
         right=safe[2]+(style==3?16:12)*unit; bottom=safe[3]+(style==3?16:12)*unit;
@@ -74,7 +98,39 @@ struct Layout {
             controls.push_back({key,label,mask,color,slot,stick,{cx-ww/2,cy-hh/2,ww,hh},cx,cy});
         };
         auto face=[&](const char* key,const char* label,float x,float y,float size,uint32_t color){add(key,label,x,y,size,size,color);};
-        if(shown||editing) {
+        auto addCustom=[&](const CustomControl& c) {
+            uint32_t mask=0; int slot=c.slot; std::string label=c.label;
+            int binding=-1;
+            for(int i=0;i<BindingCount;i++) if(c.key==Keys[i]) binding=i;
+            if(binding>=0&&c.customAction.empty()) {
+                const int action=bindings[binding];
+                if(action==Disabled&&!editing) return;
+                mask=ActionMask(action,state&64);
+                if(slot<0) slot=ActionSlot(action);
+                if(c.key=="fairy"&&action!=Navi) label="Item";
+            } else if(c.customAction.empty()&&c.action>0) {
+                mask=ActionMask(c.action,state&64);
+                if(slot<0) slot=ActionSlot(c.action);
+            }
+            auto p=placement.positions.find(c.key);
+            if(style==3&&DpadDirection(c.key)) p=placement.positions.end();
+            float sc=p==placement.positions.end()?1:p->second[2];
+            float ww=std::min(c.w*unit*sc,w-left-right),hh=std::min(c.h*unit*sc,h-top-bottom);
+            float cx,cy;
+            if(p!=placement.positions.end()) { cx=p->second[0]*w; cy=p->second[1]*h; }
+            else {
+                cx=(c.flags&CustomAnchorRight)?w-safe[2]-c.x*unit:(c.flags&CustomAnchorLeft)?safe[0]+c.x*unit:c.x*w;
+                cy=(c.flags&CustomAnchorBottom)?h-safe[3]-c.y*unit:(c.flags&CustomAnchorTop)?safe[1]+c.y*unit:c.y*h;
+            }
+            cx=std::clamp(cx,left+ww/2,w-right-ww/2);
+            cy=std::clamp(cy,top+hh/2,h-bottom-hh/2);
+            Control control{c.key,label,mask,c.color?c.color:gray,slot,c.stick,{cx-ww/2,cy-hh/2,ww,hh},cx,cy};
+            control.customAction=c.customAction;
+            control.fixed=(c.flags&CustomFixed)!=0||c.key=="settings"||c.key=="eye";
+            control.utility=(c.flags&CustomUtility)!=0;
+            controls.push_back(control);
+        };
+        if((shown||editing)&&!customOnly) {
             if(style==1) {
                 face("a","A",.79,.80,52,0x346bcc);face("b","B",.70,.69,44,0x38a05f);
                 // Keep the whole diamond inside the safe area. Independent
@@ -125,6 +181,23 @@ struct Layout {
             }
             add("move","Move",style==3?(left+75*unit)/w:.15f,style==3?(h-bottom-75*unit)/h:.80f,style==3?150:132,style==3?150:132,gray,0);
             if(style!=1||editing||(state&16)) add("look","Look",style==3?.62f:.59f,style==3?.62f:.69f,style==3?150:120,style==3?150:120,gray,1);
+        }
+        if(custom!=nullptr&&(shown||editing)) {
+            for(const auto& c:*custom) {
+                if(c.key=="eye") continue; // guaranteed below, exactly once
+                // Override by key: an inherited host control is replaced.
+                controls.erase(std::remove_if(controls.begin(),controls.end(),
+                    [&](const Control& existing){return existing.key==c.key;}),controls.end());
+                addCustom(c);
+            }
+            // A mod layout can never trap the player: settings + eye exist
+            // even when the definition omitted them.
+            if(customOnly&&!find("settings")) add("settings","Settings",.42,.91,72,28);
+        }
+        if(custom!=nullptr) {
+            const CustomControl* eye=nullptr;
+            for(const auto& c:*custom) if(c.key=="eye") eye=&c;
+            if(eye) { addCustom(*eye); return; }
         }
         face("eye","◉",style==3?(w-right-15*unit)/w:.95f,style==3?(h-bottom-15*unit)/h:.92f,style==3?30:28,gray);
     }

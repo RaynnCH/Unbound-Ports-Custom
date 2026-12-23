@@ -234,23 +234,32 @@ s32 EnKz_UpdateTalking(PlayState* play, EnKz* this, s16* talkState, f32 interact
         return true;
     }
 
-    if (*talkState != NPC_TALK_STATE_IDLE) {
-        *talkState = updateTalkState(play, &this->actor);
-        return false;
-    }
+    if (!GameInteractor_Should(VB_KING_ZORA_1PT0, false)) {
+        if (*talkState != NPC_TALK_STATE_IDLE) {
+            *talkState = updateTalkState(play, &this->actor);
+            return false;
+        }
 
-    yaw = Math_Vec3f_Yaw(&this->actor.home.pos, &player->actor.world.pos);
-    yaw -= this->actor.shape.rot.y;
-    if ((fabsf(yaw) > 1638.0f) || (this->actor.xzDistToPlayer < 265.0f)) {
-        this->actor.flags &= ~ACTOR_FLAG_ATTENTION_ENABLED;
-        return false;
-    }
+        yaw = Math_Vec3f_Yaw(&this->actor.home.pos, &player->actor.world.pos);
+        yaw -= this->actor.shape.rot.y;
+        if ((fabsf(yaw) > 1638.0f) || (this->actor.xzDistToPlayer < 265.0f)) {
+            this->actor.flags &= ~ACTOR_FLAG_ATTENTION_ENABLED;
+            return false;
+        }
 
-    this->actor.flags |= ACTOR_FLAG_ATTENTION_ENABLED;
+        this->actor.flags |= ACTOR_FLAG_ATTENTION_ENABLED;
+    }
 
     Actor_GetScreenPos(play, &this->actor, &x, &y);
     if (!((x >= -30) && (x < 361) && (y >= -10) && (y < 241))) {
         return false;
+    }
+
+    if (GameInteractor_Should(VB_KING_ZORA_1PT0, false)) {
+        if (*talkState != NPC_TALK_STATE_IDLE) {
+            *talkState = updateTalkState(play, &this->actor);
+            return false;
+        }
     }
 
     xzDistToPlayer = this->actor.xzDistToPlayer;
@@ -267,6 +276,18 @@ s32 EnKz_UpdateTalking(PlayState* play, EnKz* this, s16* talkState, f32 interact
 
 void func_80A9CB18(EnKz* this, PlayState* play) {
     Player* player = GET_PLAYER(play);
+
+    if (GameInteractor_Should(VB_KING_ZORA_1PT0, false)) {
+        f32 yaw;
+
+        yaw = Math_Vec3f_Yaw(&this->actor.home.pos, &player->actor.world.pos);
+        yaw -= this->actor.shape.rot.y;
+        if (fabsf(yaw) > 1820.0f) {
+            this->actor.flags &= ~ACTOR_FLAG_ATTENTION_ENABLED;
+            return;
+        }
+        this->actor.flags |= ACTOR_FLAG_ATTENTION_ENABLED;
+    }
 
     if (EnKz_UpdateTalking(play, this, &this->interactInfo.talkState, 340.0f, EnKz_GetTextId, EnKz_UpdateTalkState)) {
         if (GameInteractor_Should(VB_BE_ABLE_TO_EXCHANGE_RUTOS_LETTER, (this->actor.textId == 0x401A), this) &&
@@ -512,7 +533,7 @@ void EnKz_Update(Actor* thisx, PlayState* play) {
     SkelAnime_Update(&this->skelanime);
     EnKz_UpdateEyes(this);
     Actor_MoveXZGravity(&this->actor);
-    if (this->actionFunc != EnKz_StartTimer) {
+    if (GameInteractor_Should(VB_KING_ZORA_1PT0, this->actionFunc != EnKz_StartTimer)) {
         func_80A9CB18(this, play);
     }
     this->actionFunc(this, play);

@@ -4,6 +4,7 @@
 #include "ControllerHudBindings.h"
 #include "TouchHud.h"
 #include "TouchHudBindings.h"
+#include "soh/ModApi/Touch/ModTouchRegistry.h"
 #include "soh/cvar_prefixes.h"
 #include "soh/frame_interpolation.h"
 #include <libultraship/bridge/consolevariablebridge.h>
@@ -70,7 +71,7 @@ static int SelectedStyle() {
 // Modern replaces HUD artwork while retaining the selected theme's item slots.
 // N64 and GameCube keep their independent control layouts.
 static int ItemStyle() {
-    if (TouchHud_IsActive() && CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 3) {
+    if (TouchHud_IsActive() && ModTouch::BaseStyle(TouchHud_ResolvedStyle()) == 3) {
         const int style = CVarGetInteger(kStyle, ControllerHud::Original);
         return style >= ControllerHud::Original && style <= ControllerHud::WindWaker ? style : ControllerHud::Original;
     }

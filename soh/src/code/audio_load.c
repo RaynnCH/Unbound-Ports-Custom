@@ -8,6 +8,7 @@
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/audio/AudioCollection.h"
 #include "soh/Enhancements/audio/AudioEditor.h"
+#include "soh/Enhancements/audio/StreamedMusic.h"
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include <stdio.h>
@@ -1475,6 +1476,8 @@ void AudioLoad_Init(void* heap, size_t heapSize) {
         // ensure that what would be the next sequence number is actually unassigned in AudioCollection
         int j = i - startingSeqNum;
         SequenceData* sDat = ResourceMgr_LoadSeqPtrByName(customSeqList[j]);
+        // Read before the branch below rewrites numFonts.
+        bool isStreamed = sDat->numFonts == -1;
 
         if (sDat->numFonts == -1) {
             uint8_t crcBytes[sizeof(uint64_t)];
@@ -1527,6 +1530,7 @@ void AudioLoad_Init(void* heap, size_t heapSize) {
         sDat->seqNumber = seqNum;
         LUSLOG_DEBUG("Registered custom sequence \"%s\" as seqNum %d", customSeqList[j], seqNum);
         sequenceMap[sDat->seqNumber] = strdup(customSeqList[j]);
+        SOH_StreamedMusic_SetStreamed(sDat->seqNumber, isStreamed);
         seqNum++;
     }
 
@@ -1541,6 +1545,7 @@ void AudioLoad_Init(void* heap, size_t heapSize) {
         if (sDat == NULL) {
             continue;
         }
+        bool isStreamed = sDat->numFonts == -1;
         s32 seqArchive = ResourceMgr_GetFileArchiveIndex(otherSeqList[i]);
         for (int f = 0; f < sDat->numFonts && f < ARRAY_COUNT(sDat->fonts); f++) {
             s32 font = AudioLoad_FindForeignFont(&otherFonts, sDat->fonts[f], seqArchive);
@@ -1555,6 +1560,7 @@ void AudioLoad_Init(void* heap, size_t heapSize) {
         AudioCollection_AddForeignToCollection(otherSeqList[i], seqNum);
         sDat->seqNumber = seqNum;
         sequenceMap[seqNum] = strdup(otherSeqList[i]);
+        SOH_StreamedMusic_SetStreamed(sDat->seqNumber, isStreamed);
         seqNum++;
         free(otherSeqList[i]);
     }

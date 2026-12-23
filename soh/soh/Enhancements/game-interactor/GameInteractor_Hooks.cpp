@@ -226,6 +226,20 @@ void GameInteractor_ExecuteOnCameraResolveView(Camera* camera, Vec3f* eye, Vec3f
     GameInteractor::Instance->ExecuteHooks<GameInteractor::OnCameraResolveView>(camera, eye, at, up);
 }
 
+void GameInteractor_ExecuteOnCameraResolveFreeAim(Camera* camera, bool* useFreeCamera, float* shoulder,
+                                                  float* distScale, float* fov, float* transitionSpeed) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnCameraResolveFreeAim>(camera, useFreeCamera, shoulder,
+                                                                                    distScale, fov, transitionSpeed);
+}
+
+void GameInteractor_ExecuteOnPlayerResolveAimDirection(PlayState* play, Player* player, int16_t* aimYaw) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnPlayerResolveAimDirection>(play, player, aimYaw);
+}
+
+void GameInteractor_ExecuteOnRenderFrameUpdate(float frameTimeSeconds) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnRenderFrameUpdate>(frameTimeSeconds);
+}
+
 void GameInteractor_ExecuteOnSetDoAction(uint16_t action) {
     GameInteractor::Instance->ExecuteHooks<GameInteractor::OnSetDoAction>(action);
 }
@@ -585,6 +599,10 @@ void GameInteractor_ExecuteOnKaleidoDebugEditor(PlayState* play, bool* handled) 
     GameInteractor::Instance->ExecuteHooks<GameInteractor::OnKaleidoDebugEditor>(play, handled);
 }
 
+void GameInteractor_ExecuteOnSavePromptInput(PlayState* play, int32_t phase, Input* input, int32_t* choiceIndex) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnSavePromptInput>(play, phase, input, choiceIndex);
+}
+
 // MARK: - Main Menu
 
 void GameInteractor_ExecuteOnPresentFileSelect() {
@@ -682,4 +700,18 @@ void GameInteractor_ExecuteOnSeqPlayerInit(int32_t playerIdx, int32_t seqId) {
 void GameInteractor_ExecuteOnRandoEntranceDiscovered(u16 entranceIndex, u8 isReversedEntrance) {
     GameInteractor::Instance->ExecuteHooks<GameInteractor::OnRandoEntranceDiscovered>(entranceIndex,
                                                                                       isReversedEntrance);
+}
+
+// MARK: - Alternative ocarina input
+void GameInteractor_ExecuteOnOcarinaResolveInput(PlayState* play, int8_t controllerNote, int8_t* note, bool* practice,
+                                                 bool* muteEcho, bool* lenient) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnOcarinaResolveInput>(play, controllerNote, note, practice,
+                                                                                   muteEcho, lenient);
+}
+
+void GameInteractor_ExecuteOnOcarinaResolveSongMatch(PlayState* play, const uint8_t* notes, uint8_t count,
+                                                     uint16_t availableSongFlags, uint8_t firstSong, uint8_t lastSong,
+                                                     int8_t* songIndex) {
+    GameInteractor::Instance->ExecuteHooks<GameInteractor::OnOcarinaResolveSongMatch>(
+        play, notes, count, availableSongFlags, firstSong, lastSong, songIndex);
 }

@@ -14,6 +14,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
 #include "soh/ModApi/Forms/FormRegistry.h"
+#include "soh/ModApi/Pause/ModPause.h"
 #include "soh/Fleet/FleetForeignItems.h"
 #include "soh/OTRGlobals.h"
 #include "soh/SaveManager.h"
@@ -360,6 +361,18 @@ void Message_FindMessage(PlayState* play, u16 textId) {
     else if (gSaveContext.language == LANGUAGE_FRA)
         messageTableEntry = sFraMessageEntryTablePtr;
 
+    // A selected mod language runs as its base language above; swap in
+    // its table, keeping the base table as the per-id fallback.
+    s32 baseLanguage = LANGUAGE_ENG;
+    MessageTableEntry* dynamicTableEntry = OTRMessage_GetSelectedDynamicTable(&baseLanguage);
+    MessageTableEntry* baseTableEntry = messageTableEntry;
+    if (dynamicTableEntry != NULL) {
+        baseTableEntry = baseLanguage == LANGUAGE_GER   ? sGerMessageEntryTablePtr
+                         : baseLanguage == LANGUAGE_FRA ? sFraMessageEntryTablePtr
+                                                        : sNesMessageEntryTablePtr;
+        messageTableEntry = dynamicTableEntry;
+    }
+
     // If PAL languages are not present in the OTR file, default to English
     if (messageTableEntry == NULL)
         messageTableEntry = sNesMessageEntryTablePtr;
@@ -367,6 +380,15 @@ void Message_FindMessage(PlayState* play, u16 textId) {
     seg = messageTableEntry->segment;
 
     found = OTRMessage_Find(messageTableEntry, textId);
+    if (found == NULL && dynamicTableEntry != NULL && messageTableEntry == dynamicTableEntry) {
+        // No entry in the mod language (mod text, new ids): fall back to
+        // the base language table, mod overrides included.
+        messageTableEntry = baseTableEntry != NULL ? baseTableEntry : sNesMessageEntryTablePtr;
+        if (messageTableEntry != NULL) {
+            seg = messageTableEntry->segment;
+            found = OTRMessage_Find(messageTableEntry, textId);
+        }
+    }
     if (found != NULL) {
         foundSeg = found->segment;
         font->charTexBuf[0] = found->typePos;
@@ -4427,7 +4449,12 @@ void Message_Draw(PlayState* play) {
     if (!GameInteractor_NoUIActive()) {
         gSPDisplayList(OVERLAY_DISP++, plusOne);
     }
-    Message_DrawMain(play, &plusOne);
+    // A pause replacement that owns the save panel draws it instead of the
+    // Better Save textbox and confirms via PauseSavePromptConfirm, so the
+    // textbox (and its TEXT_STATE_CHOICE gate) must not run here.
+    if (!(play->pauseCtx.state == 7 && ModPause_OwnsSavePanel(play))) {
+        Message_DrawMain(play, &plusOne);
+    }
     gSPEndDisplayList(plusOne++);
     Graph_BranchDlist(polyOpaP, plusOne);
     POLY_OPA_DISP = plusOne;

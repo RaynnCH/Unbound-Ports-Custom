@@ -128,6 +128,12 @@ bool IsValidLabel(SOHLabelKind kind, int32_t language, int32_t index, const char
     if ((name == nullptr) || (index < 0)) {
         return false;
     }
+    if (kind != SOH_LABEL_TIMESTAMP && kind != SOH_LABEL_SCENE && (language < 0 || language >= LANGUAGE_MAX)) {
+        // A mod language has no label lists of its own yet; writing it
+        // would silently overwrite the English labels (NamesFor's
+        // default). Reject instead of clobbering.
+        return false;
+    }
     if (kind == SOH_LABEL_TIMESTAMP) {
         return index < TIMESTAMP_MAX;
     }

@@ -26,6 +26,18 @@ void TouchHud_SetButton(uint32_t mask, int down);
 void TouchHud_SetStick(int x, int y);
 void TouchHud_Reset(void);
 void TouchHud_SetLayout(const float* values, int count, int visible, int useNaviIcon);
+// Contextual Back / overlay pointer dispatch (ModApi/Overlay/ModOverlay.h);
+// returns 1 when a mod overlay consumed the event.
+int TouchMenu_BackPressed(void);
+int TouchMenu_OverlayPointer(float x, float y, int phase, int pointerId);
+// Generic mod touch styles (ModApi/Touch/ModTouch.h): the overlay queues a
+// custom action by key; callbacks dispatch on the game thread.
+void TouchHud_SetCustomAction(const char* key, int down);
+// Style the saved setting resolves to now (registered key wins over the
+// numeric id; a disabled mod style falls back to its base style).
+int TouchHud_ResolvedStyle(void);
+int TouchHud_StyleGeneration(void);
+int TouchHud_StyleBase(int style);
 #ifdef __cplusplus
 }
 #endif
