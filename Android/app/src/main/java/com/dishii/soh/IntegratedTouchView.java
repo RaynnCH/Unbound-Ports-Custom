@@ -208,7 +208,7 @@ final class IntegratedTouchView extends View {
                 bindings.length == TouchBindings.KEYS.length) {
             int action = bindings[bindingIndex];
             if (action == 0 && !editing) return;
-            if (def.key.equals("fairy") && action != TouchBindings.NAVI) label = "Item";
+            // A mod label is authoritative: ReDemake's fairy key is the Z pill, not "Item".
             mask = TouchBindings.mask(action, (state & 4) != 0, (state & 64) != 0);
             if (slot < 0) slot = TouchBindings.slot(action, (state & 4) != 0);
         } else if (def.customAction == null && def.action > 0) {
@@ -242,7 +242,12 @@ final class IntegratedTouchView extends View {
         controls.clear();
         if (getWidth() <= 0 || getHeight() <= 0 || !enabled) return;
         float density = getResources().getDisplayMetrics().density;
-        unit = scale * density * Math.max(.82f, Math.min(1.35f, getHeight()/(390*density)));
+        float effectiveScale = scale * Math.max(.82f, Math.min(1.35f, getHeight()/(390*density)));
+        // GameCube/ReDemake geometry is edge-anchored in units: cap the
+        // effective scale (~1.15, 933 mode 2/4) so a large Size setting on a
+        // tall screen cannot push the cluster and utility bar into each other.
+        if (effectiveMode() == 2) effectiveScale = Math.min(1.15f, effectiveScale);
+        unit = density * effectiveScale;
         left = right = bottom = top = (effectiveMode() == 3 ? 16 : 12) * unit;
         safeLeft = safeRight = safeTop = safeBottom = 0;
         WindowInsets insets = getRootWindowInsets();
@@ -268,12 +273,13 @@ final class IntegratedTouchView extends View {
                 dockedFace("b", "B",0x4000,0,0xffa13d42,158,48,58);
                 dockedFace("cl", "Y",2,1,0xff715b96,124,138,58);
                 dockedFace("cr", "X",1,3,0xff537397,28,144,58);
-                float triggerX=(getWidth()-63*unit)/getWidth();
-                add("cd", "Z",4,2,0xff764f9e,triggerX,95*unit/getHeight(),78,46,-1);
-                face("cu", "C↑", 8,8,yellow,.69f,.47f,28);
-                add("z", "L",0x2000,-1,gray,63*unit/getWidth(),41*unit/getHeight(),78,46,-1);
-                add("r", "R",0x10,-1,gray,triggerX,41*unit/getHeight(),78,46,-1);
-                add("l", "Extra",0x20,-1,gray,.10f,.25f,52,27,-1);
+                float triggerLX=(left+51*unit)/getWidth(), triggerRX=(getWidth()-right-51*unit)/getWidth();
+                add("cd", "Z",4,2,0xff764f9e,triggerRX,95*unit/getHeight(),78,46,-1);
+                face("cu", "C↑", 8,8,yellow,(getWidth()-right-164*unit)/getWidth(),
+                        (getHeight()-bottom-198*unit)/getHeight(),28);
+                add("z", "L",0x2000,-1,gray,triggerLX,41*unit/getHeight(),78,46,-1);
+                add("r", "R",0x10,-1,gray,triggerRX,41*unit/getHeight(),78,46,-1);
+                add("l", "Extra",0x20,-1,gray,triggerLX,95*unit/getHeight(),52,27,-1);
             } else {
                 // Match ReTuned's Nintendo/Modern preset in density-independent,
                 // edge-anchored coordinates rather than stretching a diamond.
@@ -299,13 +305,16 @@ final class IntegratedTouchView extends View {
                 face("dl","◀",0x200,6,gray,(modernDpad.left+arm/2)/getWidth(),modernDpad.centerY()/getHeight(),armUnits);
                 face("dr","▶",0x100,7,gray,(modernDpad.right-arm/2)/getWidth(),modernDpad.centerY()/getHeight(),armUnits);
             } else {
-                face("du","▲",0x800,4,gray,.12f,.43f,28);
-                face("dd","▼",0x400,5,gray,.12f,.59f,28);
-                face("dl","◀",0x200,6,gray,.075f,.51f,28);
-                face("dr","▶",0x100,7,gray,.165f,.51f,28);
+                // Left-anchored D-pad (933): centre left+46 units, step 32, y=.48H,
+                // so spacing does not stretch with the display aspect ratio.
+                float dpadX=(left+46*unit)/getWidth(), dpadY=.48f;
+                face("du","▲",0x800,4,gray,dpadX,dpadY-32*unit/getHeight(),28);
+                face("dd","▼",0x400,5,gray,dpadX,dpadY+32*unit/getHeight(),28);
+                face("dl","◀",0x200,6,gray,dpadX-32*unit/getWidth(),dpadY,28);
+                face("dr","▶",0x100,7,gray,dpadX+32*unit/getWidth(),dpadY,28);
             }
-            add("start","Start",0x1000,-1,gray,.54f,.91f,66,28,-1);
-            add("settings","Settings",0,-1,gray,.42f,.91f,72,28,-1);
+            add("start","Start",0x1000,-1,gray,.54f,.925f,54,22,-1);
+            add("settings","Settings",0,-1,gray,.43f,.925f,58,22,-1);
             if (effectiveMode() == 2 || effectiveMode() == 3 || (effectiveMode() == 1 && (state & 32) != 0)) {
                 Control start = find("start"), settings = find("settings");
                 float gap = start != null && settings != null
@@ -333,7 +342,8 @@ final class IntegratedTouchView extends View {
             }
             // A mod layout can never trap the player.
             if (customOnly() && find("settings") == null)
-                add("settings","Settings",0,-1,gray,.42f,.91f,72,28,-1);
+                add("settings","Settings",0,-1,gray,.43f,.925f,58,22,-1);
+            layoutUtilityBar();
         }
         CustomDef eyeDef = null;
         if (mode >= 4) for (CustomDef def : customDefs) if (def.key.equals("eye")) eyeDef = def;
@@ -341,6 +351,134 @@ final class IntegratedTouchView extends View {
         else face("eye","◉",0,-1,gray,effectiveMode()==3?(getWidth()-right-15*unit)/getWidth():.95f,
                 effectiveMode()==3?(getHeight()-bottom-15*unit)/getHeight():.92f,effectiveMode()==3?30:28);
         publishLayout();
+    }
+
+    // Utility-flagged controls form one contiguous bottom bar (933 preset4gc3):
+    // segment width clamps 40..52 units to the free row between the move stick
+    // and the nearest right-side button overlapping the bar row (ReDemake's X),
+    // centred in that gap. Fraction x in the definition only sets the order;
+    // a saved editor centre still wins, a saved scale scales its segment.
+    private void layoutUtilityBar() {
+        ArrayList<Control> bar = new ArrayList<>();
+        for (Control c : controls) if (c.utility) bar.add(c);
+        if (bar.size() < 2) return;
+        float barTop = Float.MAX_VALUE, barBottom = -Float.MAX_VALUE, firstCy = bar.get(0).bounds.centerY();
+        for (Control c : bar) {
+            if (Math.abs(c.bounds.centerY() - firstCy) > c.bounds.height()) return; // not one row
+            barTop = Math.min(barTop, c.bounds.top); barBottom = Math.max(barBottom, c.bounds.bottom);
+        }
+        float gapLeft = left, gapRight = getWidth() - right;
+        Control move = find("move");
+        if (move != null) gapLeft = Math.max(gapLeft, move.bounds.right + 8*unit);
+        for (Control c : controls) {
+            if (c.utility || c.stick >= 0 || c.key.equals("eye")) continue;
+            if (c.bounds.bottom > barTop && c.bounds.top < barBottom && c.bounds.centerX() > getWidth()/2f)
+                gapRight = Math.min(gapRight, c.bounds.left - 8*unit);
+        }
+        if (gapRight <= gapLeft) return;
+        float segment = Math.max(40f, Math.min(52f, (gapRight - gapLeft) / bar.size() / unit));
+        float barCx = (gapLeft + gapRight) / 2;
+        for (int i = 0; i < bar.size(); i++) {
+            Control c = bar.get(i);
+            float[] placed = placement.get(c.key);
+            float w = segment * unit * (placed == null ? 1 : placed[2]);
+            float cx = placed == null ? barCx + (i - (bar.size() - 1) / 2f) * segment * unit
+                                      : c.bounds.centerX();
+            c.bounds.left = cx - w/2; c.bounds.right = cx + w/2; c.cx = cx;
+        }
+    }
+
+    // Plain GameCube-style chip (933): one flat fill and a single thin ring.
+    private void drawChip(Canvas canvas, Control c, boolean down, int alpha, boolean hasContent,
+                          boolean footer, boolean round, boolean transparentBase) {
+        boolean face = c.label.length() == 1 && "ABXY".contains(c.label);
+        int fill = down ? 0x3a4a34 : face ? (c.color & 0xffffff) : footer ? 0x141a24 : 0x10141c;
+        int fillAlpha = hasContent ? Math.min(alpha, 40) : face ? Math.round(alpha * .58f) : Math.round(alpha * .8f);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(transparentBase ? Color.TRANSPARENT : fill | (fillAlpha << 24));
+        if (round) canvas.drawOval(c.bounds, paint);
+        else canvas.drawRoundRect(c.bounds, c.bounds.height() / 2, c.bounds.height() / 2, paint);
+        if (transparentBase) return;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth((editing && selected.equals(c.key) ? 2.5f : 1.5f) * unit);
+        paint.setColor(editing && selected.equals(c.key) ? 0xffffcf64
+                : editing && !controlVisible(c.key) ? 0xff777777
+                : (Math.round(opacity * 200) << 24) | 0xffffff);
+        RectF ring = new RectF(c.bounds);
+        ring.inset(paint.getStrokeWidth() / 2, paint.getStrokeWidth() / 2);
+        if (round) canvas.drawOval(ring, paint);
+        else canvas.drawRoundRect(ring, ring.height() / 2, ring.height() / 2, paint);
+    }
+
+    // One dark rounded bar behind the utility segments (933 reference bottom bar).
+    private void drawBottomBar(Canvas canvas) {
+        if (editing || (state & 1) != 0) return;
+        RectF bar = null;
+        for (Control c : controls) if (c.utility && placement.isVisible(c.key)) {
+            if (bar == null) bar = new RectF(c.bounds); else bar.union(c.bounds);
+        }
+        if (bar == null) return;
+        bar.inset(-3*unit, -3*unit);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor((Math.round(opacity*215) << 24) | 0x10141c);
+        canvas.drawRoundRect(bar, 12*unit, 12*unit, paint);
+        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.2f*unit);
+        paint.setColor((Math.round(opacity*160) << 24) | 0x8a919c);
+        canvas.drawRoundRect(bar, 12*unit, 12*unit, paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    // Vector icons for the bar segments: pause bars, eye, folded map, journal
+    // book, Navi sparkle, settings grid (933). Unknown keys keep their label only.
+    private void drawBarSegment(Canvas canvas, Control c) {
+        float cx = c.bounds.centerX(), cy = c.bounds.centerY() - 6*unit, r = 8*unit;
+        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f*unit);
+        paint.setColor(Color.WHITE);
+        switch (c.key) {
+            case "start":
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawRect(cx-5*unit, cy-r, cx-1.5f*unit, cy+r, paint);
+                canvas.drawRect(cx+1.5f*unit, cy-r, cx+5*unit, cy+r, paint);
+                break;
+            case "aim":
+                canvas.drawOval(new RectF(cx-r*1.3f, cy-r*.75f, cx+r*1.3f, cy+r*.75f), paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(cx, cy, 3*unit, paint);
+                break;
+            case "openmap":
+                canvas.drawRect(cx-r, cy-r*.8f, cx+r, cy+r*.8f, paint);
+                canvas.drawLine(cx-r/3, cy-r*.8f, cx-r/3, cy+r*.8f, paint);
+                canvas.drawLine(cx+r/3, cy-r*.8f, cx+r/3, cy+r*.8f, paint);
+                break;
+            case "journal":
+                canvas.drawRect(cx-r*.8f, cy-r, cx+r*.8f, cy+r, paint);
+                canvas.drawLine(cx-r*.35f, cy-r, cx-r*.35f, cy+r, paint);
+                break;
+            case "navi": {
+                android.graphics.Path star = new android.graphics.Path();
+                star.moveTo(cx, cy-r); star.lineTo(cx+2.5f*unit, cy-2.5f*unit);
+                star.lineTo(cx+r, cy); star.lineTo(cx+2.5f*unit, cy+2.5f*unit);
+                star.lineTo(cx, cy+r); star.lineTo(cx-2.5f*unit, cy+2.5f*unit);
+                star.lineTo(cx-r, cy); star.lineTo(cx-2.5f*unit, cy-2.5f*unit);
+                star.close();
+                paint.setStyle(Paint.Style.FILL); paint.setColor(0xffffdf79);
+                canvas.drawPath(star, paint);
+                break;
+            }
+            case "settings":
+                paint.setStyle(Paint.Style.FILL);
+                for (int gx=-1; gx<=1; gx++) for (int gy=-1; gy<=1; gy++)
+                    canvas.drawCircle(cx+gx*6*unit, cy+gy*6*unit, 1.8f*unit, paint);
+                break;
+            default:
+                break;
+        }
+        paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE);
+        paint.setTextAlign(Paint.Align.CENTER); paint.setTextSize(9*unit);
+        float fit = paint.measureText(c.label);
+        if (fit > c.bounds.width()-6*unit)
+            paint.setTextSize(paint.getTextSize()*(c.bounds.width()-6*unit)/fit);
+        canvas.drawText(c.label, cx, c.bounds.bottom-4*unit-paint.descent(), paint);
     }
 
     private void publishLayout() {
@@ -446,6 +584,7 @@ final class IntegratedTouchView extends View {
         }
         if (editing) { paint.setColor(0xee080b12); canvas.drawRect(0,0,getWidth(),getHeight(),paint); }
         drawModernDpad(canvas);
+        drawBottomBar(canvas);
         for (Control c : controls) {
             if (effectiveMode()==3 && (c.key.equals("pad") || isDpadDirection(c.key))) continue;
             boolean visible = controlVisible(c.key);
@@ -456,31 +595,40 @@ final class IntegratedTouchView extends View {
             if (!editing && (state&1)!=0 && !c.key.equals("settings") && !c.key.equals("eye")) continue;
             boolean down=c.pointer>=0;
             if(c.stick>=0 && !editing && isFloating(c) && !down) continue;
-            paint.setStyle(Paint.Style.FILL);
             // Item-bearing centers remain transparent so native HD icon textures show through.
             boolean hasContent = !editing && c.slot >= 0 && (state & (1 << (8+c.slot))) != 0;
-            int alpha = editing ? (visible ? 190 : 45) : Math.round(255 * opacity * (hasContent ? .12f : .70f));
+            boolean footer = c.key.equals("settings") || c.key.equals("start") || c.key.equals("map");
+            int alpha = editing ? (visible ? 190 : 45)
+                    : Math.round(255 * opacity * (hasContent ? .12f : footer && !c.utility ? .34f : .58f));
             boolean transparentBase = c.stick >= 0 && (transparentSticks || isFloating(c)) && !editing;
-            if (transparentBase) alpha = 0;
-            paint.setColor((c.color&0xffffff)|(alpha<<24));
-            if(c.utility)canvas.drawRect(c.bounds,paint);
-            else if(c.stick>=0 || Math.abs(c.bounds.width()-c.bounds.height())<.5f)canvas.drawOval(c.bounds,paint);
-            else canvas.drawRoundRect(c.bounds,12*unit,12*unit,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth((selected.equals(c.key)?3:1.5f)*unit);
-            paint.setColor(editing&&selected.equals(c.key)?0xffffcf64:editing&&!visible?0xff777777:((Math.round(opacity*255)<<24)|(c.color&0xffffff)));
-            if (transparentBase) paint.setColor(Color.TRANSPARENT);
-            if(c.utility)canvas.drawRect(c.bounds,paint);
-            else if(c.stick>=0 || Math.abs(c.bounds.width()-c.bounds.height())<.5f)canvas.drawOval(c.bounds,paint);
-            else canvas.drawRoundRect(c.bounds,12*unit,12*unit,paint);
+            boolean round = c.stick>=0 || Math.abs(c.bounds.width()-c.bounds.height())<.5f;
+            boolean barSegment = c.utility && !editing && (state&1)==0;
+            if (barSegment) { // container + icon/label are the bar's own drawing
+                if (down) {
+                    paint.setStyle(Paint.Style.FILL); paint.setColor(0x40ffffff);
+                    canvas.drawRoundRect(c.bounds, 9*unit, 9*unit, paint);
+                }
+            } else drawChip(canvas, c, down, alpha, hasContent, footer, round, transparentBase);
             paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
             float buttonScale = Math.min(c.bounds.width(),c.bounds.height()) / (c.key.equals("a") && effectiveMode()==2 ? 74*unit : 58*unit);
-            boolean faceLetter = (c.slot >= 0 || c.mask == 0x01000000) && c.label.length() == 1;
+            // A square single-letter button letters like a face button even with
+            // no item slot (ReDemake's B put-away); pills keep the small label.
+            boolean faceLetter = c.label.length() == 1 && (c.slot >= 0 || c.mask == 0x01000000 ||
+                    (Math.abs(c.bounds.width()-c.bounds.height())<.5f && c.bounds.width() >= 44*unit));
             paint.setTextAlign(hasContent ? Paint.Align.RIGHT : Paint.Align.CENTER);
             paint.setTextSize((faceLetter ? (hasContent ? 13 : c.key.equals("a") && effectiveMode()==2 ? 31 : 24)*buttonScale : 13)*unit);
             if (c.utility && paint.measureText(c.label) > c.bounds.width() - 6*unit)
                 paint.setTextSize(paint.getTextSize() * (c.bounds.width() - 6*unit) / paint.measureText(c.label));
             if(c.stick>=0&&!editing) {
-                canvas.drawCircle(c.cx+c.dx*c.bounds.width()*.34f,c.cy+c.dy*c.bounds.height()*.34f,12*unit,paint);
+                float knobX = c.cx+c.dx*c.bounds.width()*.34f, knobY = c.cy+c.dy*c.bounds.height()*.34f;
+                paint.setColor((Math.round(opacity*235)<<24)|0x1a2029);
+                canvas.drawCircle(knobX,knobY,13*unit,paint);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f*unit);
+                paint.setColor((Math.round(opacity*200)<<24)|0xffffff);
+                canvas.drawCircle(knobX,knobY,13*unit-paint.getStrokeWidth()/2,paint);
+                paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
+            } else if (barSegment) {
+                drawBarSegment(canvas,c);
             } else if ((c.key.equals("fairy") || c.key.equals("map") || (effectiveMode()==3&&c.key.equals("cu"))) && (c.slot == 8 || c.mask == 0x10000)) {
                 Typeface letters = paint.getTypeface();
                 if (iconTypeface != null) paint.setTypeface(iconTypeface);

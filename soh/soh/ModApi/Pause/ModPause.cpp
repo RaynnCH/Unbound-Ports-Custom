@@ -40,6 +40,8 @@ struct Replacement {
     bool (*onUpdate)(PlayState*, Input*) = nullptr;
     void (*onDraw)(PlayState*) = nullptr;
     uint32_t flags = 0;
+    int32_t enabledDefault = 0;
+    int32_t alsoEnabledDefault = 0;
 };
 
 std::vector<Replacement> sReplacements;
@@ -52,8 +54,10 @@ uint32_t sHudHideMask = 0;
 int16_t sPendingEquipmentSlot = -1;
 
 bool IsEnabled(const Replacement& replacement) {
-    return (replacement.enabledCvar.empty() || CVarGetInteger(replacement.enabledCvar.c_str(), 0) != 0) &&
-           (replacement.alsoEnabledCvar.empty() || CVarGetInteger(replacement.alsoEnabledCvar.c_str(), 0) != 0);
+    return (replacement.enabledCvar.empty() ||
+            CVarGetInteger(replacement.enabledCvar.c_str(), replacement.enabledDefault) != 0) &&
+           (replacement.alsoEnabledCvar.empty() ||
+            CVarGetInteger(replacement.alsoEnabledCvar.c_str(), replacement.alsoEnabledDefault) != 0);
 }
 
 const Replacement* PickReplacement() {
@@ -167,6 +171,14 @@ bool ModPause_RegisterReplacement(const SOHModPauseReplacement* replacement) {
             offsetof(SOHModPauseReplacement, alsoEnabledCvar) + sizeof(replacement->alsoEnabledCvar) &&
         replacement->alsoEnabledCvar != nullptr) {
         entry.alsoEnabledCvar = replacement->alsoEnabledCvar;
+    }
+    if (replacement->structSize >=
+        offsetof(SOHModPauseReplacement, enabledDefault) + sizeof(replacement->enabledDefault)) {
+        entry.enabledDefault = replacement->enabledDefault;
+    }
+    if (replacement->structSize >=
+        offsetof(SOHModPauseReplacement, alsoEnabledDefault) + sizeof(replacement->alsoEnabledDefault)) {
+        entry.alsoEnabledDefault = replacement->alsoEnabledDefault;
     }
     sReplacements.push_back(std::move(entry));
     SPDLOG_INFO("[ModPause] Registered pause replacement '{}' (priority {})", sReplacements.back().key,

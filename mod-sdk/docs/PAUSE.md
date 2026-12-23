@@ -39,11 +39,25 @@ pause.onClose = OnClose;
 pause.onUpdate = OnUpdate;
 pause.onDraw = OnDraw;
 pause.flags = SOH_PAUSE_REPLACEMENT_OWNS_SAVE_PANEL;
+pause.enabledDefault = 1;      // on by default (see below)
+pause.alsoEnabledDefault = 1;  // master toggle also on by default
 sApi->RegisterPauseReplacement(&pause);
 ```
 
 Semantics:
 
+- `enabledDefault` / `alsoEnabledDefault` are the toggle values used while
+  their CVars have never been set. A menu widget's `DefaultValue` only
+  materialises once the menu is built, so a pause that is on by default
+  must set these or the host reads the unset CVar as off and vanilla pause
+  wins on fresh installs. Omitting them (older struct) means off.
+- Tap zones are not part of the pause service: register a generic overlay
+  (`RegisterOverlay`, see HOOKS.md) whose `onPointer` hit-tests your chrome
+  in 320x240 units and queues the result for your `onUpdate` to apply on
+  the game thread (`onPointer` may run on the platform UI thread). Gate it
+  on a flag your `onOpen`/`onClose` set, and clear queued taps on both.
+  Touches that hit a touch-control are owned by the touch controls and
+  never reach overlays.
 - The owner is **latched for the whole pause session** at `onOpen`. Toggling
   CVars mid-pause never swaps owners; the next pause picks the new winner.
 - `onUpdate` runs in the interactive state (6, no equip/ocarina sub-state)

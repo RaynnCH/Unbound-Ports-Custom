@@ -50,6 +50,12 @@ typedef struct {
     // Append-only below this line; check structSize before reading.
     uint32_t flags; // SOH_PAUSE_REPLACEMENT_* bits
     const char* alsoEnabledCvar; // second toggle that must also be on (e.g. a master switch), or NULL
+    // Defaults for the two toggles when their CVars have never been set.
+    // A menu widget's DefaultValue only materialises once the menu is
+    // built, so a replacement that is on by default must say so here or
+    // the host reads the unset CVar as off. Zero (old structs) = off.
+    int32_t enabledDefault;
+    int32_t alsoEnabledDefault;
 } SOHModPauseReplacement;
 
 // The replacement draws its own save-prompt panel in onDraw (state 7) and

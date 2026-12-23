@@ -86,6 +86,9 @@ void AddWidget(const RegisteredWidget& registered) {
         case SOH_MOD_MENU_COMBOBOX:
             type = WIDGET_CVAR_COMBOBOX;
             break;
+        case SOH_MOD_MENU_SEPARATOR_TEXT:
+            type = WIDGET_SEPARATOR_TEXT;
+            break;
         default:
             SPDLOG_ERROR("[ModMenu] Unknown widget type {} for '{}'", (int32_t)definition.type, registered.label);
             return;
@@ -220,6 +223,7 @@ bool IsValidWidget(const SOHModMenuWidget* widget) {
         case SOH_MOD_MENU_COMBOBOX:
             return IsFilled(widget->cvar) && HasComboValues(widget);
         case SOH_MOD_MENU_SEPARATOR:
+        case SOH_MOD_MENU_SEPARATOR_TEXT:
         case SOH_MOD_MENU_TEXT:
         case SOH_MOD_MENU_CUSTOM:
             return true;

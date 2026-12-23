@@ -20,9 +20,11 @@
  *     prompt pill / dialog Next-Return pill, focused-item corner icon,
  *     quick-select strip, Songs capsule hint, objective toast, pause Map
  *     objective card, Journal panel, aim reticle + ammo.
- *   - OnPlayerFilterInput: quick-select carrier scheme (C-Left/C-Right open
- *     and cycle, C-Up uses the focused item), mirroring
- *     RemakeControls_ModifyPlayerInput/UpdateCarousel.
+ *   - OnPlayerFilterInput: quick-select carrier scheme (C-Left/C-Right and
+ *     raw gamepad LB/RB open and cycle, C-Up/RT uses the focused item),
+ *     mirroring RemakeControls_ModifyPlayerInput/UpdateCarousel.
+ *   - RegisterOverlay pointer: strip tap/slide, size-slider drag,
+ *     corner-tap latched open, contextual Back while the strip is up.
  *   - OnKaleidoInput: Journal open/close/tab/select inside pause; consuming
  *     the input (handled=true) keeps vanilla pause navigation out.
  *   - VB_CHANGE_AIMING_CAMERA + OnCameraResolveView + OnPlayerUpdate:
@@ -785,24 +787,26 @@ static void DrawHudRemake(PlayState* play) {
     }
 }
 
-/* Focused item in the top-right corner (933 DrawCornerItem). Vanilla
- * C-button icons still draw underneath: hiding them needs an interface
- * draw-suppression hook (debt list), same for HideAB/ZrTag/minimap-always. */
+/* Focused item in the top-right corner (933 DrawCornerItem): frame with
+ * the shoulder label above and the use label below, shown empty when no
+ * item is focused yet, and tappable to open the strip (overlay pointer).
+ * Vanilla C-button icons still draw underneath: hiding them needs an
+ * interface draw-suppression hook (debt list), same for HideAB/ZrTag. */
 static void DrawCornerItem(PlayState* play) {
     if (!On(CVAR_QUICK, 1) || !On(CVAR_HUD_CORNER, 1) || gSaveContext.gameMode != GAMEMODE_NORMAL ||
-        play->pauseCtx.state != 0) {
+        play->pauseCtx.state != 0 || play->msgCtx.msgMode != MSGMODE_NONE) {
         return;
     }
+    DrawText(play, "RB", 293, 9, 1, kAccent);
+    Panel(play, 282, 18, 30, 30, 215);
     int slot = gSaveContext.equips.cButtonSlots[0];
-    if (slot < 0 || slot >= (int)ARRAY_COUNT(gSaveContext.inventory.items)) {
-        return;
+    if (slot >= 0 && slot < (int)ARRAY_COUNT(gSaveContext.inventory.items)) {
+        int item = gSaveContext.inventory.items[slot];
+        if (item != ITEM_NONE && item < 158) {
+            DrawIcon(play, gItemIcons[item], 285, 21, 24, 255);
+        }
     }
-    int item = gSaveContext.inventory.items[slot];
-    if (item == ITEM_NONE || item >= 158) {
-        return;
-    }
-    Panel(play, 282, 14, 30, 30, 200);
-    DrawIcon(play, gItemIcons[item], 285, 17, 24, 255);
+    DrawText(play, "RT", 293, 50, 1, kTextDim);
 }
 
 /* Songs capsule: 933 draws a tappable capsule that opens the song menu.
@@ -825,16 +829,63 @@ static void DrawSongsCapsule(PlayState* play) {
 /* Quick-select carousel (933 RemakeControls carrier scheme)           */
 /* Focused item lives in C-Left slot (cButtonSlots[0]/buttonItems[1]) */
 /* so HUD/ammo/disabled rules keep working unchanged.                  */
+/*                                                                     */
+/* Triggers (all merged, edge-detected once):                          */
+/*   - N64 carriers C-Left/C-Right: touch LB/R in the ReDemake style, */
+/*     keyboard, and gamepad LB/RB once the Remake preset is applied.  */
+/*   - Raw physical gamepad LB/RB (GetGamepadButtons, past the        */
+/*     mapper): without the preset LB/RB map to N64 L/R, so the       */
+/*     carousel never opened for a default gamepad. While a raw       */
+/*     shoulder is held its mapped L/R is suppressed below.           */
+/*   - Tap the focused-item corner (overlay pointer): opens latched,  */
+/*     tap an item to equip, tap the centre item to use it, tap       */
+/*     outside / B / Android Back to close.                            */
+/* Use focused: C-Up carrier, raw RT, or tap centre. B cancels and     */
+/* restores the item focused on open. Y/C-Down toggles sort while      */
+/* open, D-Up/D-Down resize, the top slider drags with a second        */
+/* finger while a shoulder stays held (933 geometry).                  */
+/* The strip stays up briefly after release (linger + fade) so a tap   */
+/* is visible instead of a one-frame flash.                            */
 /* ------------------------------------------------------------------ */
+void func_80083108(PlayState* play); /* z_parameter.c: recalc button states */
+
 static bool sCarouselOpen = false;
+static bool sCarouselLatched = false; /* opened by corner tap, no hold needed */
 static int sCarouselOpenSlot = -1;
 static bool sCarouselCancelSuppress = false;
+static int sCarouselLinger = 0; /* frames the strip stays after release */
+static float sCarouselFade = 0.0f;
+static float sCarouselScroll = 0.0f;
+static bool sCarouselScrollValid = false;
+static bool sCarouselLastSort = false;
 static int sStickDir = 0;
 static uint32_t sStickNextFrame = 0;
+static uint32_t sRawPadPrev = 0;
+
+/* Pointer thread -> game thread requests, and game thread -> pointer
+ * thread published strip state. Only these volatiles cross threads. */
+#define TOUCH_PICK_NONE INT32_MIN
+static volatile int32_t sTouchPick = TOUCH_PICK_NONE; /* carousel index, wrapped on use */
+static volatile int32_t sTouchSizePct = -1; /* slider value waiting for CVar */
+static volatile bool sTouchUse = false;
+static volatile bool sTouchOpen = false;
+static volatile bool sTouchClose = false;
+static volatile bool sPubVisible = false;
+static volatile bool sPubLatched = false;
+static volatile bool sPubUsable = false;
+static volatile int32_t sPubCount = 0;
+static volatile int32_t sPubSel = -1;
+static volatile int32_t sPubSizePct = 125;
+static volatile float sPubAspect = 1.777f;
+
+static int32_t QuickSizePct(void) {
+    int32_t pct = CVarGetInteger(CVAR_QUICK_SIZE, 125);
+    return pct < 70 ? 70 : (pct > 180 ? 180 : pct);
+}
 
 static bool SlotUsableForAge(int slot) {
     int item = gSaveContext.inventory.items[slot];
-    if (item == ITEM_NONE) {
+    if (item == ITEM_NONE || item == ITEM_SOLD_OUT) {
         return false;
     }
     /* Age restriction mirrors vanilla pause greying for the common cases;
@@ -847,6 +898,21 @@ static bool SlotUsableForAge(int slot) {
     return item != ITEM_BOW && item != ITEM_BOW_ARROW_FIRE && item != ITEM_BOW_ARROW_ICE &&
            item != ITEM_BOW_ARROW_LIGHT && item != ITEM_HOOKSHOT && item != ITEM_LONGSHOT && item != ITEM_HAMMER &&
            item != ITEM_LENS && item != ITEM_BEAN;
+}
+
+/* Item position in the "by type" sort (933 GetItemTypeRank). */
+static int ItemTypeRank(int item) {
+    static const uint8_t kTypeOrder[] = { 0x03, 0x04, 0x0C, 0x12, 0x06, 0x0A, 0x0B, 0x0E, 0x11, 0x02, 0x09,
+                                          0x00, 0x01, 0x10, 0x05, 0x0D, 0x13, 0x0F, 0x07, 0x08, 0x14 };
+    if (item >= 0x14 && item <= 0x20) {
+        item = 0x14; /* bottles count as one group */
+    }
+    for (int i = 0; i < (int)ARRAY_COUNT(kTypeOrder); i++) {
+        if (kTypeOrder[i] == item) {
+            return i;
+        }
+    }
+    return 100 + item;
 }
 
 static int CarouselSlots(int* out, int maxOut) {
@@ -867,28 +933,74 @@ static int CarouselSlots(int* out, int maxOut) {
             out[count++] = s;
         }
     }
+    if (CVarGetInteger(CVAR_QUICK_SORT, 0) != 0) {
+        for (int i = 1; i < count; i++) {
+            int slot = out[i];
+            int rank = ItemTypeRank(gSaveContext.inventory.items[slot]);
+            int j = i - 1;
+            while (j >= 0 && ItemTypeRank(gSaveContext.inventory.items[out[j]]) > rank) {
+                out[j + 1] = out[j];
+                j--;
+            }
+            out[j + 1] = slot;
+        }
+    }
     return count;
 }
 
+static int CarouselSel(const int* slots, int count) {
+    for (int i = 0; i < count; i++) {
+        if (slots[i] == gSaveContext.equips.cButtonSlots[0]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 /* Equip without host ItemAssign (933-only): write the C-Left slot directly,
- * swapping with whichever C slot held the item, like kaleido equip does. */
+ * swapping with whichever C slot held the item, like kaleido equip does,
+ * then reload the HUD icons and button states the way kaleido/933 do.
+ * Without the reload the vanilla HUD kept showing the old item. */
 static bool FocusSlot(PlayState* play, int slot) {
-    (void)play;
     if (slot < 0 || slot == SLOT_NONE || gSaveContext.equips.cButtonSlots[0] == slot) {
         return false;
     }
+    int oldSlot = gSaveContext.equips.cButtonSlots[0];
     for (int i = 1; i < 4; i++) {
         if (gSaveContext.equips.cButtonSlots[i] == slot) {
-            gSaveContext.equips.cButtonSlots[i] = gSaveContext.equips.cButtonSlots[0];
+            gSaveContext.equips.cButtonSlots[i] = (uint8_t)oldSlot;
             gSaveContext.equips.buttonItems[i + 1] =
-                gSaveContext.equips.cButtonSlots[i] != SLOT_NONE
-                    ? gSaveContext.inventory.items[gSaveContext.equips.cButtonSlots[i]]
-                    : ITEM_NONE;
+                oldSlot != SLOT_NONE ? gSaveContext.inventory.items[oldSlot] : ITEM_NONE;
+            if (gSaveContext.equips.buttonItems[i + 1] != ITEM_NONE) {
+                Interface_LoadItemIcon2(play, (uint16_t)(i + 1));
+            }
         }
     }
     gSaveContext.equips.cButtonSlots[0] = (uint8_t)slot;
     gSaveContext.equips.buttonItems[1] = gSaveContext.inventory.items[slot];
+    Interface_LoadItemIcon1(play, 1);
+    func_80083108(play);
     return true;
+}
+
+/* 933 ValidateFocusedItem: the focused item is never empty/invalid while
+ * a usable item exists (fresh save, age change, old save). */
+static void ValidateFocusedItem(PlayState* play) {
+    int slots[24];
+    int count = CarouselSlots(slots, 24);
+    if (count > 0 && CarouselSel(slots, count) < 0) {
+        FocusSlot(play, slots[0]);
+    }
+}
+
+static bool FocusCarouselIndex(PlayState* play, int idx) {
+    int slots[24];
+    int count = CarouselSlots(slots, 24);
+    if (count == 0) {
+        return false;
+    }
+    idx = ((idx % count) + count) % count;
+    return FocusSlot(play, slots[idx]);
 }
 
 static bool CycleFocused(PlayState* play, int dir) {
@@ -897,16 +1009,11 @@ static bool CycleFocused(PlayState* play, int dir) {
     if (count == 0) {
         return false;
     }
-    int current = gSaveContext.equips.cButtonSlots[0];
-    int idx = dir > 0 ? -1 : count;
-    for (int i = 0; i < count; i++) {
-        if (slots[i] == current) {
-            idx = i;
-            break;
-        }
+    int idx = CarouselSel(slots, count);
+    if (idx < 0) {
+        idx = dir > 0 ? -1 : count;
     }
-    idx = ((idx + dir) % count + count) % count;
-    return FocusSlot(play, slots[idx]);
+    return FocusSlot(play, slots[((idx + dir) % count + count) % count]);
 }
 
 static void CarouselSfx(void) {
@@ -916,79 +1023,210 @@ static void CarouselSfx(void) {
 
 static bool CanUseCarousel(PlayState* play) {
     return gSaveContext.gameMode == GAMEMODE_NORMAL && play->msgCtx.msgMode == MSGMODE_NONE &&
-           play->pauseCtx.state == 0 && play->transitionMode == TRANS_MODE_OFF &&
-           play->transitionTrigger == TRANS_TRIGGER_OFF;
+           play->pauseCtx.state == 0 && play->gameOverCtx.state == GAMEOVER_INACTIVE &&
+           play->transitionMode == TRANS_MODE_OFF && play->transitionTrigger == TRANS_TRIGGER_OFF;
+}
+
+static void CarouselRequestFreeze(bool freeze) {
+    if (sApi == NULL) {
+        return;
+    }
+    if (freeze && SOH_MOD_API_HAS(sApi, RequestTimeControl)) {
+        sApi->RequestTimeControl("raynnch.redemake.quickselect", 900, 0.0f, true);
+    } else if (!freeze && SOH_MOD_API_HAS(sApi, ReleaseTimeControl)) {
+        sApi->ReleaseTimeControl("raynnch.redemake.quickselect");
+    }
+}
+
+static void CarouselOpen(bool latched) {
+    sCarouselOpen = true;
+    sCarouselLatched = latched;
+    sCarouselOpenSlot = gSaveContext.equips.cButtonSlots[0];
+    sCarouselLinger = 0;
+    sCarouselScrollValid = false;
+    sStickDir = 0;
+    CarouselRequestFreeze(true);
+}
+
+static void CarouselClose(bool suppress, int linger) {
+    sCarouselOpen = false;
+    sCarouselLatched = false;
+    sCarouselCancelSuppress = suppress;
+    sCarouselLinger = linger;
+    CarouselRequestFreeze(false);
 }
 
 /* Runs in OnPlayerFilterInput: raw pad in, carrier rewrite out.
  * 933 freezes the world while the carousel is open (z_play isPaused);
- * a mod approximates with RequestTimeControl(0) -- actors stop but Link
- * and projectiles do not, so this is not exact parity (debt list). */
+ * a mod approximates with RequestTimeControl(0) plus zeroing Link's
+ * stick/buttons below -- actors stop and Link stands still, but
+ * projectiles do not, so this is not exact parity (debt list). */
 static void QuickSelectFilterInput(Player* player, Input* input) {
     (void)player;
     PlayState* play = gPlayState;
+    uint32_t raw = (sApi != NULL && SOH_MOD_API_HAS(sApi, GetGamepadButtons)) ? sApi->GetGamepadButtons(0) : 0;
+    uint32_t rawPress = raw & ~sRawPadPrev;
+    sRawPadPrev = raw;
+
     if (play == NULL || !On(CVAR_QUICK, 1) || !CanUseCarousel(play)) {
-        if (sCarouselOpen && sApi != NULL && SOH_MOD_API_HAS(sApi, ReleaseTimeControl)) {
-            sApi->ReleaseTimeControl("raynnch.redemake.quickselect");
+        if (sCarouselOpen) {
+            CarouselClose(false, 0);
         }
-        sCarouselOpen = false;
+        sCarouselLinger = 0;
+        sCarouselCancelSuppress = false;
+        sTouchPick = TOUCH_PICK_NONE;
+        sTouchUse = sTouchOpen = sTouchClose = false;
+        sPubVisible = sPubLatched = sPubUsable = false;
         return;
     }
-    bool prevPress = CHECK_BTN_ANY(input->press.button, BTN_CLEFT) ||
+    sPubUsable = true;
+    ValidateFocusedItem(play);
+
+    if (sTouchSizePct >= 0) {
+        int32_t pct = sTouchSizePct;
+        sTouchSizePct = -1;
+        CVarSetInteger(CVAR_QUICK_SIZE, pct < 70 ? 70 : (pct > 180 ? 180 : pct));
+    }
+
+    bool prevPress = CHECK_BTN_ANY(input->press.button, BTN_CLEFT) || (rawPress & SOH_GAMEPAD_LB) != 0 ||
                      (sCarouselOpen && CHECK_BTN_ANY(input->press.button, BTN_DLEFT));
-    bool nextPress = CHECK_BTN_ANY(input->press.button, BTN_CRIGHT) ||
+    bool nextPress = CHECK_BTN_ANY(input->press.button, BTN_CRIGHT) || (rawPress & SOH_GAMEPAD_RB) != 0 ||
                      (sCarouselOpen && CHECK_BTN_ANY(input->press.button, BTN_DRIGHT));
-    bool held = CHECK_BTN_ANY(input->cur.button, BTN_CLEFT | BTN_CRIGHT);
+    bool held = CHECK_BTN_ANY(input->cur.button, BTN_CLEFT | BTN_CRIGHT) ||
+                (raw & (SOH_GAMEPAD_LB | SOH_GAMEPAD_RB)) != 0;
+    bool justOpened = false;
+    bool consumedCancel = false;
+
+    if (sTouchOpen) {
+        sTouchOpen = false;
+        if (!sCarouselOpen) {
+            CarouselOpen(true);
+            justOpened = true;
+        }
+    }
+    if (sTouchClose) {
+        sTouchClose = false;
+        if (sCarouselOpen) {
+            CarouselClose(true, 0);
+        }
+        sCarouselLinger = 0;
+    }
+
     if (sCarouselCancelSuppress) {
         if (!held) {
             sCarouselCancelSuppress = false;
         }
     } else if (!sCarouselOpen) {
+        /* The press that opens only opens: the focused item stays (933). */
         if (prevPress || nextPress) {
-            sCarouselOpen = true;
-            sCarouselOpenSlot = gSaveContext.equips.cButtonSlots[0];
-            if (SOH_MOD_API_HAS(sApi, RequestTimeControl)) {
-                sApi->RequestTimeControl("raynnch.redemake.quickselect", 900, 0.0f, true);
-            }
+            CarouselOpen(false);
+            justOpened = true;
         }
-    } else if (!held) {
-        sCarouselOpen = false;
-        if (SOH_MOD_API_HAS(sApi, ReleaseTimeControl)) {
-            sApi->ReleaseTimeControl("raynnch.redemake.quickselect");
-        }
-    } else if (CHECK_BTN_ANY(input->press.button, BTN_B)) {
-        if (sCarouselOpenSlot >= 0) {
+    } else if (!held && !sCarouselLatched) {
+        CarouselClose(false, 18); /* linger ~0.9s so a tap is seen */
+    } else if (!justOpened && CHECK_BTN_ANY(input->press.button, BTN_B)) {
+        if (sCarouselOpenSlot >= 0 && sCarouselOpenSlot != SLOT_NONE) {
             FocusSlot(play, sCarouselOpenSlot);
         }
-        sCarouselOpen = false;
-        sCarouselCancelSuppress = true;
-        if (SOH_MOD_API_HAS(sApi, ReleaseTimeControl)) {
-            sApi->ReleaseTimeControl("raynnch.redemake.quickselect");
-        }
+        CarouselClose(true, 6);
+        consumedCancel = true;
         CarouselSfx();
-    } else if (prevPress || nextPress) {
-        if (CycleFocused(play, nextPress ? 1 : -1)) {
+    } else if (!justOpened) {
+        if (CHECK_BTN_ANY(input->press.button, BTN_CDOWN) || (rawPress & SOH_GAMEPAD_Y) != 0) {
+            CVarSetInteger(CVAR_QUICK_SORT, CVarGetInteger(CVAR_QUICK_SORT, 0) != 0 ? 0 : 1);
+            CarouselSfx();
+        } else if (CHECK_BTN_ANY(input->press.button, BTN_DUP)) {
+            int32_t pct = QuickSizePct() + 5;
+            CVarSetInteger(CVAR_QUICK_SIZE, pct > 180 ? 180 : pct);
+            CarouselSfx();
+        } else if (CHECK_BTN_ANY(input->press.button, BTN_DDOWN)) {
+            int32_t pct = QuickSizePct() - 5;
+            CVarSetInteger(CVAR_QUICK_SIZE, pct < 70 ? 70 : pct);
             CarouselSfx();
         }
-    } else {
-        int dir = input->cur.stick_x < -42 ? -1 : (input->cur.stick_x > 42 ? 1 : 0);
-        if (dir != 0 && (dir != sStickDir || play->gameplayFrames >= sStickNextFrame)) {
-            if (CycleFocused(play, dir)) {
+        if (prevPress) {
+            if (CycleFocused(play, -1)) {
                 CarouselSfx();
             }
-            sStickNextFrame = play->gameplayFrames + 10;
+        } else if (nextPress) {
+            if (CycleFocused(play, 1)) {
+                CarouselSfx();
+            }
+        } else {
+            int dir = input->cur.stick_x < -42 ? -1 : (input->cur.stick_x > 42 ? 1 : 0);
+            if (dir == 0) {
+                sStickDir = 0;
+            } else if (dir != sStickDir || play->gameplayFrames >= sStickNextFrame) {
+                if (CycleFocused(play, dir)) {
+                    CarouselSfx();
+                }
+                sStickNextFrame = play->gameplayFrames + (dir != sStickDir ? 18 : 7);
+                sStickDir = dir;
+            }
         }
-        sStickDir = dir;
+    }
+
+    /* Touch tap/slide pick, also during the linger after release. */
+    if (sTouchPick != TOUCH_PICK_NONE) {
+        int32_t pick = sTouchPick;
+        sTouchPick = TOUCH_PICK_NONE;
+        if ((sCarouselOpen || sCarouselLinger > 0) && FocusCarouselIndex(play, pick)) {
+            CarouselSfx();
+        }
+    }
+    if (!sCarouselOpen && sCarouselLinger > 0) {
+        sCarouselLinger--;
+    }
+
+    /* Publish strip state for the pointer thread. */
+    {
+        int slots[24];
+        int count = CarouselSlots(slots, 24);
+        sPubCount = count;
+        sPubSel = CarouselSel(slots, count);
+        sPubSizePct = QuickSizePct();
+        sPubVisible = sCarouselOpen || sCarouselLinger > 0;
+        sPubLatched = sCarouselLatched;
     }
 
     /* Carrier rewrite (933 RemakeControls_ModifyPlayerInput, item part):
-     * C-Up uses the focused item; C-Left/Right/Down and D-Up are consumed
-     * by the carousel/Navi scheme and hidden from vanilla Link. Jump
-     * (C-Down in 933) is host ManualJump here, not reimplemented. */
-    bool useHeld = CHECK_BTN_ANY(input->cur.button, BTN_CUP);
-    bool usePress = CHECK_BTN_ANY(input->press.button, BTN_CUP);
+     * C-Up / raw RT uses the focused item; C-Left/Right/Down are consumed
+     * by the carousel and hidden from vanilla Link. Jump (C-Down in 933)
+     * is host ManualJump here, not reimplemented. Z also raises the
+     * shield (933), so claiming RT for item use loses no shield. */
+    bool useHeld = CHECK_BTN_ANY(input->cur.button, BTN_CUP) || (raw & SOH_GAMEPAD_RT) != 0;
+    bool usePress = CHECK_BTN_ANY(input->press.button, BTN_CUP) || (rawPress & SOH_GAMEPAD_RT) != 0;
+    if (sTouchUse) {
+        sTouchUse = false;
+        useHeld = usePress = true;
+    }
     input->cur.button &= ~(BTN_CUP | BTN_CLEFT | BTN_CRIGHT | BTN_CDOWN);
     input->press.button &= ~(BTN_CUP | BTN_CLEFT | BTN_CRIGHT | BTN_CDOWN);
+    if ((raw & (SOH_GAMEPAD_LB | SOH_GAMEPAD_RB)) != 0) {
+        input->cur.button &= ~(BTN_L | BTN_R); /* mapped put-away/shield */
+        input->press.button &= ~(BTN_L | BTN_R);
+    }
+    if ((raw & SOH_GAMEPAD_RT) != 0) {
+        input->cur.button &= ~BTN_R;
+        input->press.button &= ~BTN_R;
+    }
+    if (sCarouselOpen) {
+        /* Link stands still while picking (933 world freeze). */
+        input->cur.button &= ~(BTN_A | BTN_B | BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT);
+        input->press.button &= ~(BTN_A | BTN_B | BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT);
+        input->cur.stick_x = 0;
+        input->cur.stick_y = 0;
+    }
+    if (consumedCancel) {
+        input->press.button &= ~BTN_B;
+        input->cur.button &= ~BTN_B;
+    }
+    if (CHECK_BTN_ANY(input->cur.button, BTN_Z)) {
+        input->cur.button |= BTN_R;
+    }
+    if (CHECK_BTN_ANY(input->press.button, BTN_Z)) {
+        input->press.button |= BTN_R;
+    }
     if (useHeld) {
         input->cur.button |= BTN_CLEFT;
     }
@@ -997,50 +1235,429 @@ static void QuickSelectFilterInput(Player* player, Input* input) {
     }
 }
 
+/* Item name by inventory numbering (933 GetItemName). */
+static const char* QuickItemName(int item) {
+    switch (item) {
+        case 0x00: return "Deku Stick";
+        case 0x01: return "Deku Nut";
+        case 0x02: return "Bomb";
+        case 0x03: return "Fairy Bow";
+        case 0x04: return "Fire Arrow";
+        case 0x05: return "Din's Fire";
+        case 0x06: return "Fairy Slingshot";
+        case 0x07: return "Fairy Ocarina";
+        case 0x08: return "Ocarina of Time";
+        case 0x09: return "Bombchu";
+        case 0x0A: return "Hookshot";
+        case 0x0B: return "Longshot";
+        case 0x0C: return "Ice Arrow";
+        case 0x0D: return "Farore's Wind";
+        case 0x0E: return "Boomerang";
+        case 0x0F: return "Lens of Truth";
+        case 0x10: return "Magic Beans";
+        case 0x11: return "Megaton Hammer";
+        case 0x12: return "Light Arrow";
+        case 0x13: return "Nayru's Love";
+        case 0x14: return "Empty Bottle";
+        case 0x15: return "Red Potion";
+        case 0x16: return "Green Potion";
+        case 0x17: return "Blue Potion";
+        case 0x18: return "Fairy";
+        case 0x19: return "Fish";
+        case 0x1A: return "Lon Lon Milk";
+        case 0x1B: return "Ruto's Letter";
+        case 0x1C: return "Blue Fire";
+        case 0x1D: return "Bug";
+        case 0x1E: return "Big Poe";
+        case 0x1F: return "Lon Lon Milk (Half)";
+        case 0x20: return "Poe";
+        case 0x21: return "Weird Egg";
+        case 0x22: return "Cucco";
+        case 0x23: return "Zelda's Letter";
+        case 0x24: return "Keaton Mask";
+        case 0x25: return "Skull Mask";
+        case 0x26: return "Spooky Mask";
+        case 0x27: return "Bunny Hood";
+        case 0x28: return "Goron Mask";
+        case 0x29: return "Zora Mask";
+        case 0x2A: return "Gerudo Mask";
+        case 0x2B: return "Mask of Truth";
+        case 0x2D: return "Pocket Egg";
+        case 0x2E: return "Pocket Cucco";
+        case 0x2F: return "Cojiro";
+        case 0x30: return "Odd Mushroom";
+        case 0x31: return "Odd Potion";
+        case 0x32: return "Poacher's Saw";
+        case 0x33: return "Broken Goron's Sword";
+        case 0x34: return "Prescription";
+        case 0x35: return "Eyeball Frog";
+        case 0x36: return "Eye Drops";
+        case 0x37: return "Claim Check";
+        default: return "";
+    }
+}
+
+/* 933 GetAmmoInfo: which items show a quantity, and when it is full. */
+static bool QuickAmmoInfo(int item, int* outAmmo, bool* outFull) {
+    int i = item;
+    if (i >= ITEM_BOW_ARROW_FIRE && i <= ITEM_BOW_ARROW_LIGHT) {
+        i = ITEM_BOW;
+    }
+    if (!(i == ITEM_STICK || i == ITEM_NUT || i == ITEM_BOMB || i == ITEM_BOW || i == ITEM_SLINGSHOT ||
+          i == ITEM_BOMBCHU || i == ITEM_BEAN)) {
+        return false;
+    }
+    int ammo = AMMO(i);
+    *outAmmo = ammo;
+    *outFull = (i == ITEM_BOW && ammo == CUR_CAPACITY(UPG_QUIVER)) ||
+               (i == ITEM_BOMB && ammo == CUR_CAPACITY(UPG_BOMB_BAG)) ||
+               (i == ITEM_SLINGSHOT && ammo == CUR_CAPACITY(UPG_BULLET_BAG)) ||
+               (i == ITEM_STICK && ammo == CUR_CAPACITY(UPG_STICKS)) ||
+               (i == ITEM_NUT && ammo == CUR_CAPACITY(UPG_NUTS)) || (i == ITEM_BOMBCHU && ammo == 50) ||
+               (i == ITEM_BEAN && ammo == 15);
+    return true;
+}
+
+static Rgba Col(int r, int g, int b, float a) {
+    Rgba c = { (uint8_t)r, (uint8_t)g, (uint8_t)b, (uint8_t)(a < 0.0f ? 0 : (a > 255.0f ? 255 : a)) };
+    return c;
+}
+
+static void BorderRect(PlayState* play, int16_t x, int16_t y, int16_t w, int16_t h, int16_t t, Rgba c) {
+    Rect(play, x, y, (int16_t)(x + w), (int16_t)(y + t), c);
+    Rect(play, x, (int16_t)(y + h - t), (int16_t)(x + w), (int16_t)(y + h), c);
+    Rect(play, x, y, (int16_t)(x + t), (int16_t)(y + h), c);
+    Rect(play, (int16_t)(x + w - t), y, (int16_t)(x + w), (int16_t)(y + h), c);
+}
+
+static void DrawArrow(PlayState* play, int16_t cx, int16_t cy, int dir, int16_t aw, int16_t ah, Rgba c) {
+    for (int16_t i = 0; i < aw; i++) {
+        int16_t half = (int16_t)(ah / 2 - (ah / 2) * i / (aw > 0 ? aw : 1));
+        int16_t x = (int16_t)(cx + dir * (aw - i));
+        Rect(play, x, (int16_t)(cy - half), (int16_t)(x + 1), (int16_t)(cy + half + 1), c);
+    }
+}
+
+/* Size slider pill, 933 geometry: centre (W/2, 0.0825H), track +-0.21H
+ * maps 70..180%, - / + at +-0.265H step 5%. Drawn in GBI units
+ * (240 = screen height); the pointer hit zone mirrors these fractions. */
+static void DrawQuickSizeSlider(PlayState* play, int32_t pct) {
+    float fade = sCarouselFade;
+    int16_t cx = 160, cy = 20, halfW = 101, halfH = 10;
+    Rect(play, (int16_t)(cx - halfW), (int16_t)(cy - halfH), (int16_t)(cx + halfW), (int16_t)(cy + halfH),
+         Col(13, 16, 24, 225.0f * fade));
+    BorderRect(play, (int16_t)(cx - halfW), (int16_t)(cy - halfH), (int16_t)(halfW * 2), (int16_t)(halfH * 2), 1,
+               Col(230, 201, 122, 230.0f * fade));
+    Rgba ink = Col(255, 244, 214, 255.0f * fade);
+    DrawText(play, "SIZE", (int16_t)(cx - 96), (int16_t)(cy - 3), 1, ink);
+    DrawText(play, "-", (int16_t)(cx - 66), (int16_t)(cy - 3), 1, ink);
+    DrawText(play, "+", (int16_t)(cx + 62), (int16_t)(cy - 3), 1, ink);
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%d%%", (int)pct);
+    DrawText(play, buf, (int16_t)(cx + 74), (int16_t)(cy - 3), 1, ink);
+    int16_t trackL = (int16_t)(cx - 50), trackR = (int16_t)(cx + 50);
+    Rect(play, trackL, (int16_t)(cy - 1), trackR, (int16_t)(cy + 2), Col(255, 255, 255, 60.0f * fade));
+    float t = (float)(pct - 70) / 110.0f;
+    int16_t knobX = (int16_t)(trackL + t * (float)(trackR - trackL));
+    Rect(play, trackL, (int16_t)(cy - 1), knobX, (int16_t)(cy + 2), Col(240, 200, 110, 255.0f * fade));
+    Disc(play, knobX, cy, 6, Col(255, 244, 214, 255.0f * fade));
+}
+
+/* Centre strip, 933 proportions: centre (W/2, 0.47H), slot 0.168H,
+ * spacing 0.266H capped for narrow screens, both scaled by the size
+ * slider; darkened background, name, position bar, hints. */
 static void DrawQuickSelectStrip(PlayState* play) {
-    if (!sCarouselOpen || !On(CVAR_QUICK, 1)) {
+    if (gSaveContext.gameMode != GAMEMODE_NORMAL || play->pauseCtx.state != 0 ||
+        play->msgCtx.msgMode != MSGMODE_NONE) {
+        sCarouselFade = 0.0f; /* never fade out over pause/dialog */
+        sCarouselScrollValid = false;
         return;
     }
+    bool visible = On(CVAR_QUICK, 1) && (sCarouselOpen || sCarouselLinger > 0);
+    sCarouselFade += ((visible ? 1.0f : 0.0f) - sCarouselFade) * 0.35f;
+    if (!visible && sCarouselFade < 0.02f) {
+        sCarouselFade = 0.0f;
+        sCarouselScrollValid = false;
+        return;
+    }
+    float fade = sCarouselFade;
+    int32_t pct = QuickSizePct();
+    float scale = (float)pct / 100.0f;
+    float aspect = sPubAspect > 0.5f ? sPubAspect : 1.777f;
+    float spacingCap = aspect / 4.0f - 0.042f * scale;
+    if (spacingCap < 0.18f) {
+        spacingCap = 0.18f;
+    }
+    float spacing = 240.0f * fminf(0.266f * scale, spacingCap);
+    float slotBase = 240.0f * 0.168f * scale;
+    const int16_t cx = 160, cy = 113; /* 0.47H */
+
+    Rect(play, -200, 0, 520, 240, Col(0, 0, 0, 165.0f * fade));
+
     int slots[24];
     int count = CarouselSlots(slots, 24);
     if (count == 0) {
+        int16_t size = (int16_t)(slotBase * 1.12f);
+        int16_t x = (int16_t)(cx - size / 2), y = (int16_t)(cy - size / 2);
+        Rect(play, x, y, (int16_t)(x + size), (int16_t)(y + size), Col(46, 36, 24, 235.0f * fade));
+        BorderRect(play, x, y, size, size, 2, Col(255, 255, 255, 255.0f * fade));
+        const char* label = "NO ITEMS";
+        DrawText(play, label, (int16_t)(cx - TextWidth(label, 2) / 2), (int16_t)(cy + 49), 2,
+                 Col(255, 255, 255, 255.0f * fade));
+        DrawQuickSizeSlider(play, pct);
         return;
     }
-    int32_t sizePct = CVarGetInteger(CVAR_QUICK_SIZE, 125);
-    sizePct = sizePct < 70 ? 70 : (sizePct > 180 ? 180 : sizePct);
-    int16_t icon = (int16_t)(20 * sizePct / 100);
-    int16_t spacing = (int16_t)(icon + 6);
-    int focusIdx = 0;
-    for (int i = 0; i < count; i++) {
-        if (slots[i] == gSaveContext.equips.cButtonSlots[0]) {
-            focusIdx = i;
+    int sel = CarouselSel(slots, count);
+    if (sel < 0) {
+        sel = 0;
+    }
+    bool sortByType = CVarGetInteger(CVAR_QUICK_SORT, 0) != 0;
+    if (!sCarouselScrollValid || sortByType != sCarouselLastSort) {
+        sCarouselScroll = (float)sel;
+        sCarouselScrollValid = true;
+        sCarouselLastSort = sortByType;
+    }
+    float delta = (float)sel - sCarouselScroll;
+    float halfCount = 0.5f * (float)count;
+    while (delta > halfCount) {
+        delta -= (float)count;
+    }
+    while (delta < -halfCount) {
+        delta += (float)count;
+    }
+    sCarouselScroll += delta * 0.4f;
+    if (sCarouselScroll < 0.0f) {
+        sCarouselScroll += (float)count;
+    }
+    if (sCarouselScroll >= (float)count) {
+        sCarouselScroll -= (float)count;
+    }
+
+    int base = (int)lroundf(sCarouselScroll);
+    int lo = -3, hi = 3;
+    if (count < 7) {
+        lo = -((count - 1) / 2);
+        hi = lo + count - 1;
+    }
+    /* Neighbours first, centre slot last (933 draw order). */
+    for (int pass = 0; pass < 2; pass++) {
+        for (int k = lo; k <= hi; k++) {
+            int pos = base + k;
+            float d = fabsf((float)pos - sCarouselScroll);
+            if ((pass == 1) != (d < 0.5f)) {
+                continue;
+            }
+            float focus = fmaxf(0.0f, 1.0f - d);
+            float alpha = 0.55f + 0.45f * focus;
+            if (d > 2.0f) {
+                alpha *= fmaxf(0.0f, 3.0f - d);
+            }
+            alpha *= fade;
+            if (alpha <= 0.01f) {
+                continue;
+            }
+            int idx = ((pos % count) + count) % count;
+            int item = gSaveContext.inventory.items[slots[idx]];
+            float size = slotBase * (1.0f + 0.12f * focus);
+            int16_t scx = (int16_t)(cx + ((float)pos - sCarouselScroll) * spacing);
+            int16_t half = (int16_t)(size * 0.5f);
+            int16_t x = (int16_t)(scx - half), y = (int16_t)(cy - half);
+            int16_t side = (int16_t)(half * 2);
+            if (focus > 0.01f) {
+                BorderRect(play, (int16_t)(x - 3), (int16_t)(y - 3), (int16_t)(side + 6), (int16_t)(side + 6), 2,
+                           Col(255, 235, 170, 60.0f * focus * fade));
+            }
+            Rect(play, x, y, (int16_t)(x + side), (int16_t)(y + side),
+                 Col((int)(46.0f + 130.0f * focus), (int)(36.0f + 102.0f * focus), (int)(24.0f + 42.0f * focus),
+                     235.0f * alpha));
+            BorderRect(play, x, y, side, side, 2, Col(18, 13, 8, 255.0f * alpha));
+            int16_t inset = (int16_t)(size * 0.04f);
+            if (inset < 2) {
+                inset = 2;
+            }
+            BorderRect(play, (int16_t)(x + inset), (int16_t)(y + inset), (int16_t)(side - inset * 2),
+                       (int16_t)(side - inset * 2), 1, Col(96, 78, 50, 170.0f * alpha));
+            if (focus > 0.01f) {
+                BorderRect(play, x, y, side, side, 2, Col(255, 255, 255, 255.0f * focus * fade));
+            }
+            if (item != ITEM_NONE && item < 158) {
+                int16_t icon = (int16_t)(size * 0.74f);
+                DrawIcon(play, gItemIcons[item], (int16_t)(scx - icon / 2), (int16_t)(cy - icon / 2), icon,
+                         (uint8_t)(255.0f * alpha));
+            }
+            int ammo;
+            bool full;
+            if (QuickAmmoInfo(item, &ammo, &full)) {
+                char buf[8];
+                snprintf(buf, sizeof(buf), "%d", ammo);
+                Rgba ammoCol = ammo == 0 ? Col(255, 90, 90, 255.0f * alpha)
+                               : full    ? Col(120, 255, 120, 255.0f * alpha)
+                                         : Col(255, 255, 255, 255.0f * alpha);
+                DrawText(play, buf, (int16_t)(x + side - TextWidth(buf, 2) - 3), (int16_t)(y + side - 13), 2,
+                         ammoCol);
+            }
         }
     }
-    /* Window of at most 7 around the focus, centred (933 strip). */
-    int first = focusIdx - 3;
-    if (first < 0) {
-        first = 0;
+
+    /* Arrows beside the selected slot. */
+    {
+        float ax = fminf(slotBase * 0.80f, spacing * 0.62f);
+        DrawArrow(play, (int16_t)(cx - ax), cy, -1, (int16_t)(slotBase * 0.08f), (int16_t)(slotBase * 0.20f),
+                  Col(255, 255, 255, 255.0f * fade));
+        DrawArrow(play, (int16_t)(cx + ax), cy, 1, (int16_t)(slotBase * 0.08f), (int16_t)(slotBase * 0.20f),
+                  Col(255, 255, 255, 255.0f * fade));
     }
-    if (first > count - 7 && count > 7) {
-        first = count - 7;
+
+    const char* name = QuickItemName(gSaveContext.inventory.items[slots[sel]]);
+    if (name[0] != '\0') {
+        DrawText(play, name, (int16_t)(cx - TextWidth(name, 2) / 2), (int16_t)(cy + 44), 2,
+                 Col(255, 255, 255, 255.0f * fade));
     }
-    int shown = count - first > 7 ? 7 : count - first;
-    int16_t totalW = (int16_t)(shown * spacing);
-    int16_t x0 = (int16_t)((320 - totalW) / 2);
-    int16_t y = 196;
-    Panel(play, (int16_t)(x0 - 6), (int16_t)(y - 6), (int16_t)(totalW + 12), (int16_t)(icon + 12), 220);
-    for (int i = 0; i < shown; i++) {
-        int slot = slots[first + i];
-        int item = gSaveContext.inventory.items[slot];
-        int16_t x = (int16_t)(x0 + i * spacing);
-        if (first + i == focusIdx) {
-            Rect(play, (int16_t)(x - 2), (int16_t)(y - 2), (int16_t)(x + icon + 2), (int16_t)(y + icon + 2),
-                 (Rgba){ 70, 58, 30, 255 });
+    /* Position bar. */
+    {
+        int16_t bw = 34, by = (int16_t)(cy + 63);
+        Rect(play, (int16_t)(cx - bw / 2), by, (int16_t)(cx + bw / 2), (int16_t)(by + 2),
+             Col(255, 255, 255, 45.0f * fade));
+        float t = count > 1 ? fminf(1.0f, fmaxf(0.0f, sCarouselScroll / (float)(count - 1))) : 0.5f;
+        int16_t tw = 7;
+        int16_t tx = (int16_t)(cx - bw / 2 + t * (float)(bw - tw));
+        Rect(play, tx, by, (int16_t)(tx + tw), (int16_t)(by + 2), Col(240, 200, 110, 255.0f * fade));
+    }
+    const char* hint = "LB/RB OR STICK SELECT - RT USE - B CANCEL";
+    DrawText(play, hint, (int16_t)(cx - TextWidth(hint, 1) / 2), (int16_t)(cy + 72), 1,
+             Col(255, 255, 255, 255.0f * fade));
+    char sortLine[64];
+    snprintf(sortLine, sizeof(sortLine), "SORT: %s (Y)   SIZE: D-UP/D-DOWN", sortByType ? "BY TYPE" : "DEFAULT");
+    DrawText(play, sortLine, (int16_t)(cx - TextWidth(sortLine, 1) / 2), (int16_t)(cy + 82), 1,
+             Col(230, 215, 170, 230.0f * fade));
+
+    DrawQuickSizeSlider(play, pct);
+}
+
+/* ------------------------------------------------------------------ */
+/* Overlay pointer: strip tap/slide, size slider, corner-tap open.     */
+/* Runs on the platform UI thread; touches only the volatiles above.   */
+/* Geometry mirrors DrawQuickSelectStrip (fractions of screen height). */
+/* ------------------------------------------------------------------ */
+static int32_t sPtrId = -1;
+static int sPtrMode = 0; /* 1 strip, 2 slider */
+static float sPtrStartDxH = 0.0f;
+static int32_t sPtrBaseSel = 0;
+static int32_t sPtrTapOffset = 0;
+static bool sPtrMoved = false;
+static bool sPtrSliderStep = false;
+
+static float QuickSpacingH(float scale) {
+    float aspect = sPubAspect > 0.5f ? sPubAspect : 1.777f;
+    float cap = aspect / 4.0f - 0.042f * scale;
+    if (cap < 0.18f) {
+        cap = 0.18f;
+    }
+    return fminf(0.266f * scale, cap);
+}
+
+static void SliderApply(float dxH, bool initial) {
+    if (initial && fabsf(fabsf(dxH) - 0.265f) < 0.04f) {
+        int32_t pct = sPubSizePct + (dxH < 0.0f ? -5 : 5);
+        sTouchSizePct = pct < 70 ? 70 : (pct > 180 ? 180 : pct);
+        sPtrSliderStep = true;
+        return;
+    }
+    if (sPtrSliderStep) {
+        return;
+    }
+    float t = (dxH + 0.21f) / 0.42f;
+    t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+    sTouchSizePct = 70 + (int32_t)lroundf(t * 110.0f);
+}
+
+static bool OverlayPointer_Quick(float x, float y, int32_t phase, int32_t pointerId) {
+    float aspect = sPubAspect > 0.5f ? sPubAspect : 1.777f;
+    float dxH = (x - 0.5f) * aspect; /* offset from centre, height units */
+    float scale = (float)sPubSizePct / 100.0f;
+
+    if (phase == SOH_POINTER_DOWN) {
+        if (sPubVisible) {
+            if (fabsf(y - 0.0825f) <= 0.06f && fabsf(dxH) <= 0.44f) {
+                sPtrId = pointerId;
+                sPtrMode = 2;
+                sPtrSliderStep = false;
+                SliderApply(dxH, true);
+                return true;
+            }
+            float spacing = QuickSpacingH(scale);
+            float halfTouch = 0.168f * scale * 0.6f;
+            if (fabsf(y - 0.47f) <= halfTouch && sPubCount > 0) {
+                int32_t k = (int32_t)lroundf(dxH / spacing);
+                if (k >= -3 && k <= 3 && fabsf(dxH - (float)k * spacing) <= spacing * 0.5f) {
+                    sPtrId = pointerId;
+                    sPtrMode = 1;
+                    sPtrStartDxH = dxH;
+                    sPtrBaseSel = sPubSel > 0 ? sPubSel : 0;
+                    sPtrTapOffset = k;
+                    sPtrMoved = false;
+                    return true;
+                }
+            }
+            if (sPubLatched) {
+                sTouchClose = true; /* tap outside closes the latched strip */
+                return true;
+            }
+            return false;
         }
-        if (item != ITEM_NONE && item < 158) {
-            DrawIcon(play, gItemIcons[item], x, y, icon, first + i == focusIdx ? 255 : 170);
+        if (sPubUsable && x > 0.74f && y < 0.24f) {
+            sTouchOpen = true; /* tap the focused-item corner */
+            return true;
+        }
+        return false;
+    }
+
+    if (pointerId != sPtrId || sPtrMode == 0) {
+        return false;
+    }
+    if (phase == SOH_POINTER_MOVE) {
+        if (sPtrMode == 2) {
+            SliderApply(dxH, false);
+        } else if (sPubCount > 0) {
+            float spacing = QuickSpacingH(scale);
+            if (!sPtrMoved && fabsf(dxH - sPtrStartDxH) < 0.04f) {
+                return true;
+            }
+            sPtrMoved = true;
+            /* Dragging left slides towards the next item (933). */
+            sTouchPick = sPtrBaseSel - (int32_t)lroundf((dxH - sPtrStartDxH) / spacing);
+        }
+        return true;
+    }
+    /* Up / cancel. */
+    if (phase == SOH_POINTER_UP && sPtrMode == 1 && !sPtrMoved && sPubCount > 0) {
+        int32_t sel = sPubSel > 0 ? sPubSel : 0;
+        if (sPtrTapOffset == 0) {
+            sTouchUse = true; /* tap centre item: use it and close */
+            sTouchClose = true;
+        } else {
+            sTouchPick = sel + sPtrTapOffset;
         }
     }
+    sPtrId = -1;
+    sPtrMode = 0;
+    return true;
+}
+
+static void OverlayDraw_Quick(float width, float height) {
+    /* The strip itself is GBI (item icons); the overlay only learns the
+     * aspect for pointer geometry. Render thread: one volatile write. */
+    if (height > 0.0f) {
+        sPubAspect = width / height;
+    }
+}
+
+static bool OverlayBack_Quick(void) {
+    if (!sPubVisible) {
+        return false;
+    }
+    sTouchClose = true;
+    return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1291,7 +1908,7 @@ static void OnPlayerUpdate_HudJournal(void) {
  * touch utility -- none reachable from a mod today); while open, D-Pad
  * navigates and B closes, consuming the input so vanilla pause stays put. */
 static void OnKaleidoInput_HudJournal(PlayState* play, Input* input, bool* handled) {
-    if (CVarGetInteger("gMods.ReDemake.TabbedPause", 0) != 0 &&
+    if (CVarGetInteger("gMods.ReDemake.TabbedPause", 1) != 0 &&
         CVarGetInteger(CVAR_MASTER, 1) != 0) {
         return; /* pause_map.c drives the Journal tab through the wrappers below */
     }
@@ -1404,6 +2021,16 @@ static void AddCheckbox(const char* label, const char* cvar, const char* tooltip
     sApi->RegisterMenuWidget(&w);
 }
 
+
+static void AddGroup(const char* label) {
+    SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
+    w.section = "Enhancements";
+    w.sidebar = "ReDemake";
+    w.type = SOH_MOD_MENU_SEPARATOR_TEXT;
+    w.label = label;
+    sApi->RegisterMenuWidget(&w);
+}
+
 static void AddSlider(const char* label, const char* cvar, const char* tooltip, int32_t def, int32_t min,
                       int32_t max) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
@@ -1424,14 +2051,22 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
     if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget) || !SOH_MOD_API_HAS(sApi, RegisterHookByName)) {
         return;
     }
+    AddGroup("HUD & Journal");
     AddCheckbox("HUD Remake", CVAR_HUD, "Context prompt pill and clean HUD prompts, like the remake.", 0);
     AddCheckbox("HUD Context Prompt", CVAR_HUD_CONTEXT, "Show the interaction prompt (Check, Open, Speak...).", 1);
     AddCheckbox("Focused Item Corner", CVAR_HUD_CORNER, "Show the focused quick-select item in the top-right corner.",
                 1);
     AddCheckbox("Songs Capsule", CVAR_SONGS, "Show the Songs capsule hint while you carry an ocarina.", 1);
-    AddCheckbox("Quick Select", CVAR_QUICK,
-                "Hold C-Left/C-Right to cycle items, C-Up uses the focused item. Changes C-button behaviour.", 1);
-    AddSlider("Quick Select Size", CVAR_QUICK_SIZE, "Quick-select strip size in percent.", 125, 70, 180);
+    AddCheckbox("Modern Item Switching", CVAR_QUICK,
+                "Hold LB/RB (or C-Left/C-Right) to open the item strip, stick/D-Pad or tap to select, RT/C-Up uses "
+                "the focused item, B cancels. Tap the top-right item to open it on touch. Changes C-button "
+                "behaviour.",
+                1);
+    AddSlider("Quick Select Size", CVAR_QUICK_SIZE,
+              "Quick-select strip size in percent. Also draggable on the strip itself while it is open.", 125, 70,
+              180);
+    AddCheckbox("Sort Carousel By Type", CVAR_QUICK_SORT,
+                "Groups the item carousel by item type instead of inventory order.", 0);
     AddCheckbox("Quest Journal", CVAR_JOURNAL, "Objective guide from story progress. Off in randomizer saves.", 0);
     AddCheckbox("Journal Objective Toast", CVAR_JOURNAL_TOAST, "Show the new objective when it changes.", 1);
     AddCheckbox("Journal Pause Card", CVAR_JOURNAL_CARD, "Objective card on the pause Map page.", 1);
@@ -1449,6 +2084,7 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
         w.valueCount = 3;
         sApi->RegisterMenuWidget(&w);
     }
+    AddGroup("Third-Person Aim");
     AddCheckbox("Third-Person Aim", CVAR_AIM, "Over-the-shoulder aiming for bow, slingshot and hookshot.", 1);
     AddCheckbox("Aim Reticle", CVAR_AIM_RETICLE, "Show the centre reticle while aiming.", 1);
     AddCheckbox("Aim Ammo", CVAR_AIM_AMMO, "Show ammo next to the reticle.", 1);
@@ -1464,6 +2100,20 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
     SOH_REGISTER_HOOK(sApi, OnCameraResolveView, AimResolveView);
     if (SOH_MOD_API_HAS(sApi, RegisterVB)) {
         sApi->RegisterVB(VB_CHANGE_AIMING_CAMERA, AimCameraVB);
+    }
+    if (SOH_MOD_API_HAS(sApi, RegisterOverlay)) {
+        /* Pointer for the strip (tap/slide, size slider, corner-tap open)
+         * and contextual Back while it is up. Above the mic overlay (10):
+         * the strip owns Back/taps while visible. */
+        SOHModOverlay overlay = { sizeof(SOHModOverlay) };
+        overlay.key = "redemake.quick-select";
+        overlay.priority = 20;
+        overlay.flags = 0;
+        overlay.draw = OverlayDraw_Quick;
+        overlay.onPointer = OverlayPointer_Quick;
+        overlay.onBack = OverlayBack_Quick;
+        overlay.onConfirm = NULL;
+        sApi->RegisterOverlay(&overlay);
     }
     if (SOH_MOD_API_HAS(sApi, Log)) {
         sApi->Log("[ReDemake] HUD/Journal/Aim module registered");
@@ -1500,11 +2150,11 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
 /*    live bindings incl. swaps). GetGamepadButtons reads raw pads     */
 /*    only, past the mapper, and says nothing about touch/keyboard.    */
 /*    Shape: GetBindingLabel(mask, family, buf) + GetBindingConflicts. */
-/* 4. Touch rects for capsule/journal/quick-select ring + size slider  */
-/*    drag. The generic RegisterTouchStyle/RegisterTouchAction host    */
-/*    hook now exists (touch.c registers the ReDemake style, Edit      */
-/*    Layout and Aim/Map/Journal/Navi utility actions through it);     */
-/*    what remains is reading back live control rects for overlays.    */
+/* 4. Touch rects for capsule/journal. RegisterTouchStyle/Action exist */
+/*    (touch.c) and RegisterOverlay pointer now drives the quick-      */
+/*    select strip tap/slide + size slider + corner-tap open; what     */
+/*    remains is reading back live control rects for overlays and a    */
+/*    C-Up (use item) control in the ReDemake touch layout itself.     */
 /* 5. Pause replacement/theme hook: tabbed pause utuh (Collection/     */
 /*    Equipment/Items/Map/Journal tab bar, page request like           */
 /*    KaleidoScope_RequestPage, tap-to-equip hit zones, OK/Back        */
@@ -1522,12 +2172,14 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
 /*    walk-while-aiming rides the first-person VBs). This module's     */
 /*    own aim still uses OnCameraResolveView until the two aim         */
 /*    implementations are merged into one.                              */
-/* 8. World-freeze for carousel: RequestTimeControl(0) stops actors    */
-/*    except Link/projectiles; 933 freezes the whole play update.      */
+/* 8. World-freeze for carousel: RequestTimeControl(0) stops actors;   */
+/*    Link is held by zeroing his filtered input, projectiles are not; */
+/*    933 freezes the whole play update.                               */
 /*    Shape: RequestWorldFreeze(owner) honoured by Play_Update.        */
 /* 9. Item assign/age service: host ItemAssign_Assign/EnsureFocus and  */
 /*    the item-age usability table (933 RemakeControls). Mod writes    */
-/*    cButtonSlots/buttonItems directly and approximates age rules.    */
+/*    cButtonSlots/buttonItems directly (with kaleido icon reload +    */
+/*    button-state recalc) and approximates age rules.                 */
 /* 10. (Resolved) Language query + selectable Indonesian: the host     */
 /*     RegisterLanguage/GetSelectedLanguageKey services; see           */
 /*     redemake.c and JournalIndonesian above.                         */

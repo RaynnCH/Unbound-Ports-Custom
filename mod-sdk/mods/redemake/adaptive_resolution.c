@@ -181,6 +181,12 @@ void ReDemakeAdaptiveResolution_Init(const SOHModApi* api) {
     sHostReady = SOH_MOD_API_HAS(sApi, RequestResolutionScale) && SOH_MOD_API_HAS(sApi, HasHook) &&
                  sApi->HasHook("OnRenderFrameUpdate");
 
+    SOHModMenuWidget group = { sizeof(SOHModMenuWidget) };
+    group.section = "Enhancements";
+    group.sidebar = "ReDemake";
+    group.type = SOH_MOD_MENU_SEPARATOR_TEXT;
+    group.label = "Performance";
+    sApi->RegisterMenuWidget(&group);
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
     widget.section = "Enhancements";
     widget.sidebar = "ReDemake";

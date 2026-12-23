@@ -247,6 +247,15 @@ static void AddFloatSlider(const char* label, const char* cvar, float defaultVal
     sApi->RegisterMenuWidget(&widget);
 }
 
+static void AddGroup(const char* label) {
+    SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
+    widget.section = "Enhancements";
+    widget.sidebar = "ReDemake";
+    widget.type = SOH_MOD_MENU_SEPARATOR_TEXT;
+    widget.label = label;
+    sApi->RegisterMenuWidget(&widget);
+}
+
 static void AddCustomWidget(const char* label, SOHModMenuCallback draw) {
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
     widget.section = "Enhancements";
@@ -1227,16 +1236,30 @@ static void DrawGamepadPreset(void) {
     }
     // 64 = ImGuiWindowFlags_AlwaysAutoResize, as in the source preset.
     if (ModUI_BeginPopupModal("Apply Remake Gamepad Layout##Confirm", NULL, 64)) {
-        ModUI_TextWrapped(
-            "This replaces the gamepad (SDL) bindings of A, B, L, R, Z, Start and the four C buttons on\n"
-            "port 1, and turns on Free Look and Right Stick Aiming. The D-Pad, the sticks and the\n"
-            "keyboard bindings are not changed. Same layout as the original ReDemake.\n\n"
-            "  LT (ZL)  ->  Z (target)\n  RT (ZR)  ->  C-Up (use the focused item)\n"
-            "  LB (L)  ->  C-Left (item carousel / previous item)\n  RB (R)  ->  C-Right (item carousel / next item)\n"
-            "  X  ->  B (attack)\n  Y  ->  C-Down (jump)\n  A  ->  A (actions)\n  B  ->  L (put away)\n"
-            "  Menu (Start)  ->  Start\n  L3 (LS click)  ->  Show Ocarina Songs\n\n"
-            "While the carousel is open, D-Pad left / right also pick the previous / next item.\n"
-            "To undo, use Set Defaults in the controller editor.");
+        // TextUnformatted, as in the source: TextWrapped inside an
+        // AlwaysAutoResize popup wraps at the unwrapped width and the modal
+        // balloons past the screen. Lines are hand-wrapped short instead.
+        ModUI_Text(
+            "This replaces the gamepad (SDL) bindings of\n"
+            "A, B, L, R, Z, Start and the four C buttons\n"
+            "on port 1, and turns on Free Look and Right\n"
+            "Stick Aiming. The D-Pad, the sticks and the\n"
+            "keyboard bindings are not changed. Same\n"
+            "layout as the original ReDemake.\n\n"
+            "  LT (ZL)  ->  Z (target)\n"
+            "  RT (ZR)  ->  C-Up (use focused item)\n"
+            "  LB (L)   ->  C-Left (previous item)\n"
+            "  RB (R)   ->  C-Right (next item)\n"
+            "  X  ->  B (attack)\n"
+            "  Y  ->  C-Down (jump)\n"
+            "  A  ->  A (actions)\n"
+            "  B  ->  L (put away)\n"
+            "  Menu (Start)  ->  Start\n"
+            "  L3 (LS click)  ->  Show Ocarina Songs\n\n"
+            "While the carousel is open, D-Pad left /\n"
+            "right also pick the previous / next item.\n"
+            "To undo, use Set Defaults in the\n"
+            "controller editor.");
         ModUI_Spacing();
         if (ModUI_Button("Apply", 0, 0)) {
             ShowPresetMessage(PresetResultMessage(ApplyGamepadPreset(), "Remake gamepad layout applied."));
@@ -1253,6 +1276,11 @@ static void DrawGamepadPreset(void) {
 
 static void DrawOcarinaPreset(void) {
     bool custom = CVarGetInteger(CVAR_HOST_CUSTOM_OCARINA, 0) != 0;
+    float availWidth = 0, availHeight = 0;
+    ModUI_GetContentRegionAvailable(&availWidth, &availHeight);
+    // ~86 label chars + button padding/spacing, at roughly half the line
+    // height per char; below that the buttons stack instead of clipping.
+    bool oneLine = availWidth > 46.0f * ModUI_GetTextLineHeightWithSpacing();
     ModUI_TextWrapped("Ocarina button preset (applies immediately, pitch first on every disc):");
     if (ModUI_Button("Apply Standard Ocarina Layout", 0, 0)) {
         ShowPresetMessage(PresetResultMessage(
@@ -1264,7 +1292,7 @@ static void DrawOcarinaPreset(void) {
                          "D4: A   F4: C-Down   A4: C-Right   B4: C-Left   D5: C-Up\n"
                          "No gamepad binding is changed; the staff glyph follows the live A/C binding.");
     }
-    ModUI_SameLine(0, -1);
+    if (oneLine) ModUI_SameLine(0, -1);
     if (ModUI_Button("Apply ReDemake Ocarina Layout", 0, 0)) {
         ShowPresetMessage(PresetResultMessage(ApplyOcarinaPreset(),
                                               "ReDemake ocarina layout applied: D4 LB, F4 RB, A4 Y, B4 X, D5 A."));
@@ -1275,7 +1303,7 @@ static void DrawOcarinaPreset(void) {
                          "Only the gamepad bindings of the five notes change. Back stays on the B button, "
                          "so pair this with Apply Remake Gamepad Layout (B = put away).");
     }
-    ModUI_SameLine(0, -1);
+    if (oneLine) ModUI_SameLine(0, -1);
     if (ModUI_Button("Restore Ocarina Layout", 0, 0)) {
         ShowPresetMessage(PresetResultMessage(ApplyStandardOcarina(true),
                                               "Ocarina layout restored to Standard; custom note bindings cleared."));
@@ -1317,6 +1345,7 @@ void ReDemakeQoL_Init(const SOHModApi* api) {
     sThirdPersonAimHostReady = SOH_MOD_API_HAS(sApi, HasHook) && sApi->HasHook("OnCameraResolveFreeAim") &&
                                sApi->HasHook("OnPlayerResolveAimDirection");
 
+    AddGroup("Gameplay");
     AddCheckbox("Pickup Magnet", CVAR_PICKUP_MAGNET, 1,
                 "Dropped rupees, hearts, magic and ammo glide toward Link when he is close, like a modern "
                 "remake. Placed collectibles, keys and heart pieces never move, and drops you cannot use yet "
@@ -1339,10 +1368,8 @@ void ReDemakeQoL_Init(const SOHModApi* api) {
                 "minigame music, instead of stopping for good.",
                 NULL);
 
-    AddCustomWidget("Gamepad Layout Preset", DrawGamepadPreset);
-    AddCustomWidget("Ocarina Layout Preset", DrawOcarinaPreset);
-
 #ifndef REDEMAKE_AIM_IN_HUD_MODULE
+    AddGroup("Aim Tuning");
     AddCheckbox("Third Person Aim", CVAR_THIRD_PERSON_AIM, 1,
                 "While aiming the slingshot or bow, the camera moves over Link's shoulder, Link walks while "
                 "aiming, and the shot lands under the reticle.",
@@ -1373,6 +1400,11 @@ void ReDemakeQoL_Init(const SOHModApi* api) {
     AddFloatSlider("Reticle Opacity", CVAR_TPA_RETICLE_OPACITY, 0.9f, 0.2f, 1.0f, "Opacity of the reticle.");
 
 #endif // REDEMAKE_AIM_IN_HUD_MODULE (aim widgets)
+
+    AddGroup("Layout Presets");
+    AddCustomWidget("Gamepad Layout Preset", DrawGamepadPreset);
+    AddCustomWidget("Ocarina Layout Preset", DrawOcarinaPreset);
+
     SOH_REGISTER_HOOK_FOR_ID(sApi, OnActorUpdate, ACTOR_EN_ITEM00, OnItem00Update);
     SOH_REGISTER_HOOK(sApi, OnPlayerUpdate, OnPlayerUpdateSpinCharge);
 #ifndef REDEMAKE_AIM_IN_HUD_MODULE

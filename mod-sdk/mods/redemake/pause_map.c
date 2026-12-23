@@ -25,11 +25,26 @@
  * its toggles and the B-button save-prompt behaviour, and vanilla pause
  * stays in charge (no half-applied tabbed pause).
  *
- * Known gaps vs 933 (host debt, see docs/PAUSE.md): no touch tap zones or
- * pointer (needs the generic overlay/pointer primitive), tab bar is GBI
- * rects + 3x5 font instead of the Lora atlas, minimap style/location-name
- * suppression needs minimap/title-card hooks, dungeon floor list selection
- * relies on the vanilla dungeon-map sync.
+ * Tab bar geometry/colours/text follow the 933 Bluetufie bar (height 22,
+ * brown 30,22,16, gold line, active 92,68,40 + 236,200,116 underline,
+ * L/R chips 74,56,34, Lora atlas labels at scale 84 shrinking to fit,
+ * ink 255,244,214 / dim 190,176,146, pause-alpha fade, brown grain
+ * backdrop, footer Select/Save badges). Five tabs instead of 933's four
+ * (Journal is the fifth, redemake-feature), so tabs are 48 wide from x=40
+ * with chips at 18..32 and 288..302 instead of 56 wide from x=48.
+ * Default ON, as in wt-delta (TabbedPauseMenu DefaultValue(true)); 933
+ * itself defaults off and enables it via the ReDemake profile.
+ * Tap zones (generic overlay pointer): tabs, L/R chips and save-panel
+ * rows, hit-tested in 320x240 units like wt-delta's kaleido touch test
+ * (bar hit height TAB_BAR_H+4, slack around the chips).
+ *
+ * Known gaps vs 933 (host debt, see docs/PAUSE.md): page content is still
+ * the vanilla flat page (no custom item/equipment/quest/map layouts,
+ * detail panel, map sidebar or assignment badges), no white/parchment
+ * glyph-theme variant, no rupees in the tab bar, no item/equipment/
+ * quest slot tap zones (vanilla slot geometry is not exposed to mods),
+ * minimap style/location-name suppression needs minimap/title-card
+ * hooks, dungeon floor list selection relies on the vanilla sync.
  */
 #include "soh/ModApi/ModApi.h"
 
@@ -46,8 +61,14 @@
 #include "macros.h"
 #include "variables.h"
 
+#include "pause_tabfont.h" /* Lora atlas copied from 933 z_kaleido_tabfont.h */
+
+/* Widescreen bar/footer edges, as in 933 KaleidoScope_DrawTabBar. */
+int16_t OTRGetRectDimensionFromLeftEdge(float v);
+int16_t OTRGetRectDimensionFromRightEdge(float v);
+
 #define CVAR_MASTER "gMods.ReDemake.Enabled"
-#define CVAR_TABBED "gMods.ReDemake.TabbedPause"   /* 933 TabbedPauseMenu, default 0 */
+#define CVAR_TABBED "gMods.ReDemake.TabbedPause"   /* 933 TabbedPauseMenu; wt-delta default 1 */
 #define CVAR_MAP "gMods.ReDemake.MapRemake"        /* 933 MapRemakeMode, default 1 */
 #define CVAR_JOURNAL_LANG "gMods.ReDemake.JournalLanguage"
 #define CVAR_BETTER_SAVE "gEnhancements.BetterSaveMenu" /* host toggle, not a copy */
@@ -64,7 +85,7 @@ static bool MasterOn(void) {
     return CVarGetInteger(CVAR_MASTER, 1) != 0;
 }
 static bool TabbedOn(void) {
-    return MasterOn() && CVarGetInteger(CVAR_TABBED, 0) != 0;
+    return MasterOn() && CVarGetInteger(CVAR_TABBED, 1) != 0;
 }
 static bool MapOn(void) {
     return MasterOn() && CVarGetInteger(CVAR_MAP, 1) != 0;
@@ -116,79 +137,132 @@ static void Rect(PlayState* play, int16_t x1, int16_t y1, int16_t x2, int16_t y2
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
-static uint16_t Glyph(char ch) {
-    if (ch >= 'a' && ch <= 'z') {
-        ch = (char)(ch - 'a' + 'A');
-    }
-    switch (ch) {
-        case 'A': return 0b010101111101101;
-        case 'B': return 0b110101110101110;
-        case 'C': return 0b011100100100011;
-        case 'D': return 0b110101101101110;
-        case 'E': return 0b111100110100111;
-        case 'F': return 0b111100110100100;
-        case 'G': return 0b011100101101011;
-        case 'H': return 0b101101111101101;
-        case 'I': return 0b111010010010111;
-        case 'J': return 0b001001001101010;
-        case 'K': return 0b101101110101101;
-        case 'L': return 0b100100100100111;
-        case 'M': return 0b101111111101101;
-        case 'N': return 0b101111111111101;
-        case 'O': return 0b010101101101010;
-        case 'P': return 0b110101110100100;
-        case 'Q': return 0b010101101010001;
-        case 'R': return 0b110101110101101;
-        case 'S': return 0b011100010001110;
-        case 'T': return 0b111010010010010;
-        case 'U': return 0b101101101101111;
-        case 'V': return 0b101101101101010;
-        case 'W': return 0b101101111111101;
-        case 'X': return 0b101101010101101;
-        case 'Y': return 0b101101010010010;
-        case 'Z': return 0b111001010100111;
-        case '0': return 0b111101101101111;
-        case '1': return 0b010110010010111;
-        case '2': return 0b110001010100111;
-        case '3': return 0b110001010001110;
-        case '4': return 0b101101111001001;
-        case '5': return 0b111100110001110;
-        case '6': return 0b011100110101010;
-        case '7': return 0b111001010010010;
-        case '8': return 0b010101010101010;
-        case '9': return 0b010101011001110;
-        case '.': return 0b000000000000010;
-        case '!': return 0b010010010000010;
-        case '?': return 0b110001010000010;
-        case '\'': return 0b010010000000000;
-        case '-': return 0b000000111000000;
-        case '/': return 0b001001010100100;
-        case ':': return 0b000010000010000;
-        case '+': return 0b000010111010000;
-        case '>': return 0b100010001010100;
-        case '<': return 0b001010100010001;
-        default: return 0;
-    }
-}
+/* Lora atlas text, ported from 933 KaleidoScope_Font* (same scale
+ * semantics: 100 = 4 texels per screen unit, ~9 units font height;
+ * horizontal positions in quarters of a unit). Drawn on OVERLAY_DISP,
+ * where this module's chrome lives, instead of 933's POLY_OPA_DISP, so
+ * labels stay above the tab-bar rects. */
+static uint8_t sTabFontTex[TABFONT_TEXEL_COUNT] __attribute__((aligned(16)));
+static bool sTabFontReady = false;
 
-static int16_t TextWidth(const char* text, int16_t scale) {
-    return (int16_t)(strlen(text) * 4 * scale - scale);
+static void FontInit(void) {
+    if (sTabFontReady) {
+        return;
+    }
+    for (int32_t i = 0; i < TABFONT_TEXEL_COUNT / 2; i++) {
+        sTabFontTex[i * 2] = (uint8_t)(0xF0 | (sTabFontPacked[i] >> 4));
+        sTabFontTex[i * 2 + 1] = (uint8_t)(0xF0 | (sTabFontPacked[i] & 0x0F));
+    }
+    sTabFontReady = true;
 }
-static void DrawText(PlayState* play, const char* text, int16_t x, int16_t y, int16_t scale, Rgba c) {
-    for (const char* p = text; *p != '\0'; p++, x = (int16_t)(x + 4 * scale)) {
-        uint16_t bits = Glyph(*p);
-        for (int row = 0; row < 5; row++) {
-            for (int col = 0; col < 3; col++) {
-                if (bits & (1u << (14 - (row * 3 + col)))) {
-                    Rect(play, (int16_t)(x + col * scale), (int16_t)(y + row * scale),
-                         (int16_t)(x + (col + 1) * scale), (int16_t)(y + (row + 1) * scale), c);
-                }
-            }
+static const TabFontGlyph* FontFindGlyph(uint32_t cp) {
+    int32_t lo = 0;
+    int32_t hi = TABFONT_GLYPH_COUNT - 1;
+    while (lo <= hi) {
+        int32_t mid = (lo + hi) / 2;
+        if (sTabFontGlyphs[mid].cp == cp) {
+            return &sTabFontGlyphs[mid];
+        }
+        if (sTabFontGlyphs[mid].cp < cp) {
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
         }
     }
+    return NULL;
+}
+static uint32_t FontNextCp(const char** p, const char* end) {
+    const uint8_t* str;
+    uint32_t c;
+    if (p == NULL || *p == NULL || *p >= end) {
+        return '?';
+    }
+    str = (const uint8_t*)*p;
+    c = str[0];
+    if (c < 0x80) {
+        *p += 1;
+        return c;
+    }
+    if ((c & 0xE0) == 0xC0 && (*p + 1) < end && (str[1] & 0xC0) == 0x80) {
+        *p += 2;
+        return ((c & 0x1F) << 6) | (str[1] & 0x3F);
+    }
+    *p += 1;
+    return '?';
+}
+/* Width in quarters of a screen unit (len < 0 = whole string). */
+static int32_t FontWidthQ(const char* text, int32_t len, int32_t sc) {
+    const char* p;
+    const char* end;
+    int32_t w = 0;
+    if (text == NULL || len == 0 || sc <= 0) {
+        return 0;
+    }
+    p = text;
+    end = text + (len < 0 ? (int32_t)strlen(text) : len);
+    while (p < end) {
+        const TabFontGlyph* g = FontFindGlyph(FontNextCp(&p, end));
+        if (g == NULL) {
+            g = FontFindGlyph('?');
+        }
+        if (g != NULL) {
+            w += (g->adv * sc + 50) / 100;
+        }
+    }
+    return w;
+}
+static void FontDrawQ(PlayState* play, const char* text, int32_t xq, int32_t y, int32_t sc, Rgba c) {
+    const char* p;
+    const char* end;
+    if (text == NULL || sc <= 0 || c.a == 0) {
+        return;
+    }
+    p = text;
+    end = text + strlen(text);
+    FontInit();
+    OPEN_DISPS(play->state.gfxCtx);
+    gDPPipeSync(OVERLAY_DISP++);
+    gDPSetCombineLERP(OVERLAY_DISP++, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, PRIMITIVE, 0, TEXEL0, 0, PRIMITIVE, 0,
+                      TEXEL0, 0, PRIMITIVE, 0);
+    gDPSetTextureFilter(OVERLAY_DISP++, G_TF_BILERP);
+    gDPSetPrimColor(OVERLAY_DISP++, 0, 0, c.r, c.g, c.b, c.a);
+    while (p < end) {
+        uint32_t cp = FontNextCp(&p, end);
+        const TabFontGlyph* gl = FontFindGlyph(cp);
+        if (gl == NULL) {
+            gl = FontFindGlyph('?');
+        }
+        if (gl == NULL) {
+            continue;
+        }
+        if (cp != ' ' && gl->cw > 0 && gl->off + (uint32_t)gl->cw * TABFONT_GH <= TABFONT_TEXEL_COUNT) {
+            int32_t ulx = xq - (TABFONT_PAD * sc) / 100;
+            int32_t uly = y * 4;
+            int32_t lrx = ulx + (gl->cw * sc) / 100;
+            int32_t lry = uly + (TABFONT_GH * sc) / 100;
+            gDPLoadTextureBlock(OVERLAY_DISP++, &sTabFontTex[gl->off], G_IM_FMT_IA, G_IM_SIZ_8b, gl->cw, TABFONT_GH,
+                                0, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK,
+                                G_TX_NOLOD, G_TX_NOLOD);
+            gSPWideTextureRectangle(OVERLAY_DISP++, ulx, uly, lrx, lry, G_TX_RENDERTILE, 0, 0, (4 << 10) * 100 / sc,
+                                    (4 << 10) * 100 / sc);
+        }
+        xq += (gl->adv * sc + 50) / 100;
+    }
+    /* Restore the fill combiner so later rects are not glyph-modulated. */
+    gDPPipeSync(OVERLAY_DISP++);
+    gDPSetCombineMode(OVERLAY_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    gDPPipeSync(OVERLAY_DISP++);
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+static void FontDrawCenteredQ(PlayState* play, const char* text, int32_t cxq, int32_t y, int32_t sc, Rgba c) {
+    FontDrawQ(play, text, cxq - FontWidthQ(text, -1, sc) / 2, y, sc, c);
+}
+/* Legacy call-site scale: 1 = list/info text, 2 = save-panel text. */
+static void DrawText(PlayState* play, const char* text, int16_t x, int16_t y, int16_t scale, Rgba c) {
+    FontDrawQ(play, text, (int32_t)x * 4, y, scale >= 2 ? 128 : 64, c);
 }
 static void DrawTextCentered(PlayState* play, const char* text, int16_t cx, int16_t y, int16_t scale, Rgba c) {
-    DrawText(play, text, (int16_t)(cx - TextWidth(text, scale) / 2), y, scale, c);
+    FontDrawCenteredQ(play, text, (int32_t)cx * 4, y, scale >= 2 ? 128 : 64, c);
 }
 
 /* 933 tab bar colours (Bluetufie original, dark variant). */
@@ -197,8 +271,8 @@ static const Rgba kBarLine = { 150, 124, 64, 255 };
 static const Rgba kTabActive = { 92, 68, 40, 255 };
 static const Rgba kTabUnderline = { 236, 200, 116, 255 };
 static const Rgba kChip = { 74, 56, 34, 255 };
-static const Rgba kInk = { 245, 240, 225, 255 };
-static const Rgba kInkDim = { 190, 180, 155, 255 };
+static const Rgba kInk = { 255, 244, 214, 255 }; /* 933 PauseInk */
+static const Rgba kInkDim = { 190, 176, 146, 255 }; /* 933 PauseDim */
 static const Rgba kAccent = { 255, 225, 150, 255 };
 static const Rgba kPanel = { 12, 14, 20, 220 };
 static const Rgba kPanelEdge = { 201, 162, 75, 255 };
@@ -209,6 +283,15 @@ static const Rgba kPanelEdge = { 201, 162, 75, 255 };
 /* ------------------------------------------------------------------ */
 #define TAB_COUNT 5
 #define TAB_JOURNAL 4
+/* 933 bar: TAB_BAR_H 22, TAB_WIDTH 56, TAB_FIRST_X 48, chips 26..40 and
+ * 280..294 (four tabs). The fifth Journal tab narrows tabs to 48 so the
+ * strip stays centred in 320 units with the same 14-wide chips. */
+#define TAB_BAR_H 22
+#define TAB_WIDTH 48
+#define TAB_FIRST_X 40
+#define TAB_CHIP_L_X 18
+#define TAB_CHIP_R_X (TAB_FIRST_X + TAB_COUNT * TAB_WIDTH + 8) /* 288 */
+#define TAB_CHIP_W 14
 static const int32_t kTabPages[TAB_COUNT] = { SOH_PAUSE_PAGE_COLLECTION, SOH_PAUSE_PAGE_EQUIPMENT,
                                               SOH_PAUSE_PAGE_ITEMS, SOH_PAUSE_PAGE_MAP, -1 };
 static const char* const kTabLabelsEn[TAB_COUNT] = { "Collection", "Equipment", "Items", "Map", "Journal" };
@@ -667,9 +750,9 @@ static void DrawMapOverlay(PlayState* play) {
     Rect(play, 24, 196, 296, 197, kPanelEdge);
     DrawTextCentered(play, line, 160, 201, 1, kInk);
     char hint[96];
-    snprintf(hint, sizeof(hint), "%s", Text("C-UP/DN ZOOM  C-LEFT LIST  C-RIGHT LINK  A MARKER",
-                                            "C-ATAS/BAWAH ZOOM  C-KIRI DAFTAR  C-KANAN LINK  A PENANDA"));
-    DrawTextCentered(play, hint, 160, 218, 1, kInkDim);
+    snprintf(hint, sizeof(hint), "%s", Text("C-Up/Down Zoom   C-Left List   C-Right Link",
+                                            "C-Atas/Bawah Zoom   C-Kiri Daftar   C-Kanan Link"));
+    DrawTextCentered(play, hint, 140, 213, 1, kInkDim);
 }
 
 /* ------------------------------------------------------------------ */
@@ -730,7 +813,7 @@ static void DrawSavePanel(PlayState* play) {
                             ? (prompt.choiceCount == 1 ? Text("Saved!", "Tersimpan!")
                                                        : Text("Continue?", "Lanjutkan?"))
                             : Text("Would you like to save?", "Simpan permainan?");
-    DrawTextCentered(play, title, 160, 62, 2, (Rgba){ 255, 244, 214, 255 });
+    FontDrawCenteredQ(play, title, 160 * 4, 62, 100, kInk); /* 933 save title scale 100 */
     for (int i = 0; i < prompt.choiceCount; i++) {
         const char* label;
         if (prompt.phase == SOH_SAVE_PROMPT_ASK_CONTINUE) {
@@ -748,48 +831,267 @@ static void DrawSavePanel(PlayState* play) {
             Rect(play, 82, (int16_t)(y0 - 2), 238, y0, (Rgba){ 255, 252, 240, 255 });
             Rect(play, 82, (int16_t)(y0 + 26), 238, (int16_t)(y0 + 28), (Rgba){ 255, 252, 240, 255 });
         }
-        DrawTextCentered(play, label, 160, (int16_t)(y0 + 9), 2,
-                         focused ? (Rgba){ 48, 32, 16, 255 } : (Rgba){ 236, 226, 196, 255 });
+        FontDrawCenteredQ(play, label, 160 * 4, y0 + 8, 88,
+                          focused ? (Rgba){ 48, 32, 16, 255 } : (Rgba){ 236, 226, 196, 255 });
     }
 }
 
 /* ------------------------------------------------------------------ */
 /* Replacement callbacks                                               */
 /* ------------------------------------------------------------------ */
-static void DrawTabBar(PlayState* play) {
+static uint8_t PauseAlpha(PlayState* play) {
+    return play->pauseCtx.alpha > 255 ? 255 : (uint8_t)play->pauseCtx.alpha;
+}
+static Rgba WithAlpha(Rgba c, uint8_t a) {
+    c.a = (uint8_t)((uint32_t)c.a * a / 255);
+    return c;
+}
+
+/* 933 item-page backdrop: brown (58,42,28) + horizontal grain + vignette.
+ * POLY_OPA so it lands behind the vanilla page the host draws after it;
+ * the tab bar/footer chrome stays on OVERLAY above the page. */
+static void FillOpa(PlayState* play, int16_t x1, int16_t y1, int16_t x2, int16_t y2, Rgba c) {
+    if (x2 <= x1 || y2 <= y1 || c.a == 0) {
+        return;
+    }
+    OPEN_DISPS(play->state.gfxCtx);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, c.r, c.g, c.b, c.a);
+    gSPWideTextureRectangle(POLY_OPA_DISP++, x1 << 2, y1 << 2, x2 << 2, y2 << 2, G_TX_RENDERTILE, 0, 0, 0, 0);
+    CLOSE_DISPS(play->state.gfxCtx);
+}
+static void DrawBackdrop(PlayState* play) {
+    uint8_t alpha = PauseAlpha(play);
+    int16_t l = OTRGetRectDimensionFromLeftEdge(0);
+    int16_t r = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    OPEN_DISPS(play->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gSPClearGeometryMode(POLY_OPA_DISP++, G_ZBUFFER | G_SHADE | G_CULL_BOTH | G_FOG | G_LIGHTING | G_TEXTURE_GEN |
+                                              G_TEXTURE_GEN_LINEAR | G_SHADING_SMOOTH | G_LOD);
+    gDPSetCycleType(POLY_OPA_DISP++, G_CYC_1CYCLE);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    gDPSetOtherMode(POLY_OPA_DISP++,
+                    G_AD_DISABLE | G_CD_DISABLE | G_CK_NONE | G_TC_FILT | G_TF_BILERP | G_TT_NONE | G_TL_TILE |
+                        G_TD_CLAMP | G_TP_NONE | G_CYC_1CYCLE | G_PM_NPRIMITIVE,
+                    G_AC_NONE | G_ZS_PRIM | G_RM_CLD_SURF | G_RM_CLD_SURF2);
+    CLOSE_DISPS(play->state.gfxCtx);
+    FillOpa(play, l, 0, r, SCREEN_HEIGHT, WithAlpha((Rgba){ 58, 42, 28, 255 }, alpha));
+    for (int16_t y = TAB_BAR_H + 2; y < SCREEN_HEIGHT; y += 6) {
+        FillOpa(play, l, y, r, (int16_t)(y + 2), (Rgba){ 0, 0, 0, (uint8_t)(alpha * 22 / 255) });
+    }
+    for (int i = 0; i < 6; i++) {
+        uint8_t a = (uint8_t)(alpha * ((6 - i) * 14) / 255);
+        FillOpa(play, l, (int16_t)(TAB_BAR_H + 1 + i * 3), r, (int16_t)(TAB_BAR_H + 4 + i * 3),
+                (Rgba){ 0, 0, 0, a });
+        FillOpa(play, l, (int16_t)(SCREEN_HEIGHT - 3 - i * 3), r, (int16_t)(SCREEN_HEIGHT - i * 3),
+                (Rgba){ 0, 0, 0, a });
+    }
+}
+
+/* 933 footer: Select/Back grouped bottom-right, small badge + label, no
+ * wide black strip. Verbs are honest: B is Save on pause content, Back
+ * only in the Journal, No on the save prompt; A follows the page. */
+#define FOOTER_STRIP_T 221
+#define FOOTER_SC 94
+static void DrawFooterBadge(PlayState* play, int16_t cx, int16_t cy, Rgba c) {
+    static const uint8_t sHalf[11] = { 2, 3, 4, 4, 5, 5, 5, 4, 4, 3, 2 };
+    for (int i = 0; i < 11; i++) {
+        Rect(play, (int16_t)(cx - sHalf[i]), (int16_t)(cy - 5 + i), (int16_t)(cx + sHalf[i] + 1),
+             (int16_t)(cy - 4 + i), c);
+    }
+}
+static void DrawFooterHints(PlayState* play, const char* selectLabel, const char* backLabel) {
+    uint8_t alpha = PauseAlpha(play);
+    int16_t rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    int16_t selW = (int16_t)(FontWidthQ(selectLabel, -1, FOOTER_SC) / 4);
+    int16_t backW = (int16_t)(FontWidthQ(backLabel, -1, FOOTER_SC) / 4);
+    int16_t totalW = (int16_t)(selW + 4 + 11 + 14 + backW + 4 + 11);
+    int16_t x1 = (int16_t)(rightEdge - 10 - totalW);
+    int16_t x2 = (int16_t)(x1 + selW + 4 + 11 + 14);
+    int16_t cy = FOOTER_STRIP_T + 9;
+    int16_t badgeAx = (int16_t)(x1 + selW + 4 + 5);
+    int16_t badgeBx = (int16_t)(x2 + backW + 4 + 5);
     SetupSolid(play);
-    Rect(play, 0, 0, 320, 22, kBar);
-    Rect(play, 0, 22, 320, 23, kBarLine);
-    /* Five tabs across 320 units (933: four 56-wide tabs from x=48 + L/R
-     * chips; the Journal tab takes the fifth slot). */
-    const int16_t tabW = 52;
-    const int16_t firstX = 30;
-    Rect(play, 8, 5, 24, 17, kChip);
-    DrawTextCentered(play, "L", 16, 8, 1, kInk);
+    Rect(play, (int16_t)(x1 - 12), FOOTER_STRIP_T, rightEdge, SCREEN_HEIGHT,
+         (Rgba){ 18, 13, 10, (uint8_t)(alpha * 7 / 10) });
+    Rect(play, (int16_t)(x1 - 12), FOOTER_STRIP_T, rightEdge, FOOTER_STRIP_T + 1, WithAlpha(kBarLine, alpha));
+    DrawFooterBadge(play, badgeAx, cy, WithAlpha(kChip, alpha));
+    DrawFooterBadge(play, badgeBx, cy, WithAlpha(kChip, alpha));
+    FontDrawQ(play, selectLabel, (int32_t)x1 * 4, FOOTER_STRIP_T + 3, FOOTER_SC, WithAlpha(kInk, alpha));
+    FontDrawQ(play, backLabel, (int32_t)x2 * 4, FOOTER_STRIP_T + 3, FOOTER_SC, WithAlpha(kInk, alpha));
+    FontDrawCenteredQ(play, "A", (int32_t)badgeAx * 4, cy - 4, 70, WithAlpha(kInk, alpha));
+    FontDrawCenteredQ(play, "B", (int32_t)badgeBx * 4, cy - 4, 70, WithAlpha(kInk, alpha));
+}
+static void DrawTabFooter(PlayState* play) {
+    const char* selectLabel = Text("Select", "Pilih");
+    const char* backLabel = Text("Save", "Simpan");
+    if (sTab == TAB_JOURNAL) {
+        backLabel = Text("Back", "Kembali");
+    } else if (sTab == 3) {
+        selectLabel = Text("Marker", "Penanda");
+    } else if (sTab == 2) {
+        selectLabel = Text("Use", "Pakai");
+    } else if (sTab == 1) {
+        selectLabel = Text("Equip", "Pasang");
+    }
+    DrawFooterHints(play, selectLabel, backLabel);
+}
+
+static void DrawTabBar(PlayState* play) {
+    uint8_t alpha = PauseAlpha(play);
+    int16_t leftEdge = OTRGetRectDimensionFromLeftEdge(0);
+    int16_t rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    SetupSolid(play);
+    Rect(play, leftEdge, 0, rightEdge, TAB_BAR_H, WithAlpha(kBar, alpha));
+    Rect(play, leftEdge, TAB_BAR_H, rightEdge, TAB_BAR_H + 1, WithAlpha(kBarLine, alpha));
     for (int i = 0; i < TAB_COUNT; i++) {
-        int16_t x = (int16_t)(firstX + i * tabW);
+        if (i == sTab) {
+            int16_t x = (int16_t)(TAB_FIRST_X + i * TAB_WIDTH);
+            Rect(play, x, 0, (int16_t)(x + TAB_WIDTH), TAB_BAR_H, WithAlpha(kTabActive, alpha));
+            Rect(play, x, TAB_BAR_H - 2, (int16_t)(x + TAB_WIDTH), TAB_BAR_H, WithAlpha(kTabUnderline, alpha));
+        }
+    }
+    Rect(play, TAB_CHIP_L_X, 5, TAB_CHIP_L_X + TAB_CHIP_W, 17, WithAlpha(kChip, alpha));
+    Rect(play, TAB_CHIP_R_X, 5, TAB_CHIP_R_X + TAB_CHIP_W, 17, WithAlpha(kChip, alpha));
+    for (int i = 0; i < TAB_COUNT; i++) {
         bool active = i == sTab;
         bool dim = i == TAB_JOURNAL && !RedemakeJournal_IsEnabled();
-        if (active) {
-            Rect(play, x, 0, (int16_t)(x + tabW), 22, kTabActive);
-            Rect(play, x, 20, (int16_t)(x + tabW), 22, kTabUnderline);
-        }
         const char* label = Indonesian() ? kTabLabelsId[i] : kTabLabelsEn[i];
-        DrawTextCentered(play, label, (int16_t)(x + tabW / 2), 8, 1, dim ? kInkDim : (active ? kAccent : kInk));
+        int32_t sc = 84;
+        while (sc > 48 && FontWidthQ(label, -1, sc) > (TAB_WIDTH - 4) * 4) {
+            sc -= 6;
+        }
+        FontDrawCenteredQ(play, label, (TAB_FIRST_X + i * TAB_WIDTH + TAB_WIDTH / 2) * 4, 6, sc,
+                          WithAlpha(dim || !active ? kInkDim : kInk, alpha));
     }
-    Rect(play, 296, 5, 312, 17, kChip);
-    DrawTextCentered(play, "R", 304, 8, 1, kInk);
+    FontDrawCenteredQ(play, "L", (TAB_CHIP_L_X + TAB_CHIP_W / 2) * 4, 8, 72, WithAlpha(kInk, alpha));
+    FontDrawCenteredQ(play, "R", (TAB_CHIP_R_X + TAB_CHIP_W / 2) * 4, 8, 72, WithAlpha(kInk, alpha));
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Tap zones (generic overlay pointer). onPointer may run on the       */
+/* platform UI thread, so it only writes the volatile pending code;    */
+/* OnUpdate (game thread) applies it. Codes: 0..4 tab, 5 prev chip,    */
+/* 6 next chip, 10..12 save-panel row. Hit geometry mirrors wt-delta's */
+/* kaleido touch test: bar hit height TAB_BAR_H+4, slack around chips, */
+/* tabs exactly as drawn. Item/equipment/quest slot taps need vanilla  */
+/* slot geometry the host does not expose yet (see header gaps).       */
+/* ------------------------------------------------------------------ */
+#define TAP_NONE (-1)
+#define TAP_PREV 5
+#define TAP_NEXT 6
+#define TAP_SAVE_ROW0 10
+static volatile int32_t sPendingTap = TAP_NONE;
+static volatile bool sTapSessionActive = false;
+static volatile float sViewAspect = 4.0f / 3.0f;
+
+static void OverlayDraw_Pause(float width, float height) {
+    if (height > 0.0f) {
+        sViewAspect = width / height;
+    }
+}
+static bool OverlayPointer_Pause(float nx, float ny, int32_t phase, int32_t pointerId) {
+    float x;
+    float y;
+    (void)pointerId;
+    if (phase != SOH_POINTER_DOWN || !sTapSessionActive) {
+        return false;
+    }
+    /* Normalised view -> 320x240 units (centre-anchored, widescreen-aware). */
+    x = (nx - 0.5f) * 240.0f * sViewAspect + 160.0f;
+    y = ny * 240.0f;
+    if (y >= 0.0f && y < TAB_BAR_H + 4) {
+        if (x >= TAB_CHIP_L_X - 8 && x < TAB_FIRST_X) {
+            sPendingTap = TAP_PREV;
+            return true;
+        }
+        if (x >= TAB_FIRST_X + TAB_COUNT * TAB_WIDTH && x < TAB_CHIP_R_X + TAB_CHIP_W + 8) {
+            sPendingTap = TAP_NEXT;
+            return true;
+        }
+        for (int i = 0; i < TAB_COUNT; i++) {
+            float x0 = (float)(TAB_FIRST_X + i * TAB_WIDTH);
+            if (x >= x0 && x < x0 + TAB_WIDTH) {
+                sPendingTap = i;
+                return true;
+            }
+        }
+        return false;
+    }
+    /* Save-panel rows (84..236, rows at y=90+i*30, height 26); OnUpdate
+     * validates the row against the live choice count, so a tap here
+     * outside the save prompt is dropped there, never confirmed. */
+    if (x >= 84.0f && x < 236.0f && y >= 90.0f && y < 90.0f + 3 * 30.0f) {
+        int row = (int)((y - 90.0f) / 30.0f);
+        if (y < 90.0f + row * 30.0f + 26.0f) {
+            sPendingTap = TAP_SAVE_ROW0 + row;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void SelectTab(PlayState* play, int tab) {
+    if (tab < 0 || tab >= TAB_COUNT || tab == sTab) {
+        return;
+    }
+    if (tab == TAB_JOURNAL && !RedemakeJournal_IsEnabled()) {
+        Sfx(NA_SE_SY_ERROR);
+        return;
+    }
+    Sfx(tab > sTab ? NA_SE_SY_WIN_SCROLL_RIGHT : NA_SE_SY_WIN_SCROLL_LEFT);
+    sTab = tab;
+    ApplyTab(play);
+}
+/* Applies a queued tap; returns true when it consumed the frame. */
+static bool ApplyPendingTap(PlayState* play) {
+    int32_t tap = sPendingTap;
+    sPendingTap = TAP_NONE;
+    if (tap == TAP_NONE) {
+        return false;
+    }
+    if (play->pauseCtx.state == 7) {
+        if (tap >= TAP_SAVE_ROW0) {
+            SOHSavePromptState prompt = { sizeof(SOHSavePromptState) };
+            int row = tap - TAP_SAVE_ROW0;
+            if (sApi->PauseGetSavePromptState(play, &prompt) && row < prompt.choiceCount) {
+                sSaveIndex = row;
+                return sApi->PauseSavePromptConfirm(play, row);
+            }
+        }
+        return false; /* tab taps do nothing over the save panel */
+    }
+    if (tap >= TAP_SAVE_ROW0) {
+        return false; /* save-row tap outside the prompt: drop */
+    }
+    if (!sTabSynced) {
+        sTab = TabForPage(play->pauseCtx.pageIndex);
+        sTabSynced = true;
+        ApplyTab(play);
+    }
+    if (tap == TAP_PREV) {
+        CycleTab(play, -1);
+    } else if (tap == TAP_NEXT) {
+        CycleTab(play, 1);
+    } else {
+        SelectTab(play, tap);
+    }
+    return true;
 }
 
 static void OnOpen(PlayState* play) {
     (void)play;
     sTabSynced = false;
     sSavePhaseSeen = -1;
+    sPendingTap = TAP_NONE;
+    sTapSessionActive = true;
     ResetMapView();
     MarkerLoad();
 }
 static void OnClose(PlayState* play) {
     (void)play;
+    sTapSessionActive = false;
+    sPendingTap = TAP_NONE;
     RedemakeJournal_SetOpen(false);
     ResetMapView();
     sApi->PauseSetHudOffset(0, 0);
@@ -799,7 +1101,17 @@ static bool OnUpdate(PlayState* play, Input* input) {
     if (play->pauseCtx.state == 7) {
         /* Session is latched and the host suppressed the textbox for our
          * panel, so the panel must keep owning input even if toggles moved. */
+        if (ApplyPendingTap(play)) {
+            return true;
+        }
         return SavePanelUpdate(play, input);
+    }
+    if (TabbedOn()) {
+        if (ApplyPendingTap(play)) {
+            return true;
+        }
+    } else {
+        sPendingTap = TAP_NONE; /* toggled off mid-session: drop stale taps */
     }
     if (!TabbedOn()) {
         return false; /* master/tabbed toggled off mid-session: vanilla input */
@@ -834,24 +1146,27 @@ static bool OnUpdate(PlayState* play, Input* input) {
 
 static void OnDraw(PlayState* play) {
     if (play->pauseCtx.state == 7) {
+        DrawBackdrop(play);
         DrawSavePanel(play);
+        DrawFooterHints(play, Text("Yes", "Ya"), Text("No", "Tidak"));
         return;
     }
+    DrawBackdrop(play);
     if (!sTabSynced) {
         /* Opening animation: pageIndex is not final yet; show the tab bar
          * over the vanilla page the host is opening to. */
         sApi->PauseDrawVanillaPage(play, play->pauseCtx.pageIndex);
         DrawTabBar(play);
+        DrawTabFooter(play);
         return;
     }
     if (sTab == TAB_JOURNAL) {
-        SetupSolid(play);
-        Rect(play, 0, 23, 320, 240, (Rgba){ 10, 8, 6, 160 });
         if (play->pauseCtx.state == 6) {
             RedemakeJournal_SetOpen(true);
             RedemakeJournal_DrawPanel(play);
         }
         DrawTabBar(play);
+        DrawTabFooter(play);
         return;
     }
     if (sTab == 3 && MapOn()) {
@@ -866,6 +1181,7 @@ static void OnDraw(PlayState* play) {
         sApi->PauseDrawInfoPanel(play);
     }
     DrawTabBar(play);
+    DrawTabFooter(play);
 }
 
 /* B-button save prompt behaviour (933): B = No / Continue, even when the
@@ -878,6 +1194,15 @@ static void OnSavePromptInput(PlayState* play, int32_t phase, Input* input, int3
     if (CHECK_BTN_ALL(input->press.button, BTN_B)) {
         *choiceIndex = phase == 0 ? 1 : 0;
     }
+}
+
+static void AddGroup(const char* label) {
+    SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
+    w.section = "Enhancements";
+    w.sidebar = "ReDemake";
+    w.type = SOH_MOD_MENU_SEPARATOR_TEXT;
+    w.label = label;
+    sApi->RegisterMenuWidget(&w);
 }
 
 static void AddCheckbox(const char* label, const char* cvar, const char* tooltip, int32_t def) {
@@ -897,10 +1222,12 @@ void RedemakePauseMap_Init(const SOHModApi* api) {
     if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget)) {
         return;
     }
+    AddGroup("Pause Menu & Map");
     AddCheckbox("Tabbed Pause Menu", CVAR_TABBED,
                 "Replaces the pause menu with the ReDemake tabbed layout: Collection, Equipment, Items, Map and "
-                "Journal tabs (L/R to switch), remake-style save panel. Takes effect the next time you pause.",
-                0);
+                "Journal tabs (L/R or tap a tab to switch), remake-style save panel. On by default; takes effect "
+                "the next time you pause.",
+                1);
     AddCheckbox("Map Remake", CVAR_MAP,
                 "Remake world/dungeon map in the tabbed pause: zoom, pan, area/floor list, destination marker and "
                 "collectible counts.",
@@ -924,10 +1251,28 @@ void RedemakePauseMap_Init(const SOHModApi* api) {
         replacement.onDraw = OnDraw;
         replacement.flags = SOH_PAUSE_REPLACEMENT_OWNS_SAVE_PANEL;
         replacement.alsoEnabledCvar = CVAR_MASTER;
+        /* wt-delta defaults TabbedPauseMenu on; without these the host
+         * reads an unset CVar as off and vanilla pause wins on fresh
+         * installs until the menu materialises the widget default. */
+        replacement.enabledDefault = 1;
+        replacement.alsoEnabledDefault = 1;
         if (sApi->RegisterPauseReplacement(&replacement) && SOH_MOD_API_HAS(sApi, Log)) {
             sApi->Log("[ReDemake] tabbed pause + Map Remake registered");
         }
     } else if (SOH_MOD_API_HAS(sApi, Log)) {
         sApi->Log("[ReDemake] host has no pause replacement service; tabbed pause inactive");
+    }
+    if (SOH_MOD_API_HAS(sApi, RegisterOverlay)) {
+        SOHModOverlay overlay = { sizeof(SOHModOverlay) };
+        overlay.key = "redemake.pause-tabs";
+        overlay.priority = 30; /* above the mic pill (10); pause taps win */
+        overlay.flags = 0;
+        overlay.draw = OverlayDraw_Pause; /* records view aspect only */
+        overlay.onPointer = OverlayPointer_Pause;
+        overlay.onBack = NULL;
+        overlay.onConfirm = NULL;
+        sApi->RegisterOverlay(&overlay);
+    } else if (SOH_MOD_API_HAS(sApi, Log)) {
+        sApi->Log("[ReDemake] host has no overlay pointer service; pause tap zones inactive");
     }
 }

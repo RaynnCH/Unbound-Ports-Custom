@@ -1,12 +1,12 @@
 #include "Microphone.h"
 
 #include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <memory>
 #include <string>
 
-#include <imgui.h>
 #include <libultraship/libultraship.h>
-#include <ship/window/gui/IconsFontAwesome4.h>
 #include <spdlog/spdlog.h>
 #include <SDL2/SDL.h>
 #ifdef __ANDROID__
@@ -18,8 +18,10 @@
 
 namespace {
 
-// Drawn whatever its visibility CVar says: a mod must not be able to record without the player seeing it.
-class MicrophoneIndicatorWindow final : public Ship::GuiWindow {
+// No custom recording indicator: the platform (Android) shows its own
+// microphone indicator while capture is open. This invisible window exists
+// only as a per-frame tick for the idle watchdog below; it draws nothing.
+class MicrophoneWatchdogWindow final : public Ship::GuiWindow {
   public:
     using GuiWindow::GuiWindow;
 
@@ -36,25 +38,48 @@ class MicrophoneIndicatorWindow final : public Ship::GuiWindow {
 std::atomic<SDL_AudioDeviceID> sDevice{ 0 };
 const ModIdentity* sOwner = nullptr;
 std::string sOwnerName;
-std::shared_ptr<MicrophoneIndicatorWindow> sIndicator;
+std::shared_ptr<MicrophoneWatchdogWindow> sWatchdog;
 
-void MicrophoneIndicatorWindow::DrawElement() {
+// Capture is poll-based: the owner must keep calling ReadMicrophone (or
+// OpenMicrophone again) while it wants audio. If it stops -- ocarina put
+// away, calibration page left, game paused in a menu, mod state desynced --
+// the host closes the device itself instead of leaving the microphone (and
+// the platform's recording indicator) on indefinitely. The owner can simply
+// open again when it next needs capture.
+constexpr int64_t kIdleCloseMs = 2000;
+std::atomic<int64_t> sLastActivityMs{ 0 };
+
+int64_t NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+void TouchActivity() {
+    sLastActivityMs.store(NowMs(), std::memory_order_release);
+}
+
+// Closes the open device, if any. Callers that must respect ownership check
+// sOwner first; the idle watchdog deliberately does not.
+void CloseDevice(const char* reason) {
+    const SDL_AudioDeviceID device = sDevice.exchange(0, std::memory_order_acq_rel);
+    if (device == 0) {
+        return;
+    }
+    SDL_CloseAudioDevice(device);
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    SPDLOG_INFO("[Microphone] '{}' stopped recording ({})", sOwnerName, reason);
+    sOwner = nullptr;
+    sOwnerName.clear();
+}
+
+void MicrophoneWatchdogWindow::DrawElement() {
+    // Draws nothing on purpose (see above); only enforces the idle close.
     if (sDevice.load(std::memory_order_acquire) == 0) {
         return;
     }
-    ImDrawList* drawList = ImGui::GetForegroundDrawList();
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    const float fontSize = ImGui::GetFontSize();
-    const float radius = fontSize;
-    const ImVec2 center(viewport->Pos.x + viewport->Size.x - radius * 2.0f, viewport->Pos.y + radius * 2.0f);
-    drawList->AddCircleFilled(center, radius, IM_COL32(200, 30, 30, 230));
-
-    const ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_MICROPHONE);
-    drawList->AddText(ImVec2(center.x - iconSize.x * 0.5f, center.y - iconSize.y * 0.5f), IM_COL32_WHITE,
-                      ICON_FA_MICROPHONE);
-    const ImVec2 labelSize = ImGui::CalcTextSize(sOwnerName.c_str());
-    drawList->AddText(ImVec2(center.x - radius * 1.5f - labelSize.x, center.y - labelSize.y * 0.5f),
-                      IM_COL32(255, 255, 255, 220), sOwnerName.c_str());
+    if (NowMs() - sLastActivityMs.load(std::memory_order_acquire) > kIdleCloseMs) {
+        CloseDevice("no microphone reads; capture no longer active");
+    }
 }
 
 
@@ -100,14 +125,18 @@ SOHMicrophoneStatus OpenFor(const ModIdentity* mod, uint32_t sampleRate) {
         return SOH_MICROPHONE_UNAVAILABLE;
     }
     if (sDevice.load() != 0) {
-        return sOwner == mod ? SOH_MICROPHONE_OPEN : SOH_MICROPHONE_UNAVAILABLE;
+        if (sOwner != mod) {
+            return SOH_MICROPHONE_UNAVAILABLE;
+        }
+        TouchActivity(); // re-opening counts as still wanting capture
+        return SOH_MICROPHONE_OPEN;
     }
     if (!ModPermissions_HasDeclared(*mod, ModPermission::Microphone)) {
         return SOH_MICROPHONE_DENIED;
     }
     const PermissionAnswer answer = ModPermissions_AskOnce(
         *mod, ModPermission::Microphone,
-        "wants to use your microphone.\n\nWhile it listens, a microphone icon shows in the top right corner.");
+        "wants to use your microphone.\n\nWhile it listens, your system shows its microphone indicator.");
     if (answer != PermissionAnswer::Granted) {
         return answer == PermissionAnswer::Pending ? SOH_MICROPHONE_PENDING : SOH_MICROPHONE_DENIED;
     }
@@ -135,6 +164,7 @@ SOHMicrophoneStatus OpenFor(const ModIdentity* mod, uint32_t sampleRate) {
     }
     sOwner = mod;
     sOwnerName = mod->name;
+    TouchActivity();
     sDevice.store(device, std::memory_order_release);
     SDL_PauseAudioDevice(device, 0);
     SPDLOG_INFO("[Microphone] '{}' started recording", mod->name);
@@ -142,23 +172,21 @@ SOHMicrophoneStatus OpenFor(const ModIdentity* mod, uint32_t sampleRate) {
 }
 
 void CloseFor(const ModIdentity* mod) {
-    const SDL_AudioDeviceID device = sDevice.load();
-    if (device == 0 || mod != sOwner) {
+    if (sDevice.load() == 0 || mod != sOwner) {
         return;
     }
-    sDevice.store(0, std::memory_order_release);
-    SDL_CloseAudioDevice(device);
-    SDL_QuitSubSystem(SDL_INIT_AUDIO);
-    sOwner = nullptr;
-    SPDLOG_INFO("[Microphone] '{}' stopped recording", mod->name);
+    CloseDevice("closed by owner");
 }
 
 } // namespace
 
 void Microphone_Init() {
     auto gui = Ship::Context::GetRawInstance()->GetWindow()->GetGui();
-    sIndicator = std::make_shared<MicrophoneIndicatorWindow>(CVAR_WINDOW("MicrophoneIndicator"), "Microphone");
-    gui->AddGuiWindow(sIndicator);
+    sWatchdog = std::make_shared<MicrophoneWatchdogWindow>(CVAR_WINDOW("MicrophoneWatchdog"), "Microphone");
+    gui->AddGuiWindow(sWatchdog);
+    // Invisible, but shown so its per-frame tick always runs the idle
+    // watchdog, whatever the visibility CVar says.
+    sWatchdog->Show();
 }
 
 extern "C" SOHMicrophoneStatus Microphone_Open(uint32_t sampleRate) {
@@ -170,6 +198,7 @@ extern "C" uint32_t Microphone_Read(float* samples, uint32_t capacity) {
     if (device == 0 || samples == nullptr || ModPermissions_FindCaller(MOD_CALLER_ADDRESS()) != sOwner) {
         return 0;
     }
+    TouchActivity(); // polling counts as active capture, even with no samples yet
     return SDL_DequeueAudio(device, samples, capacity * sizeof(float)) / sizeof(float);
 }
 

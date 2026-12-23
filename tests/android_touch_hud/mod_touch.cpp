@@ -121,5 +121,51 @@ int main() {
     // A is docked: centre 99 units left of the right safe edge (844-47).
     float unit = layout.unit;
     assert(std::abs(layout.find("a")->bounds.cx() - (844 - 47 - 99 * unit)) < 1.5f);
+
+    // ReDemake-shaped utility bar (933 preset4gc3): six utility segments form
+    // one contiguous bar, segment clamped 40..52 units, centred in the gap
+    // between the move stick and the X button; fairy keeps its mod label.
+    std::vector<TouchHud::CustomControl> bar;
+    auto push = [&bar](const char* key, const char* label, int action, float x, float y, float w, float h,
+                       int stick, uint32_t flags) {
+        TouchHud::CustomControl c;
+        c.key = key; c.label = label; c.action = action; c.x = x; c.y = y; c.w = w; c.h = h;
+        c.stick = stick; c.flags = flags;
+        bar.push_back(c);
+    };
+    constexpr uint32_t RB = SOH_TOUCH_ANCHOR_RIGHT | SOH_TOUCH_ANCHOR_BOTTOM;
+    constexpr uint32_t RT = SOH_TOUCH_ANCHOR_RIGHT | SOH_TOUCH_ANCHOR_TOP;
+    constexpr uint32_t UT = SOH_TOUCH_FLAG_UTILITY | SOH_TOUCH_ANCHOR_BOTTOM;
+    push("b", "X", SOH_TOUCH_ACTION_SWORD_B, 187, 77, 58, 58, -1, RB);
+    push("fairy", "Z", SOH_TOUCH_ACTION_ITEM_DOWN, 63, 95, 78, 46, -1, RT);
+    const char* barKeys[6] = { "start", "aim", "openmap", "journal", "navi", "settings" };
+    for (int i = 0; i < 6; i++)
+        push(barKeys[i], barKeys[i], i == 0 ? SOH_TOUCH_ACTION_PAUSE : SOH_TOUCH_ACTION_DISABLED,
+             0.335f + 0.07f * i, 32, 52, 36, -1, UT);
+    push("move", "Move", SOH_TOUCH_ACTION_DISABLED, 0.15f, 0.80f, 132, 132, 0, 0);
+    std::array<int32_t, TouchHud::BindingCount> barBindings;
+    for (int i = 0; i < TouchHud::BindingCount; ++i) barBindings[i] = DefaultAction(found->id, i);
+    barBindings[1] = SOH_TOUCH_ACTION_SWORD_B;   // b
+    barBindings[13] = SOH_TOUCH_ACTION_PAUSE;    // start
+    barBindings[14] = SOH_TOUCH_ACTION_ITEM_DOWN; // fairy: not Navi, label must stay "Z"
+    TouchHud::Layout barLayout;
+    // Wide screen, large Size: unit caps at 1.15 for the GameCube basis.
+    barLayout.build(found->id, 2400, 1080, { 0, 0, 0, 0 }, 1.5f, 0, false, true, placement, barBindings,
+                    &bar, 2, false);
+    assert(barLayout.unit <= 1.15f + 0.001f);
+    assert(barLayout.find("fairy")->label == "Z");
+    float seg = barLayout.find("start")->bounds.w / barLayout.unit;
+    assert(seg >= 40.f && seg <= 52.f);
+    for (int i = 1; i < 6; i++) {
+        auto* prev = barLayout.find(barKeys[i - 1]);
+        auto* cur = barLayout.find(barKeys[i]);
+        assert(std::abs(cur->bounds.x - (prev->bounds.x + prev->bounds.w)) < 0.5f); // contiguous
+        assert(std::abs(cur->bounds.cy() - prev->bounds.cy()) < 0.5f);
+    }
+    float gapLeft = barLayout.find("move")->bounds.x + barLayout.find("move")->bounds.w + 8 * barLayout.unit;
+    float gapRight = barLayout.find("b")->bounds.x - 8 * barLayout.unit;
+    float barCx = (barLayout.find("start")->bounds.x +
+                   barLayout.find("settings")->bounds.x + barLayout.find("settings")->bounds.w) / 2;
+    assert(std::abs(barCx - (gapLeft + gapRight) / 2) < 1.5f);
     return 0;
 }

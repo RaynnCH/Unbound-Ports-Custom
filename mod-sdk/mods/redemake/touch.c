@@ -164,7 +164,10 @@ static const SOHModTouchControl kControls[] = {
     { "dd", "\xe2\x96\xbc", SOH_TOUCH_ACTION_DPAD_DOWN, NULL, 58, 0.562f, 28, 28, -1, -1, 0, SOH_TOUCH_ANCHOR_LEFT },
     { "dl", "\xe2\x97\x80", SOH_TOUCH_ACTION_DPAD_LEFT, NULL, 26, 0.48f, 28, 28, -1, -1, 0, SOH_TOUCH_ANCHOR_LEFT },
     { "dr", "\xe2\x96\xb6", SOH_TOUCH_ACTION_DPAD_RIGHT, NULL, 90, 0.48f, 28, 28, -1, -1, 0, SOH_TOUCH_ANCHOR_LEFT },
-    /* Bottom utility bar: Pause / Aim / Map / Journal / Navi / Settings. */
+    /* Bottom utility bar: Pause / Aim / Map / Journal / Navi / Settings.
+     * The host lays utility controls out as one contiguous bar (segment
+     * 40..52 units, centred in the free row, 933 preset4gc3); x here only
+     * sets the left-to-right order, y is the bar centre from the bottom. */
     { "start", "Pause", SOH_TOUCH_ACTION_PAUSE, NULL, 0.335f, 32, 52, 36, -1, -1, 0x141a24, UTILITY | SOH_TOUCH_ANCHOR_BOTTOM },
     { "aim", "Aim", SOH_TOUCH_ACTION_FIRST_PERSON, NULL, 0.405f, 32, 52, 36, -1, -1, 0x141a24, UTILITY | SOH_TOUCH_ANCHOR_BOTTOM },
     { "openmap", "Map", SOH_TOUCH_ACTION_CUSTOM, ACTION_OPEN_MAP, 0.475f, 32, 52, 36, -1, -1, 0x141a24, UTILITY | SOH_TOUCH_ANCHOR_BOTTOM },
@@ -182,6 +185,12 @@ void RedemakeTouch_Init(const SOHModApi* api) {
     if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget)) {
         return;
     }
+    SOHModMenuWidget group = { sizeof(SOHModMenuWidget) };
+    group.section = "Enhancements";
+    group.sidebar = "ReDemake";
+    group.type = SOH_MOD_MENU_SEPARATOR_TEXT;
+    group.label = "Touch Controls";
+    sApi->RegisterMenuWidget(&group);
     SOHModMenuWidget toggle = { sizeof(SOHModMenuWidget) };
     toggle.section = "Enhancements";
     toggle.sidebar = "ReDemake";

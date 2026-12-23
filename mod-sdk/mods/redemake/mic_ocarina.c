@@ -7,9 +7,10 @@
  * widgets/calibration and TouchHud contextual Back (wt-mic d80d328).
  *
  * What lives where after the host/mod split:
- *   - Capture + Android permission + recording indicator: host
+ *   - Capture + Android permission: host
  *     OpenMicrophone/ReadMicrophone/CloseMicrophone (manifest declares
- *     "microphone"). This module never touches SDL or JNI.
+ *     "microphone"). No custom recording indicator anywhere: Android shows
+ *     its own while capture is open. This module never touches SDL or JNI.
  *   - Pitch detection (YIN), auto-octave register lock, noise gate,
  *     stability vote, tolerant matching: ported 1:1 below. The 933 worker
  *     thread becomes analysis steps of 512 samples (~11.6 ms, the 933 hop)
@@ -113,9 +114,8 @@ static uint64_t sWriteAbs;      /* total samples captured since open */
 static uint64_t sNextWindowEnd; /* absolute index of next analysis window end */
 static bool sMicOpen;
 static int32_t sMicState = MIC_STATE_OFF;
-static uint64_t sFrame = 1000;    /* OnGameFrameUpdate counter (past the open-retry throttle) */
-static uint64_t sLastWantedFrame; /* ocarina out or calibration drawn */
-static uint64_t sLastOpenFrame;
+static uint64_t sFrame = 1000; /* OnGameFrameUpdate counter (past the open-retry throttle) */
+static uint64_t sLastOpenFailFrame; /* last failed open; throttles permission-prompt retries */
 static int32_t sPollsWithoutData;
 
 static int32_t sNote = -1;
@@ -460,7 +460,11 @@ static void MicResetAnalysis(void) {
 }
 
 static void MicClose(void) {
-    if (sMicOpen && sApi != NULL && SOH_MOD_API_HAS(sApi, CloseMicrophone)) {
+    /* Always tell the host, even if we think capture is already closed: if
+     * the two sides ever desync, this is what stops the device instead of
+     * leaking it open. The host no-ops when nothing is open or another mod
+     * owns the microphone. */
+    if (sApi != NULL && SOH_MOD_API_HAS(sApi, CloseMicrophone)) {
         sApi->CloseMicrophone();
     }
     sMicOpen = false;
@@ -474,10 +478,14 @@ static void MicClose(void) {
     sStable = -1;
 }
 
-/* Drain capture and run analysis steps. wanted=true while the ocarina is
- * out or calibration is on screen; the mic closes ~3 s after that ends
- * (933 idle timeout), and open retries are throttled to about 1/s so a
- * denied permission never spams prompts. */
+/* Drain capture and run analysis steps. wanted=true only while the ocarina
+ * is out or calibration is on screen; capture closes on the first unwanted
+ * poll so it never outlives actual use (the 933 ~3 s idle grace kept the
+ * microphone -- and Android's indicator -- on through ordinary gameplay).
+ * Reopening after a successful close is immediate, so an ocarina flag
+ * flicker across a song transition costs at most a frame; only failed
+ * opens are throttled to
+ * about 1/s so a denied permission never spams prompts. */
 static void MicPoll(bool wanted) {
     if (!MicEnabled() || sApi == NULL || !SOH_MOD_API_HAS(sApi, OpenMicrophone)) {
         MicClose();
@@ -486,30 +494,29 @@ static void MicPoll(bool wanted) {
         }
         return;
     }
-    if (wanted) {
-        sLastWantedFrame = sFrame;
+    if (!wanted) {
+        if (sMicOpen) {
+            MicClose();
+        }
+        return;
     }
     if (!sMicOpen) {
         SOHMicrophoneStatus status;
-        if (!wanted || sFrame - sLastOpenFrame < 60) {
+        if (sFrame - sLastOpenFailFrame < 60) {
             return;
         }
-        sLastOpenFrame = sFrame;
         status = sApi->OpenMicrophone(MIC_SAMPLE_RATE);
         if (status == SOH_MICROPHONE_OPEN) {
             sMicOpen = true;
             sMicState = MIC_STATE_LISTENING;
             MicResetAnalysis();
         } else {
+            sLastOpenFailFrame = sFrame;
             sMicState = status == SOH_MICROPHONE_PENDING ? MIC_STATE_WAITING
                         : status == SOH_MICROPHONE_DENIED ? MIC_STATE_DENIED
                                                           : MIC_STATE_FAILED;
             return;
         }
-    }
-    if (!wanted && sFrame - sLastWantedFrame > 180) {
-        MicClose();
-        return;
     }
     {
         static float chunk[4096];
@@ -531,12 +538,6 @@ static void MicPoll(bool wanted) {
         } else {
             sPollsWithoutData = 0;
         }
-    }
-    if (!wanted) {
-        /* Keep draining while open so no stale note replays, but do not
-         * analyse (or vote) outside ocarina/calibration. */
-        sNextWindowEnd = sWriteAbs < MIC_WINDOW ? MIC_WINDOW : sWriteAbs;
-        return;
     }
     if (sWriteAbs > sNextWindowEnd + MIC_RING_SIZE / 2) {
         /* Fell far behind (menu, stall): skip to live audio. */
@@ -919,6 +920,16 @@ static void AddCheckbox(const char* label, const char* cvar, int32_t def, const 
     sApi->RegisterMenuWidget(&w);
 }
 
+
+static void AddGroup(const char* label) {
+    SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
+    w.section = "Enhancements";
+    w.sidebar = "ReDemake";
+    w.type = SOH_MOD_MENU_SEPARATOR_TEXT;
+    w.label = label;
+    sApi->RegisterMenuWidget(&w);
+}
+
 static void AddSlider(const char* label, const char* cvar, int32_t def, int32_t min, int32_t max,
                       const char* tooltip) {
     SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
@@ -1029,11 +1040,13 @@ void ReDemakeMicOcarina_Init(const SOHModApi* api) {
                  sApi->HasHook("OnOcarinaResolveSongMatch") && SOH_MOD_API_HAS(sApi, RegisterOverlay) &&
                  SOH_MOD_API_HAS(sApi, QueueButtonPress) && SOH_MOD_API_HAS(sApi, OpenMicrophone);
 
+    AddGroup("Microphone Ocarina");
     AddCheckbox("Microphone Ocarina Playback", CVAR_MIC, 0,
                 "Off by default. Android microphone permission is only requested after you turn this on and "
                 "open the ocarina or calibration. Audio is analysed on-device for pitch and never recorded or "
-                "sent anywhere. The mic closes a few seconds after the ocarina closes. Notes: D4=A, F4=C-Down, "
-                "A4=C-Right, B4=C-Left, D5=C-Up. Buttons always keep working as a fallback. Android Back puts "
+                "sent anywhere. The mic closes as soon as the ocarina or calibration closes. Notes: D4=A, "
+                "F4=C-Down, A4=C-Right, B4=C-Left, D5=C-Up. Buttons always keep working as a fallback. Android "
+                "Back puts "
                 "the ocarina away; tap the mic pill to toggle Practice.");
     AddSlider("Mic Sensitivity", CVAR_MIC_SENSITIVITY, 45, 0, 100,
               "Higher picks up quieter humming. Raise it only until the calibration level reacts; too high "
@@ -1067,8 +1080,9 @@ void ReDemakeMicOcarina_Init(const SOHModApi* api) {
     AddCheckbox("Mute In-Game Ocarina While Playing", CVAR_MIC_MUTE, 1,
                 "Keeps the game's ocarina silent for notes you play with the microphone, so the speaker "
                 "cannot feed back into the mic and hold the note. On by default.");
-    AddCheckbox("Show Microphone Indicator", CVAR_MIC_VISUAL, 0,
-                "Shows light streaks while the microphone hears a sound.");
+    AddCheckbox("Show Microphone Light Streaks", CVAR_MIC_VISUAL, 0,
+                "Shows light streaks while the microphone hears a sound. Android shows its own microphone "
+                "indicator while capture is open; there is no custom one.");
     AddCheckbox("Hide Microphone Status Icon", CVAR_MIC_HIDE_STATUS, 0,
                 "Hides the small microphone pill shown while the ocarina is out.");
     AddCustom("Mic Calibration", DrawCalibration);

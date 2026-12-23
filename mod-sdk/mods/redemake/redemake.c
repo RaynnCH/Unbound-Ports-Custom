@@ -96,6 +96,14 @@ SOH_MOD_EXPORT void ModInit(void) {
     enabled.tooltip = "Master toggle for the ReDemake mod. Every ReDemake feature has its own toggle below.";
     enabled.defaultInt = 1;
     sApi->RegisterMenuWidget(&enabled);
+    {
+        SOHModMenuWidget group = { sizeof(SOHModMenuWidget) };
+        group.section = "Enhancements";
+        group.sidebar = "ReDemake";
+        group.type = SOH_MOD_MENU_SEPARATOR_TEXT;
+        group.label = "General";
+        sApi->RegisterMenuWidget(&group);
+    }
     RegisterIndonesian();
     ReDemakeQoL_Init(sApi);
     RedemakeHudJournal_Init(sApi);

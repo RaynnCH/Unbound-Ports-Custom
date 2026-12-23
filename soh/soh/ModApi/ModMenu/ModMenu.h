@@ -17,6 +17,9 @@ typedef enum {
     SOH_MOD_MENU_TEXT,
     SOH_MOD_MENU_CUSTOM,
     SOH_MOD_MENU_COMBOBOX,
+    // Group heading (host separator-with-text, like built-in menus use).
+    // Appended: older mods never send it, older hosts reject it as unknown.
+    SOH_MOD_MENU_SEPARATOR_TEXT,
 } SOHModMenuWidgetType;
 
 typedef void (*SOHModMenuCallback)(void);
