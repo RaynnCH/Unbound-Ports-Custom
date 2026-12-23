@@ -438,6 +438,17 @@ void SohMenu::AddMenuEnhancements() {
     AddWidget(path, "Instant Putaway", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("InstantPutaway"))
         .Options(CheckboxOptions().Tooltip("Allow Link to put items away without having to wait around."));
+    AddWidget(path, "Pickup Magnet", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("PickupMagnet"))
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+            "Dropped rupees, hearts, magic and ammo glide toward Link when he is close, like a modern remake. "
+            "Placed collectibles, keys and heart pieces never move, and drops you cannot use yet (full hearts, "
+            "magic or wallet) stay where they fell."));
+    AddWidget(path, "Faster Spin Attack Charge", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("FasterSpinCharge"))
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+            "Charges a spin attack twice as fast while holding the sword button. Damage, magic cost and the "
+            "quick-spin input are unchanged."));
     AddWidget(path, "Navi Timer Resets on Scene Change", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("ResetNaviTimer"))
         .Options(
