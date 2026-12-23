@@ -24,6 +24,8 @@ int selected=0, touchStyle=3; bool touch=false;
 constexpr const char* kStyle="style";
 int CVarGetInteger(const char* key,int) { return !strcmp(key,kStyle) ? selected : touchStyle; }
 int TouchHud_IsActive() { return touch; }
+int TouchHud_ResolvedStyle() { return touchStyle; }
+namespace ModTouch { int BaseStyle(int style) { return style; } }
 int SelectedStyle() { return touch ? 0 : selected; }
 constexpr int ITEM_NONE=255, ITEM_OCARINA_FAIRY=7, ITEM_OCARINA_TIME=8;
 constexpr int BTN_DUP=0x800, BTN_DDOWN=0x400, BTN_DLEFT=0x200, BTN_DRIGHT=0x100;
