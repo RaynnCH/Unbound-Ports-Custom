@@ -18,6 +18,7 @@ extern "C" {
 #include "variables.h"
 #include "functions.h"
 extern PlayState* gPlayState;
+void KaleidoScope_RequestPage(int page);
 }
 
 namespace {
@@ -820,6 +821,55 @@ void UpdateJournalInput(int count) {
         }
     }
 }
+
+// ReDemake-style tab strip on top of the pause menu. Page order follows the game's ring (R goes Items -> Map ->
+// Collection -> Equipment); the vanilla pages underneath stay untouched. Journal opens the Quest Journal.
+void DrawPauseTabs() {
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const float W = vp->Size.x, H = vp->Size.y;
+    const bool id = Indonesian();
+    struct Tab {
+        const char* en;
+        const char* idn;
+        int page; // PAUSE_* page, -1 = Journal
+    };
+    static const Tab tabs[5] = { { "Collection", "Koleksi", PAUSE_QUEST },
+                                 { "Equipment", "Perlengkapan", PAUSE_EQUIP },
+                                 { "Items", "Item", PAUSE_ITEM },
+                                 { "Map", "Peta", PAUSE_MAP },
+                                 { "Journal", "Jurnal", -1 } };
+    const PauseContext& pc = gPlayState->pauseCtx;
+    const float barH = std::max(26.0f, H * 0.075f);
+    const float fs = barH * 0.42f;
+    const float tabW = std::min(W * 0.17f, barH * 4.2f);
+    const float x0 = vp->Pos.x + (W - tabW * 5.0f) * 0.5f;
+    const float y0 = vp->Pos.y;
+    dl->AddRectFilled(ImVec2(vp->Pos.x, y0), ImVec2(vp->Pos.x + W, y0 + barH), IM_COL32(30, 22, 16, 235));
+    dl->AddLine(ImVec2(vp->Pos.x, y0 + barH), ImVec2(vp->Pos.x + W, y0 + barH), IM_COL32(120, 92, 52, 255), 2.0f);
+    for (int i = 0; i < 5; i++) {
+        const ImVec2 mn(x0 + tabW * i, y0), mx(x0 + tabW * (i + 1), y0 + barH);
+        const bool active = tabs[i].page >= 0 && pc.pageIndex == tabs[i].page;
+        const bool hover = Hit(mn, mx);
+        if (active) {
+            dl->AddRectFilled(mn, mx, IM_COL32(92, 68, 40, 255));
+            dl->AddRectFilled(ImVec2(mn.x, mx.y - 4.0f), mx, IM_COL32(236, 200, 116, 255));
+        } else if (hover) {
+            dl->AddRectFilled(mn, mx, IM_COL32(60, 44, 28, 255));
+        }
+        const char* label = id ? tabs[i].idn : tabs[i].en;
+        const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, 100000.0f, 0.0f, label);
+        dl->AddText(ImGui::GetFont(), fs, ImVec2((mn.x + mx.x - ts.x) * 0.5f, (mn.y + mx.y - ts.y) * 0.5f - 2.0f),
+                    active ? IM_COL32(255, 240, 200, 255) : IM_COL32(200, 180, 140, 255), label);
+        if (hover && ImGui::IsMouseClicked(0) && pc.unk_1E4 == 0) {
+            if (tabs[i].page < 0) {
+                QuestLog_OpenFromPause();
+            } else if (pc.pageIndex != tabs[i].page) {
+                KaleidoScope_RequestPage(tabs[i].page);
+            }
+        }
+    }
+}
 } // namespace
 
 extern "C" int QuestLog_IsOpen(void) {
@@ -881,26 +931,12 @@ extern "C" void QuestLog_Draw(void) {
             return;
         }
     }
+    if (CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 1) != 0 && JournalUsable() &&
+        !RemakeControlsOverlay_IsMenuOpen() && gPlayState->pauseCtx.state == 6 && gPlayState->pauseCtx.alpha > 120) {
+        DrawPauseTabs();
+    }
     if (!Usable() || RemakeControlsOverlay_IsMenuOpen()) {
         return;
-    }
-    {
-        // Journal tab on every pause page except Map (Map has the full card + chip below).
-        const PauseContext& tp = gPlayState->pauseCtx;
-        if (tp.state == 6 && tp.pageIndex != PAUSE_MAP && tp.alpha > 200 && tp.unk_1E4 == 0) {
-            ImGuiViewport* tvp = ImGui::GetMainViewport();
-            ImDrawList* tdl = ImGui::GetForegroundDrawList();
-            const float tW = tvp->Size.x, tH = tvp->Size.y;
-            const float tfs = std::max(13.0f, tH * 0.032f) * 0.9f;
-            const char* tlabel = Indonesian() ? "Jurnal Misi" : "Quest Journal";
-            const ImVec2 tts = ImGui::GetFont()->CalcTextSizeA(tfs, 100000.0f, 0.0f, tlabel);
-            const ImVec2 tmn(tvp->Pos.x + (tW - tts.x) * 0.5f - tfs, tvp->Pos.y + tH * 0.025f);
-            const ImVec2 tmx(tmn.x + tts.x + tfs * 2.0f, tmn.y + tts.y + tfs * 0.8f);
-            if (DrawChip(tdl, tmn, tmx, tlabel, tfs)) {
-                QuestLog_OpenFromPause();
-            }
-            return;
-        }
     }
     Refresh();
     if (sCurrent < 0) {

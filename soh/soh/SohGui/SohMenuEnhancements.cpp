@@ -2259,6 +2259,13 @@ void SohMenu::AddMenuReDemake() {
     AddMenuEntry("ReDemake", CVAR_SETTING("Menu.ReDemakeSidebarSection"));
     WidgetPath path = { "ReDemake", "Controls", SECTION_COLUMN_1 };
     AddSidebarEntry("ReDemake", path.sidebarName, 1);
+    AddWidget(path, "Pause Menu", WIDGET_SEPARATOR_TEXT);
+    AddWidget(path, "ReDemake Tabbed Pause Menu", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("TabbedPauseMenu"))
+        .RaceDisable(false)
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+            "Adds a tab bar on top of the pause menu: Collection, Equipment, Items, Map and Journal. Tap a tab "
+            "to jump to that page; the pages themselves stay the default ones."));
     AddWidget(path, "Quest Log (Remake Style)", WIDGET_SEPARATOR_TEXT);
     AddWidget(path, "Quest Log", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("QuestLog.Enabled"))

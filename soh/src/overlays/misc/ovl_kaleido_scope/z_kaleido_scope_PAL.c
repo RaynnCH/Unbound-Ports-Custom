@@ -1313,7 +1313,25 @@ void KaleidoScope_SwitchPage(PauseContext* pauseCtx, u8 pt) {
     KaleidoScope_ResetItemCycling();
 }
 
+// Tab bar request (QuestLog.cpp): rotate through the pages until the requested one is showing.
+static s16 sTabTargetPage = -1;
+
+void KaleidoScope_RequestPage(int page) {
+    sTabTargetPage = (s16)page;
+}
+
 void KaleidoScope_HandlePageToggles(PauseContext* pauseCtx, Input* input) {
+    if (sTabTargetPage >= 0) {
+        if ((pauseCtx->pageIndex == sTabTargetPage) || (pauseCtx->state != 6)) {
+            sTabTargetPage = -1;
+        } else if (pauseCtx->unk_1E4 == 0) {
+            // R moves Item -> Map -> Quest -> Equip (pageIndex + 1), L the other way round
+            s16 forward = (sTabTargetPage - pauseCtx->pageIndex + 4) % 4;
+            KaleidoScope_SwitchPage(pauseCtx, forward <= 2 ? 2 : 0);
+            return;
+        }
+    }
+
     s16 Debug_BTN = BTN_L;
     s16 PageLeft_BTN = BTN_Z;
     if (CVarGetInteger(CVAR_ENHANCEMENT("NGCKaleidoSwitcher"), 0) != 0) {
