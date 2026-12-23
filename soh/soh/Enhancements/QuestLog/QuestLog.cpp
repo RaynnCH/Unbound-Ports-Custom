@@ -884,6 +884,24 @@ extern "C" void QuestLog_Draw(void) {
     if (!Usable() || RemakeControlsOverlay_IsMenuOpen()) {
         return;
     }
+    {
+        // Journal tab on every pause page except Map (Map has the full card + chip below).
+        const PauseContext& tp = gPlayState->pauseCtx;
+        if (tp.state == 6 && tp.pageIndex != PAUSE_MAP && tp.alpha > 200 && tp.unk_1E4 == 0) {
+            ImGuiViewport* tvp = ImGui::GetMainViewport();
+            ImDrawList* tdl = ImGui::GetForegroundDrawList();
+            const float tW = tvp->Size.x, tH = tvp->Size.y;
+            const float tfs = std::max(13.0f, tH * 0.032f) * 0.9f;
+            const char* tlabel = Indonesian() ? "Jurnal Misi" : "Quest Journal";
+            const ImVec2 tts = ImGui::GetFont()->CalcTextSizeA(tfs, 100000.0f, 0.0f, tlabel);
+            const ImVec2 tmn(tvp->Pos.x + (tW - tts.x) * 0.5f - tfs, tvp->Pos.y + tH * 0.025f);
+            const ImVec2 tmx(tmn.x + tts.x + tfs * 2.0f, tmn.y + tts.y + tfs * 0.8f);
+            if (DrawChip(tdl, tmn, tmx, tlabel, tfs)) {
+                QuestLog_OpenFromPause();
+            }
+            return;
+        }
+    }
     Refresh();
     if (sCurrent < 0) {
         return;
