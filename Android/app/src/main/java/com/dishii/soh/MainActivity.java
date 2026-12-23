@@ -715,6 +715,34 @@ public class MainActivity extends SDLActivity{
         }
     }
 
+    private static final int MIC_PERMISSION_REQUEST_CODE = 2297;
+
+    // Generic host service for mods: the ModApi microphone (OpenMicrophone)
+    // needs the Android runtime permission before SDL can capture. Asked at
+    // most once per session so a denial never becomes a dialog loop.
+    public boolean hasMicPermission() {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean micPermissionRequested = false;
+    private boolean micPermissionDenied = false;
+
+    public boolean micPermissionDenied() {
+        return micPermissionDenied && !hasMicPermission();
+    }
+
+    public void requestMicPermission() {
+        runOnUiThread(() -> {
+            if (!hasMicPermission() && !micPermissionRequested) {
+                micPermissionRequested = true;
+                ActivityCompat.requestPermissions(this, new String[]{ Manifest.permission.RECORD_AUDIO },
+                        MIC_PERMISSION_REQUEST_CODE);
+            }
+        });
+    }
+
     private static final int STORAGE_PERMISSION_REQUEST_CODE = 2296;
     private static final int FILE_PICKER_REQUEST_CODE = 0;
     private static final int MOD_FILE_PICKER_REQUEST_CODE = 2301;
@@ -1166,7 +1194,9 @@ public class MainActivity extends SDLActivity{
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
 
-        if (requestCode == STORAGE_PERMISSION_REQUEST_CODE) {
+        if (requestCode == MIC_PERMISSION_REQUEST_CODE) {
+            micPermissionDenied = !hasMicPermission();
+        } else if (requestCode == STORAGE_PERMISSION_REQUEST_CODE) {
             if (hasStoragePermission()) {
                 beginSetupOrChooseDataRoot();
             } else {

@@ -9,6 +9,9 @@
 #include <ship/window/gui/IconsFontAwesome4.h>
 #include <spdlog/spdlog.h>
 #include <SDL2/SDL.h>
+#ifdef __ANDROID__
+#include <jni.h>
+#endif
 
 #include "soh/ModApi/ModPermissions/ModPermissions.h"
 #include "soh/cvar_prefixes.h"
@@ -54,6 +57,43 @@ void MicrophoneIndicatorWindow::DrawElement() {
                       IM_COL32(255, 255, 255, 220), sOwnerName.c_str());
 }
 
+
+#ifdef __ANDROID__
+// SDL capture needs the RECORD_AUDIO runtime permission, which only the
+// activity can ask for. Returns OPEN when granted, PENDING while the system
+// prompt is (or will be) up, DENIED after a refusal this session.
+SOHMicrophoneStatus AndroidMicPermissionGate() {
+    auto* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+    auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
+    if (env == nullptr || activity == nullptr) {
+        return SOH_MICROPHONE_OPEN; // cannot ask; let SDL try
+    }
+    SOHMicrophoneStatus result = SOH_MICROPHONE_OPEN;
+    jclass cls = env->GetObjectClass(activity);
+    jmethodID has = cls != nullptr ? env->GetMethodID(cls, "hasMicPermission", "()Z") : nullptr;
+    if (has != nullptr && env->CallBooleanMethod(activity, has) != JNI_TRUE) {
+        jmethodID denied = env->GetMethodID(cls, "micPermissionDenied", "()Z");
+        if (denied != nullptr && env->CallBooleanMethod(activity, denied) == JNI_TRUE) {
+            result = SOH_MICROPHONE_DENIED;
+        } else {
+            jmethodID request = env->GetMethodID(cls, "requestMicPermission", "()V");
+            if (request != nullptr) {
+                env->CallVoidMethod(activity, request);
+            }
+            result = SOH_MICROPHONE_PENDING;
+        }
+    }
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    if (cls != nullptr) {
+        env->DeleteLocalRef(cls);
+    }
+    env->DeleteLocalRef(activity);
+    return result;
+}
+#endif
+
 SOHMicrophoneStatus OpenFor(const ModIdentity* mod, uint32_t sampleRate) {
     if (mod == nullptr) {
         SPDLOG_ERROR("[Microphone] Only a mod can open the microphone");
@@ -72,6 +112,11 @@ SOHMicrophoneStatus OpenFor(const ModIdentity* mod, uint32_t sampleRate) {
         return answer == PermissionAnswer::Pending ? SOH_MICROPHONE_PENDING : SOH_MICROPHONE_DENIED;
     }
 
+#ifdef __ANDROID__
+    if (const SOHMicrophoneStatus gate = AndroidMicPermissionGate(); gate != SOH_MICROPHONE_OPEN) {
+        return gate;
+    }
+#endif
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
         SPDLOG_ERROR("[Microphone] SDL audio is unavailable: {}", SDL_GetError());
         return SOH_MICROPHONE_UNAVAILABLE;
