@@ -105,7 +105,7 @@ final class IntegratedTouchView extends View {
         if (encoded == null || encoded.isEmpty()) return; // unregistered: fallback controls only
         for (String line : encoded.split("\n")) {
             if (line.startsWith("v1 ")) { inheritBase = line.contains("inherit=1"); continue; }
-            String[] f = line.split("\|", -1);
+            String[] f = line.split("\\|", -1);
             if (f.length != 12) continue;
             try {
                 CustomDef def = new CustomDef();
