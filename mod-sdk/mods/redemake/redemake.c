@@ -67,6 +67,17 @@ void RM_HostEquip(PlayState* play, s32 target, u16 item, u16 slot) {
     sApi->PauseEquipItem(play, (uint8_t)(target + 1), item, slot);
 }
 
+// Map sidebar Settings entry: open the host menu (933 SohGui_ToggleMenuFromPause).
+void RM_ToggleSettings(void) {
+    if (SOH_MOD_API_HAS(sApi, ToggleHostMenu)) {
+        sApi->ToggleHostMenu();
+    } else if (SOH_MOD_API_HAS(sApi, Log)) {
+        sApi->Log("[ReDemake] host has no ToggleHostMenu; Settings entry unavailable");
+    }
+}
+
+bool RedemakeJournal_IsOpen(void);
+
 static void OnOpen(PlayState* play) {
     (void)play;
     sLoggedDraw = false;
@@ -91,14 +102,39 @@ static void OnClose(PlayState* play) {
 }
 
 static bool OnUpdate(PlayState* play, Input* input) {
-    s32 dir = CHECK_BTN_ALL(input->press.button, BTN_R) ? 1 : CHECK_BTN_ALL(input->press.button, BTN_L) ? -1 : 0;
+    // Tab keys: BTN_R/BTN_L (933 tabbed) and BTN_Z, the vanilla page-left key
+    // the touch "L" button sends (host HandlePageToggles is skipped while a
+    // replacement is active, so Z must be handled here or touch L is dead).
+    // Gamepad LB/RB are C-Left/C-Right carriers in the ReDemake preset, so
+    // they are read raw; their C press is cleared or the item page would
+    // also equip on the same frame.
+    static uint32_t sRawPadPrev;
+    uint32_t raw = SOH_MOD_API_HAS(sApi, GetGamepadButtons) ? sApi->GetGamepadButtons(0) : 0;
+    uint32_t rawPress = raw & ~sRawPadPrev;
+    s32 dir = 0;
     s32 i;
 
-    if (dir == 0 || play->pauseCtx.state != 6) {
-        if (sFullPages) {
-            RM_PauseUpdate(play);
-        }
+    sRawPadPrev = raw;
+    if (play->pauseCtx.state != 6) {
         return false;
+    }
+    if (RedemakeJournal_IsOpen()) {
+        return false; // Journal nav/B-close runs in its OnKaleidoInput hook
+    }
+    // Raw LB/RB only with their C-carrier press, so a shoulder held from
+    // gameplay does not switch tabs on the first pause frame.
+    if (CHECK_BTN_ALL(input->press.button, BTN_R) ||
+        ((rawPress & SOH_GAMEPAD_RB) != 0 && CHECK_BTN_ALL(input->press.button, BTN_CRIGHT))) {
+        dir = 1;
+    } else if (CHECK_BTN_ALL(input->press.button, BTN_L) || CHECK_BTN_ALL(input->press.button, BTN_Z) ||
+               ((rawPress & SOH_GAMEPAD_LB) != 0 && CHECK_BTN_ALL(input->press.button, BTN_CLEFT))) {
+        dir = -1;
+    }
+    if (dir == 0) {
+        return sFullPages && RM_PauseUpdate(play);
+    }
+    if ((rawPress & (SOH_GAMEPAD_LB | SOH_GAMEPAD_RB)) != 0) {
+        input->press.button &= ~(BTN_CLEFT | BTN_CRIGHT);
     }
     for (i = 0; i < 4; i++) {
         if (sTabPages[i] == play->pauseCtx.pageIndex) {
@@ -113,24 +149,31 @@ static bool OnUpdate(PlayState* play, Input* input) {
     return true;
 }
 
-// PauseSetPage changes the page index only. The cube pages are drawn from the
-// pause camera, so it has to face the new page too (values: z_kaleido_setup.c).
-static void FacePage(PauseContext* pauseCtx) {
-    static const f32 kEyeX[] = { 0.0f, -64.0f, 0.0f, 64.0f }; // ITEM, MAP, QUEST, EQUIP
-    static const f32 kEyeZ[] = { 64.0f, 0.0f, -64.0f, 0.0f };
-
-    if ((pauseCtx->state == 6 || pauseCtx->state == 7) && pauseCtx->pageIndex <= PAUSE_EQUIP) {
-        pauseCtx->eye.x = kEyeX[pauseCtx->pageIndex];
-        pauseCtx->eye.z = kEyeZ[pauseCtx->pageIndex];
-    }
-}
-
 static void OnDraw(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
     u8 alpha = (pauseCtx->alpha > 255) ? 255 : (u8)pauseCtx->alpha;
 
     if (sFullPages) {
-        FacePage(pauseCtx);
+        // The 933 pages are cube faces viewed from pauseCtx->eye; the host
+        // PauseSetPage only changes pageIndex, so pin the eye to the active
+        // page's face or Items draws edge-on (black) and Map as a sliver.
+        if (pauseCtx->state == 6 || pauseCtx->state == 7) {
+            static const struct {
+                s16 page;
+                f32 x, z;
+            } kEye[] = {
+                { PAUSE_ITEM, 0.0f, 64.0f }, { PAUSE_MAP, -64.0f, 0.0f },
+                { PAUSE_QUEST, 0.0f, -64.0f }, { PAUSE_EQUIP, 64.0f, 0.0f },
+            };
+            for (size_t i = 0; i < sizeof(kEye) / sizeof(kEye[0]); i++) {
+                if (kEye[i].page == pauseCtx->pageIndex) {
+                    pauseCtx->eye.x = kEye[i].x;
+                    pauseCtx->eye.y = 0.0f;
+                    pauseCtx->eye.z = kEye[i].z;
+                    break;
+                }
+            }
+        }
         rm_KaleidoScope_Draw(play);
         if (!sLoggedDraw && SOH_MOD_API_HAS(sApi, Log)) {
             sLoggedDraw = true;
@@ -285,6 +328,6 @@ SOH_MOD_EXPORT void ModInit(void) {
     ReDemakeSprint_Init(sApi);
     RegisterPause();
     if (SOH_MOD_API_HAS(sApi, Log)) {
-        sApi->Log("[ReDemake] 2.0.1 mod loaded; settings in the ReDemake menu tab");
+        sApi->Log("[ReDemake] 2.0.0 mod loaded; settings in the ReDemake menu tab");
     }
 }

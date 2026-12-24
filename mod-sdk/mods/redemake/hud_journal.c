@@ -48,6 +48,7 @@
  */
 #include "soh/ModApi/ModApi.h"
 #include "redemake_menu.h"
+#include "soh/ModApi/ModMenu/ModUI.h"
 
 #include <libultraship/bridge/consolevariablebridge.h>
 
@@ -66,7 +67,7 @@
 /* CVars (one per feature; defaults mirror 933 unless noted)           */
 /* ------------------------------------------------------------------ */
 #define CVAR_MASTER "gMods.ReDemake.Enabled"
-#define CVAR_HUD "gMods.ReDemake.HudRemake"                 /* 933 HudRemakeMode, default 0 */
+#define CVAR_HUD "gMods.ReDemake.HudRemake"                 /* 933 HudRemakeMode; 933 preset turns it on, so default 1 here */
 #define CVAR_HUD_MINIMAP "gMods.ReDemake.HudMinimapAlways" /* 933 HudRemakeMinimapAlways, default 1 */
 #define CVAR_HUD_CONTEXT "gMods.ReDemake.HudContextPrompt"  /* default 1 */
 #define CVAR_HUD_CORNER "gMods.ReDemake.HudCornerItem"      /* focused item corner, default 1 */
@@ -78,11 +79,17 @@
 #define CVAR_JOURNAL_TOAST "gMods.ReDemake.JournalToast"    /* default 1 */
 #define CVAR_JOURNAL_CARD "gMods.ReDemake.JournalPauseCard" /* 933 QuestLog.PauseMap, default 1 */
 #define CVAR_JOURNAL_LANG "gMods.ReDemake.JournalLanguage"  /* 0 EN, 1 ID, 2 follow game */
+/* Auto HUD (933): same CVars as source so host and mod share one truth. */
+#define CVAR_AUTO_HUD "gEnhancements.HudIconsFollowBinding" /* default 1 */
+#define CVAR_ICON_STYLE "gEnhancements.RemakeHudStyle"      /* 0 N64 1 Xbox 2 PS 3 Switch 4 ReDemake */
+#define CVAR_ICON_LAYOUT "gEnhancements.RemakeHudLayout"    /* ReDemake: 0 light 1 Xbox 2 PS 3 Switch */
+#define CVAR_GLYPH_THEME "gEnhancements.HudRemakeGlyphTheme" /* 0 black 1 white */
 
 static const SOHModApi* sApi;
 
 const char* const kRedemakeHudJournalHooks[] = {
-    "OnInterfaceDrawEnd", "OnPlayerFilterInput", "OnPlayerUpdate", "OnKaleidoInput", "OnCameraResolveView",
+    "OnInterfaceDrawEnd", "OnPlayerFilterInput", "OnPlayerUpdate",
+    "OnKaleidoInput",     "OnCameraResolveView", "OnGameFrameUpdate",
 };
 const uint32_t kRedemakeHudJournalHookCount =
     (uint32_t)(sizeof(kRedemakeHudJournalHooks) / sizeof(kRedemakeHudJournalHooks[0]));
@@ -91,7 +98,32 @@ static bool On(const char* cvar, int32_t def) {
     return CVarGetInteger(CVAR_MASTER, 1) != 0 && CVarGetInteger(cvar, def) != 0;
 }
 static bool HudOn(void) {
-    return On(CVAR_HUD, 0);
+    return On(CVAR_HUD, 1);
+}
+static int32_t GlyphFamily(void) {
+    int32_t style = CVarGetInteger(CVAR_ICON_STYLE, 0);
+    int32_t layout = CVarGetInteger(CVAR_ICON_LAYOUT, 0);
+    if (style == 1) return SOH_BINDING_FAMILY_XBOX;
+    if (style == 2) return SOH_BINDING_FAMILY_PLAYSTATION;
+    if (style == 3) return SOH_BINDING_FAMILY_NINTENDO;
+    if (style == 4) {
+        if (layout == 1) return SOH_BINDING_FAMILY_XBOX;
+        if (layout == 2) return SOH_BINDING_FAMILY_PLAYSTATION;
+        if (layout == 3) return SOH_BINDING_FAMILY_NINTENDO;
+    }
+    return SOH_BINDING_FAMILY_AUTO;
+}
+static const char* BindingGlyph(uint32_t mask, const char* fallback, char* buf, uint32_t cap) {
+    if (CVarGetInteger(CVAR_AUTO_HUD, 1) == 0) {
+        /* Static preset: ReDemake style pairs A/X, others A/B (933). */
+        if (mask == BTN_B && CVarGetInteger(CVAR_ICON_STYLE, 0) == 4) return "X";
+        return fallback;
+    }
+    if (sApi != NULL && SOH_MOD_API_HAS(sApi, GetBindingLabel) &&
+        sApi->GetBindingLabel(mask, GlyphFamily(), buf, cap) && buf[0] != '\0') {
+        return buf;
+    }
+    return "?";
 }
 static bool JournalOn(void) {
     return On(CVAR_JOURNAL, 0);
@@ -779,7 +811,7 @@ static void DrawPromptPill(PlayState* play, int16_t cx, int16_t cy, char button,
     char binding[24];
     const char* glyph = btn;
     if (sApi != NULL && SOH_MOD_API_HAS(sApi, GetBindingLabel) &&
-        sApi->GetBindingLabel(button == 'A' ? BTN_A : BTN_B, SOH_BINDING_FAMILY_AUTO, binding, sizeof(binding)) &&
+        sApi->GetBindingLabel(button == 'A' ? BTN_A : BTN_B, GlyphFamily(), binding, sizeof(binding)) &&
         binding[0] != '\0') {
         glyph = binding;
     }
@@ -799,6 +831,31 @@ static void DrawPromptPill(PlayState* play, int16_t cx, int16_t cy, char button,
     tc.a = alpha;
     DrawText(play, glyph, (int16_t)(x + 5 + discR - glyphW / 2), (int16_t)(cy - 5), 2, tc);
     DrawText(play, label, (int16_t)(x + 10 + discR * 2), (int16_t)(cy - 5), 2, tc);
+}
+
+/* 933 DrawBottomHint tutorial strip: "Move (LS)  Change View (RS)" for the
+ * first seconds of a scene, fading out instead of staying on screen. The
+ * sticks are the analogue sticks themselves, so no binding renames them. */
+static void DrawBottomHint(PlayState* play, uint8_t alpha) {
+    static int sHintScene = -1;
+    static u32 sHintStartFrame = 0;
+    if (play->sceneNum != sHintScene) {
+        sHintScene = play->sceneNum;
+        sHintStartFrame = play->state.frames;
+    }
+    u32 elapsed = play->state.frames - sHintStartFrame; /* ~20 fps gameplay */
+    if (elapsed >= 160) {                                /* 8 s, like 933 */
+        return;
+    }
+    if (elapsed > 130) { /* fade over the last 1.5 s */
+        alpha = (uint8_t)(alpha * (160 - elapsed) / 30);
+    }
+    const char* label = "MOVE LS   CHANGE VIEW RS";
+    int16_t w = (int16_t)(TextWidth(label, 1) + 16);
+    Panel(play, (int16_t)(160 - w / 2), 222, w, 13, alpha);
+    Rgba tc = kText;
+    tc.a = alpha;
+    DrawText(play, label, (int16_t)(160 - TextWidth(label, 1) / 2), 226, 1, tc);
 }
 
 static void DrawHudRemake(PlayState* play) {
@@ -844,6 +901,10 @@ static void DrawHudRemake(PlayState* play) {
             DrawPromptPill(play, 220, 224, 'B', nameB, alpha);
         }
     }
+    if (!special && player != NULL &&
+        !(player->stateFlags1 & (PLAYER_STATE1_INPUT_DISABLED | PLAYER_STATE1_IN_CUTSCENE))) {
+        DrawBottomHint(play, alpha);
+    }
 }
 
 /* Focused item in the top-right corner (933 DrawCornerItem): frame with
@@ -856,7 +917,18 @@ static void DrawCornerItem(PlayState* play) {
         play->pauseCtx.state != 0 || play->msgCtx.msgMode != MSGMODE_NONE) {
         return;
     }
-    DrawText(play, "RB", 293, 9, 1, kAccent);
+    char shoulder[24] = "RB";
+    char trigger[24] = "RT";
+    if (sApi != NULL && SOH_MOD_API_HAS(sApi, GetBindingLabel)) {
+        char buf[24];
+        if (sApi->GetBindingLabel(BTN_CLEFT, GlyphFamily(), buf, sizeof(buf)) && buf[0] != '\0') {
+            snprintf(shoulder, sizeof(shoulder), "%s", buf);
+        }
+        if (sApi->GetBindingLabel(BTN_CUP, GlyphFamily(), buf, sizeof(buf)) && buf[0] != '\0') {
+            snprintf(trigger, sizeof(trigger), "%s", buf);
+        }
+    }
+    DrawText(play, shoulder, (int16_t)(297 - TextWidth(shoulder, 1) / 2), 9, 1, kAccent);
     Panel(play, 282, 18, 30, 30, 215);
     int slot = gSaveContext.equips.cButtonSlots[0];
     if (slot >= 0 && slot < (int)ARRAY_COUNT(gSaveContext.inventory.items)) {
@@ -865,7 +937,7 @@ static void DrawCornerItem(PlayState* play) {
             DrawIcon(play, gItemIcons[item], 285, 21, 24, 255);
         }
     }
-    DrawText(play, "RT", 293, 50, 1, kTextDim);
+    DrawText(play, trigger, (int16_t)(297 - TextWidth(trigger, 1) / 2), 50, 1, kTextDim);
 }
 
 /* Songs capsule: 933 draws a tappable capsule that opens the song menu.
@@ -1081,9 +1153,14 @@ static void CarouselSfx(void) {
 }
 
 static bool CanUseCarousel(PlayState* play) {
+    /* 933 CanUseCarousel, plus the pause state its caller passed in:
+     * no carousel (and no world freeze) in a cutscene, dialog, pause,
+     * game over or transition. Player_InCsMode was missing here, so a
+     * latched strip could freeze actors through a cutscene. */
     return gSaveContext.gameMode == GAMEMODE_NORMAL && play->msgCtx.msgMode == MSGMODE_NONE &&
-           play->pauseCtx.state == 0 && play->gameOverCtx.state == GAMEOVER_INACTIVE &&
-           play->transitionMode == TRANS_MODE_OFF && play->transitionTrigger == TRANS_TRIGGER_OFF;
+           play->pauseCtx.state == 0 && play->pauseCtx.debugState == 0 &&
+           play->gameOverCtx.state == GAMEOVER_INACTIVE && play->transitionMode == TRANS_MODE_OFF &&
+           play->transitionTrigger == TRANS_TRIGGER_OFF && !Player_InCsMode(play);
 }
 
 static void CarouselRequestFreeze(bool freeze) {
@@ -1091,7 +1168,12 @@ static void CarouselRequestFreeze(bool freeze) {
         return;
     }
     if (freeze && SOH_MOD_API_HAS(sApi, RequestTimeControl)) {
-        sApi->RequestTimeControl("raynnch.redemake.quickselect", 900, 0.0f, true);
+        /* 933 stops the world outright while picking, so this claim must
+         * win over slow-motion claims: 5000 is the documented stasis
+         * priority, above the item-wheel header's 1000 and below the
+         * host form transform's 10000 (also speed 0). It was 900, so any
+         * higher slow-mo claim silently overrode the freeze. */
+        sApi->RequestTimeControl("raynnch.redemake.quickselect", 5000, 0.0f, true);
     } else if (!freeze && SOH_MOD_API_HAS(sApi, ReleaseTimeControl)) {
         sApi->ReleaseTimeControl("raynnch.redemake.quickselect");
     }
@@ -1115,11 +1197,41 @@ static void CarouselClose(bool suppress, int linger) {
     CarouselRequestFreeze(false);
 }
 
+/* Freeze watchdog, on OnGameFrameUpdate (runs every frame, pause and
+ * cutscene included). QuickSelectFilterInput alone cannot own the claim:
+ * it only runs inside Player_Update with input enabled, so a cutscene,
+ * dialog or pause starting mid-pick left the world frozen with nobody
+ * able to close the strip, and the host drops all time claims on scene
+ * change while sCarouselOpen stayed true, leaving the strip open over a
+ * running world. 933 has neither hole: UpdateCarousel runs in Play_Update
+ * before the isPaused gate. Here: close when picking is no longer valid,
+ * otherwise re-assert the claim so it self-heals. */
+static void OnGameFrameUpdate_QuickSelect(void) {
+    if (!sCarouselOpen) {
+        return;
+    }
+    PlayState* play = gPlayState;
+    if (play == NULL || !On(CVAR_QUICK, 1) || !CanUseCarousel(play)) {
+        CarouselClose(false, 0);
+        sCarouselCancelSuppress = false;
+        sTouchPick = TOUCH_PICK_NONE;
+        sTouchUse = sTouchOpen = sTouchClose = false;
+        sPubVisible = sPubLatched = sPubUsable = false;
+        return;
+    }
+    CarouselRequestFreeze(true);
+}
+
 /* Runs in OnPlayerFilterInput: raw pad in, carrier rewrite out.
- * 933 freezes the world while the carousel is open (z_play isPaused);
- * a mod approximates with RequestTimeControl(0) plus zeroing Link's
- * stick/buttons below -- actors stop and Link stands still, but
- * projectiles do not, so this is not exact parity (debt list). */
+ * 933 freezes the whole play update while the carousel is open (z_play
+ * isPaused + remakeFrozen: actors incl. Link and projectiles, collision,
+ * effects, camera, Interface_Update timers, Environment_Update). A mod
+ * approximates with RequestTimeControl(0) -- every actor category except
+ * PLAYER/ITEMACTION and Link's children, day clock held -- plus zeroing
+ * Link's stick/buttons below. Link's own physics/animation, projectiles,
+ * effects, camera, HUD timers and weather still run, so this is not
+ * exact parity (debt list #8). The claim is owned by CarouselOpen/Close
+ * and re-asserted by OnGameFrameUpdate_QuickSelect. */
 static void QuickSelectFilterInput(Player* player, Input* input) {
     (void)player;
     PlayState* play = gPlayState;
@@ -1736,7 +1848,7 @@ static void OnInterfaceDrawEnd_HudJournal(PlayState* play) {
 }
 
 static void OnPlayerUpdate_HudJournal(void) {
-    if (gPlayState != NULL && gPlayState->pauseCtx.state == 0 && On(CVAR_HUD, 0) && On(CVAR_HUD_MINIMAP, 1)) {
+    if (gPlayState != NULL && gPlayState->pauseCtx.state == 0 && HudOn() && On(CVAR_HUD_MINIMAP, 1)) {
         R_MINIMAP_DISABLED = 0;
     }
 }
@@ -1749,7 +1861,10 @@ static void OnKaleidoInput_HudJournal(PlayState* play, Input* input, bool* handl
         CVarGetInteger(CVAR_MASTER, 1) != 0) {
         return; /* pause_map.c drives the Journal tab through the wrappers below */
     }
-    if (!JournalOn() || !JournalUsable() || play->pauseCtx.state != 6) {
+    // Explicit opens (sidebar/utility/D-Up) work with the Quest Journal
+    // toggle off, like 933: the toggle only gates the objective card/toast.
+    // Gating here also closed a sidebar-opened Journal on the next frame.
+    if (!JournalUsable() || play->pauseCtx.state != 6) {
         sJournalOpen = false;
         return;
     }
@@ -1791,7 +1906,7 @@ static void OnKaleidoInput_HudJournal(PlayState* play, Input* input, bool* handl
  * Returns false when the Journal feature is off/unusable so the caller
  * can fall back to the pause Map page instead of a dead button. */
 bool RedemakeJournal_OpenFromUtility(void) {
-    if (!JournalOn() || !JournalUsable()) {
+    if (!JournalUsable()) {
         return false;
     }
     sJournalOpen = true;
@@ -1896,6 +2011,75 @@ static void AddSlider(const char* label, const char* cvar, const char* tooltip, 
     sApi->RegisterMenuWidget(&w);
 }
 
+static void DrawAutoHudPreview(void) {
+    static const char* const kStyles[] = { "Original (N64)", "Xbox", "PlayStation", "Switch", "ReDemake" };
+    static const char* const kLayouts[] = { "Light Keys", "Xbox", "PlayStation", "Switch" };
+    static const struct { const char* name; uint32_t mask; const char* fb; } kActs[] = {
+        { "A", BTN_A, "A" }, { "B", BTN_B, "B" }, { "C-Up", BTN_CUP, "RT" },
+        { "C-Down", BTN_CDOWN, "Y" }, { "C-Left", BTN_CLEFT, "RB" }, { "C-Right", BTN_CRIGHT, "LB" },
+        { "L", BTN_L, "LB" }, { "R", BTN_R, "RB" }, { "Z", BTN_Z, "LT" }, { "Start", BTN_START, "Start" },
+        { "D-Up", BTN_DUP, "D-Up" }, { "D-Down", BTN_DDOWN, "D-Down" },
+        { "D-Left", BTN_DLEFT, "D-Left" }, { "D-Right", BTN_DRIGHT, "D-Right" },
+    };
+    int32_t style = CVarGetInteger(CVAR_ICON_STYLE, 0);
+    int32_t layout = CVarGetInteger(CVAR_ICON_LAYOUT, 0);
+    char buf[192], b1[24], b2[24];
+    if (style < 0 || style > 4) style = 0;
+    if (layout < 0 || layout > 3) layout = 0;
+    snprintf(buf, sizeof(buf), "%s%s%s | %s theme", kStyles[style], style == 4 ? " " : "",
+             style == 4 ? kLayouts[layout] : "", CVarGetInteger(CVAR_GLYPH_THEME, 0) ? "White" : "Black");
+    ModUI_Text(buf);
+    snprintf(buf, sizeof(buf), "B -> %s | C-Left -> %s", BindingGlyph(BTN_B, "B", b1, sizeof(b1)),
+             BindingGlyph(BTN_CLEFT, "RB", b2, sizeof(b2)));
+    ModUI_Text(buf);
+    int conflicts = 0;
+    if (sApi != NULL && SOH_MOD_API_HAS(sApi, GetBindingConflicts)) {
+        for (size_t i = 0; i < sizeof(kActs) / sizeof(kActs[0]); i++) {
+            uint32_t others[8];
+            uint32_t n = sApi->GetBindingConflicts(kActs[i].mask, others, 8);
+            for (uint32_t j = 0; j < n && j < 8; j++) {
+                for (size_t k = i + 1; k < sizeof(kActs) / sizeof(kActs[0]); k++) {
+                    if (others[j] == kActs[k].mask) conflicts++;
+                }
+            }
+        }
+    }
+    snprintf(buf, sizeof(buf), "Auto %s | %s", CVarGetInteger(CVAR_AUTO_HUD, 1) ? "ON" : "OFF",
+             conflicts == 0 ? "No conflicts" : "Conflicts found (see below)");
+    if (conflicts == 0) ModUI_Text(buf); else { static const float kOrange[4] = { 1.0f, 0.6f, 0.2f, 1.0f }; ModUI_TextColored(kOrange, buf); };
+    if (ModUI_CollapsingHeader("All buttons", 0)) {
+        for (size_t i = 0; i < sizeof(kActs) / sizeof(kActs[0]); i++) {
+            char g[24];
+            snprintf(buf, sizeof(buf), "%s -> %s", kActs[i].name,
+                     BindingGlyph(kActs[i].mask, kActs[i].fb, g, sizeof(g)));
+            ModUI_Text(buf);
+        }
+        if (sApi != NULL && SOH_MOD_API_HAS(sApi, GetBindingConflicts)) {
+            for (size_t i = 0; i < sizeof(kActs) / sizeof(kActs[0]); i++) {
+                uint32_t others[8];
+                uint32_t n = sApi->GetBindingConflicts(kActs[i].mask, others, 8);
+                for (uint32_t j = 0; j < n && j < 8; j++) {
+                    for (size_t k = i + 1; k < sizeof(kActs) / sizeof(kActs[0]); k++) {
+                        if (others[j] == kActs[k].mask) {
+                            char g[24];
+                            snprintf(buf, sizeof(buf), "Conflict: %s and %s both use %s", kActs[i].name,
+                                     kActs[k].name, BindingGlyph(kActs[i].mask, kActs[i].fb, g, sizeof(g)));
+                            { static const float kOrange[4] = { 1.0f, 0.6f, 0.2f, 1.0f }; ModUI_TextColored(kOrange, buf); };
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+static void AddCombo(const char* label, const char* cvar, const char* tooltip, int32_t def,
+                     const char* const* values, uint32_t count) {
+    SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
+    w.section = RM_SECTION; w.sidebar = sRmSidebar; w.column = sRmColumn;
+    w.type = SOH_MOD_MENU_COMBOBOX; w.label = label; w.cvar = cvar; w.tooltip = tooltip;
+    w.defaultInt = def; w.values = values; w.valueCount = count;
+    sApi->RegisterMenuWidget(&w);
+}
 void RedemakeHudJournal_Init(const SOHModApi* api) {
     sApi = api;
     if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget) || !SOH_MOD_API_HAS(sApi, RegisterHookByName)) {
@@ -1903,7 +2087,7 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
     }
     ReDemakeMenu_Place(RM_HUD, 0);
     AddGroup("HUD Remake");
-    AddCheckbox("HUD Remake", CVAR_HUD, "Context prompt pill and clean HUD prompts, like the remake.", 0);
+    AddCheckbox("HUD Remake", CVAR_HUD, "Context prompt pill and clean HUD prompts, like the remake.", 1);
     AddCheckbox("HUD Context Prompt", CVAR_HUD_CONTEXT, "Show the interaction prompt (Check, Open, Speak...).", 1);
     AddCheckbox("Focused Item Corner", CVAR_HUD_CORNER, "Show the focused quick-select item in the top-right corner.",
                 1);
@@ -1911,6 +2095,23 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
     AddCheckbox("Minimap Always Visible", CVAR_HUD_MINIMAP,
                 "With HUD Remake on, keeps the minimap on screen during gameplay instead of letting it toggle off.",
                 1);
+    AddGroup("Auto HUD");
+    AddCheckbox("Auto HUD - Icons Follow Binding", CVAR_AUTO_HUD,
+                "HUD icons follow your live controller binding. Off uses the static preset.", 1);
+    {
+        static const char* const kStyles[] = { "Original (N64)", "Xbox", "PlayStation", "Switch", "ReDemake" };
+        static const char* const kLayouts[] = { "Light Keys", "Xbox", "PlayStation", "Switch" };
+        static const char* const kThemes[] = { "Black", "White" };
+        AddCombo("Button Icon Style", CVAR_ICON_STYLE, "Icon family for HUD button glyphs.", 0, kStyles, 5);
+        AddCombo("ReDemake Icon Layout", CVAR_ICON_LAYOUT, "Only for the ReDemake icon style.", 0, kLayouts, 4);
+        AddCombo("Glyph Theme", CVAR_GLYPH_THEME, "Black or white glyph discs.", 0, kThemes, 2);
+    }
+    {
+        SOHModMenuWidget w = { sizeof(SOHModMenuWidget) };
+        w.section = RM_SECTION; w.sidebar = sRmSidebar; w.column = sRmColumn;
+        w.type = SOH_MOD_MENU_CUSTOM; w.label = "Auto HUD Preview"; w.onChange = DrawAutoHudPreview;
+        sApi->RegisterMenuWidget(&w);
+    }
     ReDemakeMenu_Place(RM_CONTROLS, 0);
     AddGroup("Item Controls");
     AddCheckbox("Modern Item Switching", CVAR_QUICK,
@@ -1949,6 +2150,7 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
     }
     SOH_REGISTER_HOOK(sApi, OnInterfaceDrawEnd, OnInterfaceDrawEnd_HudJournal);
     SOH_REGISTER_HOOK(sApi, OnPlayerFilterInput, QuickSelectFilterInput);
+    SOH_REGISTER_HOOK(sApi, OnGameFrameUpdate, OnGameFrameUpdate_QuickSelect);
     SOH_REGISTER_HOOK(sApi, OnPlayerUpdate, OnPlayerUpdate_HudJournal);
     SOH_REGISTER_HOOK(sApi, OnKaleidoInput, OnKaleidoInput_HudJournal);
     if (SOH_MOD_API_HAS(sApi, RegisterOverlay)) {
@@ -2022,10 +2224,19 @@ void RedemakeHudJournal_Init(const SOHModApi* api) {
 /*    walk-while-aiming rides the first-person VBs). This module's     */
 /*    own aim still uses OnCameraResolveView until the two aim         */
 /*    implementations are merged into one.                              */
-/* 8. World-freeze for carousel: RequestTimeControl(0) stops actors;   */
-/*    Link is held by zeroing his filtered input, projectiles are not; */
-/*    933 freezes the whole play update.                               */
-/*    Shape: RequestWorldFreeze(owner) honoured by Play_Update.        */
+/* 8. World-freeze for carousel: RequestTimeControl(0) now stops every */
+/*    actor category except PLAYER/ITEMACTION (PROP/DOOR/CHEST were    */
+/*    missing host-side) and holds the day clock; the mod re-asserts   */
+/*    the claim per frame and closes on cutscene/dialog/pause, which   */
+/*    OnPlayerFilterInput alone could not. Still not 933: Link's own   */
+/*    physics/animation (held only by zeroing his filtered input),     */
+/*    projectiles, collision, effects, camera, Interface_Update       */
+/*    timers and Environment_Update weather keep running, and the      */
+/*    post-release linger strip is pickable over a running world.      */
+/*    Shape: RequestWorldFreeze(owner) honoured by Play_Update like    */
+/*    933 isPaused/remakeFrozen, PLUS a pre-gate per-frame callback    */
+/*    for the owner -- freezing Player_Update starves                  */
+/*    OnPlayerFilterInput, so without it the strip could never close.  */
 /* 9. Item assign/age service: host ItemAssign_Assign/EnsureFocus and  */
 /*    the item-age usability table (933 RemakeControls). Mod writes    */
 /*    cButtonSlots/buttonItems directly (with kaleido icon reload +    */

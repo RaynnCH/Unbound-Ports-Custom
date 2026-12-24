@@ -8996,12 +8996,44 @@ void KaleidoScope_Update(PlayState* play) {
 
 /* Entry points for the mod: what the original did from KaleidoScope_Update. */
 void RM_PauseOpen(PlayState* play) {
-    (void)play;
     KaleidoScope_FontInit();
+    switch (play->sceneNum) {
+        case SCENE_DEKU_TREE:
+        case SCENE_DODONGOS_CAVERN:
+        case SCENE_JABU_JABU:
+        case SCENE_FOREST_TEMPLE:
+        case SCENE_FIRE_TEMPLE:
+        case SCENE_WATER_TEMPLE:
+        case SCENE_SPIRIT_TEMPLE:
+        case SCENE_SHADOW_TEMPLE:
+        case SCENE_BOTTOM_OF_THE_WELL:
+        case SCENE_ICE_CAVERN:
+        case SCENE_DEKU_TREE_BOSS:
+        case SCENE_DODONGOS_CAVERN_BOSS:
+        case SCENE_JABU_JABU_BOSS:
+        case SCENE_FOREST_TEMPLE_BOSS:
+        case SCENE_FIRE_TEMPLE_BOSS:
+        case SCENE_WATER_TEMPLE_BOSS:
+        case SCENE_SPIRIT_TEMPLE_BOSS:
+        case SCENE_SHADOW_TEMPLE_BOSS:
+            sInDungeonScene = true;
+            break;
+        default:
+            sInDungeonScene = false;
+            break;
+    }
+    KaleidoScope_MapViewSetDungeon(sInDungeonScene);
 }
 
 bool RM_PauseUpdate(PlayState* play) {
     if (play->pauseCtx.state == 6 && play->pauseCtx.unk_1E4 == 0 && KaleidoScope_IsTabbedMapPage(&play->pauseCtx)) {
+        // B inside a sidebar sub-view (Load slots/confirm) goes back one
+        // screen; without this the host treats B as the save prompt and
+        // Journal/Settings/Load can never be backed out of. True = consumed.
+        if (CHECK_BTN_ALL(play->state.input[0].press.button, BTN_B) && KaleidoScope_MapSidebarHandleBack(play)) {
+            return true;
+        }
+        KaleidoScope_MapViewUpdate(play);
         KaleidoScope_MapSidebarUpdate(play);
     }
     return false;

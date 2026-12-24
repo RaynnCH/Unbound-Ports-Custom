@@ -301,6 +301,9 @@ typedef struct {
     // section does not exist.
     bool (*RegisterMenuSidebarAt)(const char* section, const char* sidebar, const char* selectionCvar,
                                   uint8_t columns, const char* anchorSection, bool after);
+    // Toggle the host settings menu (the same menu Esc opens), e.g. from a
+    // pause replacement's Settings entry. False when no menu exists yet.
+    bool (*ToggleHostMenu)(void);
 } SOHModApi;
 
 #define SOH_REGISTER_HOOK_FOR_ID(api, name, id, callback) \

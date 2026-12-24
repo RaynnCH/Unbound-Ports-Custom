@@ -18,6 +18,10 @@
 
 #include "variables.h"
 #include <libultraship/libultraship.h>
+#include <ship/Context.h>
+#include <ship/window/Window.h>
+#include <ship/window/gui/Gui.h>
+#include <ship/window/gui/GuiWindow.h>
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/unbound/UnboundAudio.h"
 #include "soh/ModApi/ModDungeons/DungeonRegistry.h"
@@ -402,6 +406,19 @@ void SetCelShadingRamp(float center, float softness, float highlight, float shad
     }
 }
 
+bool ToggleHostMenu() {
+    const auto context = Ship::Context::GetRawInstance();
+    if (context == nullptr || context->GetWindow() == nullptr || context->GetWindow()->GetGui() == nullptr) {
+        return false;
+    }
+    auto menu = context->GetWindow()->GetGui()->GetMenu();
+    if (menu == nullptr) {
+        return false;
+    }
+    menu->ToggleVisibility();
+    return true;
+}
+
 SOHModApi BuildTable() {
     SOHModApi api = {};
     api.tableSize = sizeof(SOHModApi);
@@ -604,6 +621,7 @@ SOHModApi BuildTable() {
     api.PauseEquipEquipment = ModPause_EquipEquipment;
     api.PauseGetSavePromptState = ModPause_GetSavePromptState;
     api.PauseSavePromptConfirm = ModPause_SavePromptConfirm;
+    api.ToggleHostMenu = ToggleHostMenu;
     return api;
 }
 
