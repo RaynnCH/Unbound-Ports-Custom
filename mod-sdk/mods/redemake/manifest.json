@@ -1,15 +1,6 @@
 {
     "name": "redemake",
     "author": "RaynnCH",
-    "version": "0.6.0",
-    "description": "ReDemake features for Unboundr as a native mod: every feature is a setting in its own ReDemake menu tab.",
-    "permissions": [
-        "microphone"
-    ],
-    "build": {
-        "definitions": [
-            "REDEMAKE_HOST_VB_KING_ZORA_1PT0",
-            "REDEMAKE_HOST_VB_AUDIO_SPLIT_BGM_CHANNELS"
-        ]
-    }
+    "version": "1.0.0",
+    "description": "The Shipwright-Android ReDemake pause menu as a mod."
 }
