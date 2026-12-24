@@ -1,7 +1,7 @@
 {
     "name": "redemake",
     "author": "RaynnCH",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "ReDemake features for Unboundr as a native mod: every feature is a setting in its own ReDemake menu tab.",
     "permissions": [
         "microphone"

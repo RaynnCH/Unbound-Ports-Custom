@@ -301,6 +301,9 @@ static const char* const kTabLabelsId[TAB_COUNT] = { "Koleksi", "Perlengkapan", 
 static int sTab = 2; /* Items, the vanilla opening page */
 static bool sTabSynced = false;
 
+static uint8_t PauseAlpha(PlayState* play);
+#include "pause_items.inc"
+
 static int TabForPage(int32_t page) {
     for (int i = 0; i < TAB_COUNT; i++) {
         if (kTabPages[i] == page) {
@@ -982,6 +985,9 @@ static void DrawTabBar(PlayState* play) {
 #define TAP_PREV 5
 #define TAP_NEXT 6
 #define TAP_SAVE_ROW0 10
+#define TAP_ITEM0 100 /* + slot, Items tab */
+static int ItemSlotAt(float x, float y);
+static void ItemTapSelect(PlayState* play, int slot);
 static volatile int32_t sPendingTap = TAP_NONE;
 static volatile bool sTapSessionActive = false;
 static volatile float sViewAspect = 4.0f / 3.0f;
@@ -1019,6 +1025,13 @@ static bool OverlayPointer_Pause(float nx, float ny, int32_t phase, int32_t poin
         }
         return false;
     }
+    if (sTabSynced && sTab == 2) {
+        int slot = ItemSlotAt(x, y);
+        if (slot >= 0) {
+            sPendingTap = TAP_ITEM0 + slot;
+            return true;
+        }
+    }
     /* Save-panel rows (84..236, rows at y=90+i*30, height 26); OnUpdate
      * validates the row against the live choice count, so a tap here
      * outside the save prompt is dropped there, never confirmed. */
@@ -1050,6 +1063,13 @@ static bool ApplyPendingTap(PlayState* play) {
     sPendingTap = TAP_NONE;
     if (tap == TAP_NONE) {
         return false;
+    }
+    if (tap >= TAP_ITEM0) {
+        if (play->pauseCtx.state != 6 || sTab != 2) {
+            return false;
+        }
+        ItemTapSelect(play, tap - TAP_ITEM0);
+        return true;
     }
     if (play->pauseCtx.state == 7) {
         if (tap >= TAP_SAVE_ROW0) {
@@ -1139,6 +1159,9 @@ static bool OnUpdate(PlayState* play, Input* input) {
         }
         return false; /* B = save prompt, START = close, vanilla */
     }
+    if (sTab == 2) {
+        return ItemUpdate(play, input);
+    }
     if (sTab == 3 && MapOn()) {
         return MapUpdate(play, input);
     }
@@ -1170,7 +1193,9 @@ static void OnDraw(PlayState* play) {
         DrawTabFooter(play);
         return;
     }
-    if (sTab == 3 && MapOn()) {
+    if (sTab == 2 && play->pauseCtx.state >= 6) {
+        DrawItemsPage(play);
+    } else if (sTab == 3 && MapOn()) {
         /* Screen pan -> map vertex translate: pan is in screen units, the
          * page matrix scales vertex units by 0.78 * zoom on screen. */
         float transX = sPanX / (0.78f * sZoom);
