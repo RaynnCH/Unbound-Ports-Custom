@@ -113,11 +113,24 @@ static bool OnUpdate(PlayState* play, Input* input) {
     return true;
 }
 
+// PauseSetPage changes the page index only. The cube pages are drawn from the
+// pause camera, so it has to face the new page too (values: z_kaleido_setup.c).
+static void FacePage(PauseContext* pauseCtx) {
+    static const f32 kEyeX[] = { 0.0f, -64.0f, 0.0f, 64.0f }; // ITEM, MAP, QUEST, EQUIP
+    static const f32 kEyeZ[] = { 64.0f, 0.0f, -64.0f, 0.0f };
+
+    if ((pauseCtx->state == 6 || pauseCtx->state == 7) && pauseCtx->pageIndex <= PAUSE_EQUIP) {
+        pauseCtx->eye.x = kEyeX[pauseCtx->pageIndex];
+        pauseCtx->eye.z = kEyeZ[pauseCtx->pageIndex];
+    }
+}
+
 static void OnDraw(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
     u8 alpha = (pauseCtx->alpha > 255) ? 255 : (u8)pauseCtx->alpha;
 
     if (sFullPages) {
+        FacePage(pauseCtx);
         rm_KaleidoScope_Draw(play);
         if (!sLoggedDraw && SOH_MOD_API_HAS(sApi, Log)) {
             sLoggedDraw = true;
@@ -272,6 +285,6 @@ SOH_MOD_EXPORT void ModInit(void) {
     ReDemakeSprint_Init(sApi);
     RegisterPause();
     if (SOH_MOD_API_HAS(sApi, Log)) {
-        sApi->Log("[ReDemake] 2.0.0 mod loaded; settings in the ReDemake menu tab");
+        sApi->Log("[ReDemake] 2.0.1 mod loaded; settings in the ReDemake menu tab");
     }
 }
