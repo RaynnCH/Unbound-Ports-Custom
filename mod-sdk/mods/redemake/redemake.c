@@ -30,20 +30,39 @@ SOH_MOD_EXPORT void ModSetApi(const SOHModApi* api) {
 static const s16 sTabPages[] = { PAUSE_QUEST, PAUSE_EQUIP, PAUSE_ITEM, PAUSE_MAP };
 static bool sLoggedDraw;
 
-const char* RemakeHud_BindingLabel(int mask, const char* fallback) {
-    (void)mask;
-    return fallback;
+// The full Shipwright-Android pages (z_kaleido_*.c, symbols prefixed rm_).
+void rm_KaleidoScope_Draw(PlayState* play);
+void RM_PauseOpen(PlayState* play);
+bool RM_PauseUpdate(PlayState* play);
+#define CVAR_PAGES "gMods.ReDemake.FullPages"
+#define CVAR_TABBED_933 "gEnhancements.TabbedPauseMenu"
+static bool sFullPages; // latched while the pause is open
+static s32 sSavedTabbed;
+
+void RM_HostEquip(PlayState* play, s32 target, u16 item, u16 slot) {
+    sApi->PauseEquipItem(play, (uint8_t)(target + 1), item, slot);
 }
 
 static void OnOpen(PlayState* play) {
     (void)play;
     sLoggedDraw = false;
-    sApi->PauseSetHudOffset(RM_HUD_OFFSET, SOH_PAUSE_HUD_HIDE_RUPEES);
-    RM_ChromeInit();
+    sFullPages = CVarGetInteger(CVAR_PAGES, 1) != 0;
+    if (sFullPages) {
+        sSavedTabbed = CVarGetInteger(CVAR_TABBED_933, 0);
+        CVarSetInteger(CVAR_TABBED_933, 1);
+        sApi->PauseSetHudOffset(-240, SOH_PAUSE_HUD_HIDE_C_BUTTONS | SOH_PAUSE_HUD_HIDE_RUPEES);
+        RM_PauseOpen(play);
+    } else {
+        sApi->PauseSetHudOffset(RM_HUD_OFFSET, SOH_PAUSE_HUD_HIDE_RUPEES);
+        RM_ChromeInit();
+    }
 }
 
 static void OnClose(PlayState* play) {
     (void)play;
+    if (sFullPages) {
+        CVarSetInteger(CVAR_TABBED_933, sSavedTabbed);
+    }
     sApi->PauseSetHudOffset(0, 0);
 }
 
@@ -52,6 +71,9 @@ static bool OnUpdate(PlayState* play, Input* input) {
     s32 i;
 
     if (dir == 0 || play->pauseCtx.state != 6) {
+        if (sFullPages) {
+            RM_PauseUpdate(play);
+        }
         return false;
     }
     for (i = 0; i < 4; i++) {
@@ -71,6 +93,14 @@ static void OnDraw(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
     u8 alpha = (pauseCtx->alpha > 255) ? 255 : (u8)pauseCtx->alpha;
 
+    if (sFullPages) {
+        rm_KaleidoScope_Draw(play);
+        if (!sLoggedDraw && SOH_MOD_API_HAS(sApi, Log)) {
+            sLoggedDraw = true;
+            sApi->Log("[ReDemake] full ReDemake pages drawn");
+        }
+        return;
+    }
     RM_ChromeBackground(play, alpha);
     // While the menu is still opening the page index is not final yet.
     if (pauseCtx->state == 6 || pauseCtx->state == 7 || pauseCtx->state == 0x12) {
@@ -95,7 +125,7 @@ static void RegisterIndonesian(void) {
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
     widget.section = RM_SECTION;
     widget.sidebar = RM_SIDEBAR;
-    widget.column = 1;
+    widget.column = 0; // columns are 0-based; 1 is rejected on a one-column sidebar
     widget.type = SOH_MOD_MENU_CHECKBOX;
     widget.label = "Indonesian Language";
     widget.cvar = REDEMAKE_CVAR_INDONESIAN;
@@ -134,13 +164,23 @@ SOH_MOD_EXPORT void ModInit(void) {
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
     widget.section = RM_SECTION;
     widget.sidebar = RM_SIDEBAR;
-    widget.column = 1;
+    widget.column = 0; // columns are 0-based; 1 is rejected on a one-column sidebar
     widget.type = SOH_MOD_MENU_CHECKBOX;
-    widget.label = "ReDemake Pause Menu (1.1.0)";
+    widget.label = "ReDemake Pause Menu (1.2.0)";
     widget.cvar = CVAR_PAUSE;
     widget.defaultInt = 1;
     widget.tooltip = "Shipwright-Android ReDemake tabs around the pause pages. L/R switches tabs.";
     sApi->RegisterMenuWidget(&widget);
+    SOHModMenuWidget pages = { sizeof(SOHModMenuWidget) };
+    pages.section = RM_SECTION;
+    pages.sidebar = RM_SIDEBAR;
+    pages.column = 0;
+    pages.type = SOH_MOD_MENU_CHECKBOX;
+    pages.label = "Halaman ReDemake penuh";
+    pages.cvar = CVAR_PAGES;
+    pages.defaultInt = 1;
+    pages.tooltip = "Turn off to use the game's own pause pages if something looks broken.";
+    sApi->RegisterMenuWidget(&pages);
     RegisterIndonesian();
 
     if (!SOH_MOD_API_HAS(sApi, RegisterPauseReplacement)) {
@@ -157,6 +197,6 @@ SOH_MOD_EXPORT void ModInit(void) {
     pause.onDraw = OnDraw;
     bool registered = sApi->RegisterPauseReplacement(&pause);
     if (SOH_MOD_API_HAS(sApi, Log)) {
-        sApi->Log(registered ? "[ReDemake] 1.1.0 pause registered" : "[ReDemake] 1.1.0 pause registration failed");
+        sApi->Log(registered ? "[ReDemake] 1.2.0 pause registered" : "[ReDemake] 1.2.0 pause registration failed");
     }
 }
