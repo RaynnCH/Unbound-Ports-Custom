@@ -76,6 +76,7 @@ typedef enum {
 // PauseSetHudOffset hideMask bits (applied while a replacement session runs).
 #define SOH_PAUSE_HUD_HIDE_C_BUTTONS (1u << 0)
 #define SOH_PAUSE_HUD_HIDE_RUPEES (1u << 1)
+#define SOH_PAUSE_HUD_HIDE_ALL (1u << 2) // skip the whole vanilla interface draw
 
 // Save prompt phases reported by PauseGetSavePromptState.
 #define SOH_SAVE_PROMPT_NONE 0     // not in the save prompt

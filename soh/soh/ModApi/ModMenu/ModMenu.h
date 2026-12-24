@@ -51,6 +51,8 @@ typedef struct {
 bool ModMenu_RegisterWidget(const SOHModMenuWidget* widget);
 bool ModMenu_RegisterSidebar(const char* section, const char* sidebar, const char* selectionCvar, uint8_t columns);
 bool ModMenu_RegisterWidgetAt(const SOHModMenuWidget* widget, const char* anchor, bool after);
+bool ModMenu_RegisterSidebarAt(const char* section, const char* sidebar, const char* selectionCvar, uint8_t columns,
+                               const char* anchorSection, bool after);
 bool ModUI_BeginTab(const char* label);
 void ModUI_EndTab(void);
 bool ModUI_BeginSection(const char* label);

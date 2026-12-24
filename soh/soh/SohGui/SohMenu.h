@@ -39,7 +39,8 @@ class SohMenu : public Ship::Menu {
     void FleetDrawPage(const std::string& section, const std::string& sidebar);
 
     void AddSidebarEntry(std::string sectionName, std::string sidbarName, uint32_t columnCount);
-    bool EnsureModSidebar(const std::string& section, const std::string& sidebar, const char* cvar, uint32_t columns);
+    bool EnsureModSidebar(const std::string& section, const std::string& sidebar, const char* cvar, uint32_t columns,
+                          const std::string& anchorSection = "", bool afterAnchor = true);
     bool MoveModWidget(const WidgetPath& path, const std::string& label, const std::string& anchor, bool after);
     bool HasModWidgetPath(const WidgetPath& path) const;
     bool AreMenuElementsInitialized() const {

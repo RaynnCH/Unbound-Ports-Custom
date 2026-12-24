@@ -1,7 +1,10 @@
-// ReDemake pause: the Shipwright-Android tab bar and background around the
-// host's own pause pages. The host draws the pages and handles their cursor and
-// equipping; this mod draws the frame and switches tabs with L/R.
+// ReDemake mod: the Shipwright-Android (gameplay-overhaul-933) ReDemake
+// feature set as a .o2r mod on the thin Unboundr host. Settings live in the
+// ReDemake menu tab right after Enhancements, one sidebar per topic, each
+// feature gated by its own CVar. Pause pages are the 933 kaleido code
+// (z_kaleido_*.c, symbols prefixed rm_).
 #include "soh/ModApi/ModApi.h"
+#include "redemake_menu.h"
 #include "rm_compat.h"
 #include "rm_chrome.h"
 #include "macros.h"
@@ -9,18 +12,39 @@
 #include "variables.h"
 
 #include <libultraship/bridge/consolevariablebridge.h>
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
-#define RM_SECTION "ReDemake"
-#define RM_SIDEBAR "Pause Menu"
-#define CVAR_PAUSE "gMods.ReDemake.PauseMenu"
-
+#define REDEMAKE_CVAR_ENABLED "gMods.ReDemake.Enabled"
 #define REDEMAKE_CVAR_INDONESIAN "gMods.ReDemake.IndonesianLanguage"
+#define CVAR_PAUSE "gMods.ReDemake.PauseMenu"
 
 static const SOHModApi* sApi;
 
+void ReDemakeQoL_Init(const SOHModApi* api);
+void RedemakeHudJournal_Init(const SOHModApi* api);
+void ReDemakeAdaptiveResolution_Init(const SOHModApi* api);
+void ReDemakeMicOcarina_Init(const SOHModApi* api);
+void RedemakeTouch_Init(const SOHModApi* api);
+void ReDemakeSprint_Init(const SOHModApi* api);
+
+static const char* const sRequiredHooks[] = {
+    "OnActorUpdate",     "OnPlayerUpdate", "OnInterfaceDrawEnd", "OnPlayerFilterInput",
+    "OnKaleidoInput",    "OnCameraResolveView", "OnGameFrameUpdate",
+    /* OnOcarinaResolveInput/OnOcarinaResolveSongMatch are deliberately not
+     * required: MicOcarina guards them with HasHook so the mod still loads
+     * on an older host. */
+};
+static const SOHModRequirements sRequirements = { sizeof(SOHModRequirements), sRequiredHooks,
+                                                  sizeof(sRequiredHooks) / sizeof(sRequiredHooks[0]) };
+
 SOH_MOD_EXPORT void ModSetApi(const SOHModApi* api) {
     sApi = api;
+}
+
+SOH_MOD_EXPORT const SOHModRequirements* ModGetRequirements(void) {
+    return &sRequirements;
 }
 
 // The gameplay HUD draws over the pause: move it just below the tab bar.
@@ -50,7 +74,7 @@ static void OnOpen(PlayState* play) {
     if (sFullPages) {
         sSavedTabbed = CVarGetInteger(CVAR_TABBED_933, 0);
         CVarSetInteger(CVAR_TABBED_933, 1);
-        sApi->PauseSetHudOffset(-240, SOH_PAUSE_HUD_HIDE_C_BUTTONS | SOH_PAUSE_HUD_HIDE_RUPEES);
+        sApi->PauseSetHudOffset(-240, SOH_PAUSE_HUD_HIDE_ALL);
         RM_PauseOpen(play);
     } else {
         sApi->PauseSetHudOffset(RM_HUD_OFFSET, SOH_PAUSE_HUD_HIDE_RUPEES);
@@ -124,8 +148,8 @@ static void OnDraw(PlayState* play) {
 static void RegisterIndonesian(void) {
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
     widget.section = RM_SECTION;
-    widget.sidebar = RM_SIDEBAR;
-    widget.column = 0; // columns are 0-based; 1 is rejected on a one-column sidebar
+    widget.sidebar = sRmSidebar;
+    widget.column = sRmColumn;
     widget.type = SOH_MOD_MENU_CHECKBOX;
     widget.label = "Indonesian Language";
     widget.cvar = REDEMAKE_CVAR_INDONESIAN;
@@ -155,37 +179,32 @@ static void RegisterIndonesian(void) {
     }
 }
 
-SOH_MOD_EXPORT void ModInit(void) {
-    if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget) || !SOH_MOD_API_HAS(sApi, RegisterMenuSidebar)) {
+static void RegisterPause(void) {
+    if (!SOH_MOD_API_HAS(sApi, RegisterPauseReplacement)) {
         return;
     }
-    sApi->RegisterMenuSidebar(RM_SECTION, RM_SIDEBAR, "gMods.ReDemake.MenuSidebar", 1);
-
+    ReDemakeMenu_Place(RM_PAUSE, 0);
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
     widget.section = RM_SECTION;
-    widget.sidebar = RM_SIDEBAR;
-    widget.column = 0; // columns are 0-based; 1 is rejected on a one-column sidebar
+    widget.sidebar = sRmSidebar;
+    widget.column = sRmColumn;
     widget.type = SOH_MOD_MENU_CHECKBOX;
-    widget.label = "ReDemake Pause Menu (1.2.0)";
+    widget.label = "ReDemake Pause Menu";
     widget.cvar = CVAR_PAUSE;
     widget.defaultInt = 1;
-    widget.tooltip = "Shipwright-Android ReDemake tabs around the pause pages. L/R switches tabs.";
+    widget.tooltip = "Shipwright-Android ReDemake tabbed pause (Collection, Equipment, Items, Map). L/R switches tabs.";
     sApi->RegisterMenuWidget(&widget);
     SOHModMenuWidget pages = { sizeof(SOHModMenuWidget) };
     pages.section = RM_SECTION;
-    pages.sidebar = RM_SIDEBAR;
-    pages.column = 0;
+    pages.sidebar = sRmSidebar;
+    pages.column = sRmColumn;
     pages.type = SOH_MOD_MENU_CHECKBOX;
     pages.label = "Halaman ReDemake penuh";
     pages.cvar = CVAR_PAGES;
     pages.defaultInt = 1;
     pages.tooltip = "Turn off to use the game's own pause pages if something looks broken.";
     sApi->RegisterMenuWidget(&pages);
-    RegisterIndonesian();
 
-    if (!SOH_MOD_API_HAS(sApi, RegisterPauseReplacement)) {
-        return;
-    }
     SOHModPauseReplacement pause = { sizeof(SOHModPauseReplacement) };
     pause.key = "redemake.tabbed";
     pause.label = "ReDemake pause";
@@ -197,6 +216,62 @@ SOH_MOD_EXPORT void ModInit(void) {
     pause.onDraw = OnDraw;
     bool registered = sApi->RegisterPauseReplacement(&pause);
     if (SOH_MOD_API_HAS(sApi, Log)) {
-        sApi->Log(registered ? "[ReDemake] 1.2.0 pause registered" : "[ReDemake] 1.2.0 pause registration failed");
+        sApi->Log(registered ? "[ReDemake] pause registered" : "[ReDemake] pause registration failed");
+    }
+}
+
+SOH_MOD_EXPORT void ModInit(void) {
+    if (sApi == NULL || !SOH_MOD_API_HAS(sApi, RegisterMenuWidget) || !SOH_MOD_API_HAS(sApi, RegisterMenuSidebar)) {
+        return;
+    }
+    // Registration order is the sidebar order inside the ReDemake tab. The
+    // first sidebar creates the tab itself, anchored right after
+    // Enhancements so the header reads Settings, Enhancements, ReDemake,
+    // Randomizer, Network, Dev Tools.
+    static const struct {
+        const char* name;
+        uint8_t columns;
+    } kSidebars[] = {
+        { RM_GENERAL, 2 }, { RM_CONTROLS, 2 }, { RM_HUD, 2 },   { RM_PAUSE, 1 },
+        { RM_AIM, 2 },     { RM_OCARINA, 2 },  { RM_SPRINT, 1 }, { RM_GAMEPLAY, 1 },
+    };
+    for (size_t i = 0; i < sizeof(kSidebars) / sizeof(kSidebars[0]); i++) {
+        if (i == 0 && SOH_MOD_API_HAS(sApi, RegisterMenuSidebarAt)) {
+            sApi->RegisterMenuSidebarAt(RM_SECTION, kSidebars[i].name, RM_SIDEBAR_CVAR, kSidebars[i].columns,
+                                        "Enhancements", true);
+        } else {
+            sApi->RegisterMenuSidebar(RM_SECTION, kSidebars[i].name, RM_SIDEBAR_CVAR, kSidebars[i].columns);
+        }
+    }
+    ReDemakeMenu_Place(RM_GENERAL, 0);
+    SOHModMenuWidget enabled = { sizeof(SOHModMenuWidget) };
+    enabled.section = RM_SECTION;
+    enabled.sidebar = sRmSidebar;
+    enabled.column = sRmColumn;
+    enabled.type = SOH_MOD_MENU_CHECKBOX;
+    enabled.label = "Enable ReDemake";
+    enabled.cvar = REDEMAKE_CVAR_ENABLED;
+    enabled.tooltip = "Master toggle for the ReDemake mod. Every ReDemake feature has its own toggle below.";
+    enabled.defaultInt = 1;
+    sApi->RegisterMenuWidget(&enabled);
+    {
+        SOHModMenuWidget group = { sizeof(SOHModMenuWidget) };
+        group.section = RM_SECTION;
+        group.sidebar = sRmSidebar;
+        group.column = sRmColumn;
+        group.type = SOH_MOD_MENU_SEPARATOR_TEXT;
+        group.label = "General";
+        sApi->RegisterMenuWidget(&group);
+    }
+    RegisterIndonesian();
+    ReDemakeQoL_Init(sApi);
+    RedemakeHudJournal_Init(sApi);
+    ReDemakeAdaptiveResolution_Init(sApi);
+    ReDemakeMicOcarina_Init(sApi);
+    RedemakeTouch_Init(sApi);
+    ReDemakeSprint_Init(sApi);
+    RegisterPause();
+    if (SOH_MOD_API_HAS(sApi, Log)) {
+        sApi->Log("[ReDemake] 2.0.0 mod loaded; settings in the ReDemake menu tab");
     }
 }

@@ -436,6 +436,7 @@ SOHModApi BuildTable() {
     api.StorageGetString = ModStorage_GetString;
     api.StorageSetString = ModStorage_SetString;
     api.RegisterMenuSidebar = ModMenu_RegisterSidebar;
+    api.RegisterMenuSidebarAt = ModMenu_RegisterSidebarAt;
     api.RegisterMenuWidgetAt = ModMenu_RegisterWidgetAt;
     api.RegisterItemPool = KaleidoItemManager_RegisterPool;
     api.GetItemPoolCount = KaleidoItemManager_GetPoolCount;

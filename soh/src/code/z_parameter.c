@@ -6689,6 +6689,7 @@ finishHudPass:
 
 void Interface_Draw(PlayState* play) {
     if (GameInteractor_NoUIActive()) return;
+    if ((ModPause_GetHudHideMask(play) & SOH_PAUSE_HUD_HIDE_ALL) != 0) return;
     DualScreen_BeginHud(play);
     if (DualScreen_MirrorHud()) {
         // Capture the lower dashboard artwork before drawing the usual gameplay HUD.

@@ -295,6 +295,12 @@ typedef struct {
     bool (*PauseEquipEquipment)(PlayState* play, int16_t slot);
     bool (*PauseGetSavePromptState)(PlayState* play, SOHSavePromptState* state);
     bool (*PauseSavePromptConfirm)(PlayState* play, int32_t choiceIndex);
+    // Like RegisterMenuSidebar, but a newly created section tab is inserted
+    // next to anchorSection (after it when after is true) instead of being
+    // appended after the built-in tabs. Falls back to append when the anchor
+    // section does not exist.
+    bool (*RegisterMenuSidebarAt)(const char* section, const char* sidebar, const char* selectionCvar,
+                                  uint8_t columns, const char* anchorSection, bool after);
 } SOHModApi;
 
 #define SOH_REGISTER_HOOK_FOR_ID(api, name, id, callback) \

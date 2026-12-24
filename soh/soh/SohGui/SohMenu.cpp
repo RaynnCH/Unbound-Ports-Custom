@@ -22,9 +22,13 @@ extern std::shared_ptr<SohMenu> mSohMenu;
 using namespace UIWidgets;
 
 bool SohMenu::EnsureModSidebar(const std::string& section, const std::string& sidebar, const char* cvar,
-                               uint32_t columns) {
+                               uint32_t columns, const std::string& anchorSection, bool afterAnchor) {
     if (!menuEntries.contains(section)) {
-        AddMenuEntry(section, cvar);
+        if (anchorSection.empty()) {
+            AddMenuEntry(section, cvar);
+        } else {
+            InsertMenuEntry(section, cvar, anchorSection, afterAnchor);
+        }
     }
     auto& entry = menuEntries.at(section);
     if (!entry.sidebars.contains(sidebar)) {

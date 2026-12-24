@@ -14,6 +14,8 @@ int MapRemake_NaviMarkerOn(void) { return 0; }
 int MapRemake_NaviTargetArea(void) { return -1; }
 int MapRemake_PauseIconsOn(void) { return 0; }
 int MapRemake_UnexploredDarkOn(void) { return 0; }
+bool RedemakeJournal_OpenFromUtility(void);
+bool RedemakeJournal_IsEnabled(void);
 int QuestLog_IsOpen(void) { return 0; }
 int RemakeControls_IsEnabled(void) { return 0; }
 int RemakeControls_DpadEquipsActive(void) { return 0; }
@@ -61,7 +63,7 @@ int ItemAssign_Assign(PlayState* play, int target, int item, int slot) {
 }
 void ItemAssign_Clear(PlayState* play, int target) { (void)play; (void)target; }
 int ItemAssign_EnsureFocus(PlayState* play) { (void)play; return 0; }
-void QuestLog_OpenFromPause(void) {}
+void QuestLog_OpenFromPause(void) { RedemakeJournal_OpenFromUtility(); }
 void SohGui_ToggleMenuFromPause(void) {}
 int RemakeControls_SortByType(void) { return 0; }
 int RemakeHud_BindingConflictSummary(char* buf, int bufSize) {
