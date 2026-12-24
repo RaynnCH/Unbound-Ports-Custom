@@ -77,6 +77,8 @@ int16_t OTRGetRectDimensionFromRightEdge(float v);
 static const SOHModApi* sApi;
 
 bool RedemakeJournal_IsEnabled(void);
+int RedemakeJournal_HitTest(float x, float y);
+void RedemakeJournal_Tap(int code);
 void RedemakeJournal_SetOpen(bool open);
 bool RedemakeJournal_IsOpen(void);
 bool RedemakeJournal_HandleNav(PlayState* play, Input* input);
@@ -91,12 +93,9 @@ static bool TabbedOn(void) {
 static bool MapOn(void) {
     return MasterOn() && CVarGetInteger(CVAR_MAP, 1) != 0;
 }
+bool RedemakeJournal_Indonesian(void);
 static bool Indonesian(void) {
-    int32_t mode = CVarGetInteger(CVAR_JOURNAL_LANG, 2);
-    if (mode == 2) {
-        return CVarGetInteger("gSettings.Languages", 0) == 5;
-    }
-    return mode == 1;
+    return RedemakeJournal_Indonesian();
 }
 static const char* Text(const char* en, const char* id) {
     return Indonesian() ? id : en;
@@ -288,20 +287,23 @@ static const Rgba kPanelEdge = { 201, 162, 75, 255 };
  * 280..294 (four tabs). The fifth Journal tab narrows tabs to 48 so the
  * strip stays centred in 320 units with the same 14-wide chips. */
 #define TAB_BAR_H 22
-#define TAB_WIDTH 48
-#define TAB_FIRST_X 40
+#define TAB_WIDTH 56
+#define TAB_FIRST_X 48
 #define TAB_CHIP_L_X 18
-#define TAB_CHIP_R_X (TAB_FIRST_X + TAB_COUNT * TAB_WIDTH + 8) /* 288 */
+#define TAB_SHOWN 4 /* Journal opens from the Map sidebar */
+#define TAB_CHIP_R_X (TAB_FIRST_X + TAB_SHOWN * TAB_WIDTH + 8) /* 280 */
 #define TAB_CHIP_W 14
 static const int32_t kTabPages[TAB_COUNT] = { SOH_PAUSE_PAGE_COLLECTION, SOH_PAUSE_PAGE_EQUIPMENT,
                                               SOH_PAUSE_PAGE_ITEMS, SOH_PAUSE_PAGE_MAP, -1 };
 static const char* const kTabLabelsEn[TAB_COUNT] = { "Collection", "Equipment", "Items", "Map", "Journal" };
 static const char* const kTabLabelsId[TAB_COUNT] = { "Koleksi", "Perlengkapan", "Item", "Peta", "Jurnal" };
 
+static bool sSideFocus = true; /* Map tab: sidebar or map */
 static int sTab = 2; /* Items, the vanilla opening page */
 static bool sTabSynced = false;
 
 static uint8_t PauseAlpha(PlayState* play);
+static bool IsDungeonScene(int16_t scene);
 #include "pause_items.inc"
 
 static int TabForPage(int32_t page) {
@@ -316,28 +318,22 @@ static int TabForPage(int32_t page) {
 static void ApplyTab(PlayState* play) {
     if (sTab == TAB_JOURNAL) {
         RedemakeJournal_SetOpen(true);
-        sApi->PauseSetHudOffset(8, SOH_PAUSE_HUD_HIDE_C_BUTTONS);
+        sApi->PauseSetHudOffset(-240, SOH_PAUSE_HUD_HIDE_C_BUTTONS | SOH_PAUSE_HUD_HIDE_RUPEES);
         return;
     }
     RedemakeJournal_SetOpen(false);
     sApi->PauseSetPage(play, kTabPages[sTab]);
-    /* 933: HUD below the tab bar; C buttons hidden on Collection, whole
-     * button cluster hidden on Map (hide mask covers C buttons + rupees). */
-    uint32_t hide = 0;
-    if (sTab == 0 || sTab == 3) {
-        hide |= SOH_PAUSE_HUD_HIDE_C_BUTTONS;
-    }
+    /* The original hides the gameplay HUD while paused. */
+    sApi->PauseSetHudOffset(-240, SOH_PAUSE_HUD_HIDE_C_BUTTONS | SOH_PAUSE_HUD_HIDE_RUPEES);
     if (sTab == 3) {
-        hide |= SOH_PAUSE_HUD_HIDE_RUPEES;
+        sSideFocus = true;
     }
-    sApi->PauseSetHudOffset(8, hide);
 }
-
 static void CycleTab(PlayState* play, int dir) {
     int next = sTab;
     for (int i = 0; i < TAB_COUNT; i++) {
         next = (next + dir + TAB_COUNT) % TAB_COUNT;
-        if (next != TAB_JOURNAL || RedemakeJournal_IsEnabled()) {
+        if (next != TAB_JOURNAL) {
             break;
         }
     }
@@ -940,6 +936,8 @@ static void DrawTabFooter(PlayState* play) {
     DrawFooterHints(play, selectLabel, backLabel);
 }
 
+#include "pause_ui.inc"
+
 static void DrawTabBar(PlayState* play) {
     uint8_t alpha = PauseAlpha(play);
     int16_t leftEdge = OTRGetRectDimensionFromLeftEdge(0);
@@ -947,8 +945,8 @@ static void DrawTabBar(PlayState* play) {
     SetupSolid(play);
     Rect(play, leftEdge, 0, rightEdge, TAB_BAR_H, WithAlpha(kBar, alpha));
     Rect(play, leftEdge, TAB_BAR_H, rightEdge, TAB_BAR_H + 1, WithAlpha(kBarLine, alpha));
-    for (int i = 0; i < TAB_COUNT; i++) {
-        if (i == sTab) {
+    for (int i = 0; i < TAB_SHOWN; i++) {
+        if (i == (sTab == TAB_JOURNAL ? 3 : sTab)) {
             int16_t x = (int16_t)(TAB_FIRST_X + i * TAB_WIDTH);
             Rect(play, x, 0, (int16_t)(x + TAB_WIDTH), TAB_BAR_H, WithAlpha(kTabActive, alpha));
             Rect(play, x, TAB_BAR_H - 2, (int16_t)(x + TAB_WIDTH), TAB_BAR_H, WithAlpha(kTabUnderline, alpha));
@@ -956,21 +954,20 @@ static void DrawTabBar(PlayState* play) {
     }
     Rect(play, TAB_CHIP_L_X, 5, TAB_CHIP_L_X + TAB_CHIP_W, 17, WithAlpha(kChip, alpha));
     Rect(play, TAB_CHIP_R_X, 5, TAB_CHIP_R_X + TAB_CHIP_W, 17, WithAlpha(kChip, alpha));
-    for (int i = 0; i < TAB_COUNT; i++) {
-        bool active = i == sTab;
-        bool dim = i == TAB_JOURNAL && !RedemakeJournal_IsEnabled();
+    for (int i = 0; i < TAB_SHOWN; i++) {
+        bool active = i == (sTab == TAB_JOURNAL ? 3 : sTab);
         const char* label = Indonesian() ? kTabLabelsId[i] : kTabLabelsEn[i];
         int32_t sc = 84;
         while (sc > 48 && FontWidthQ(label, -1, sc) > (TAB_WIDTH - 4) * 4) {
             sc -= 6;
         }
         FontDrawCenteredQ(play, label, (TAB_FIRST_X + i * TAB_WIDTH + TAB_WIDTH / 2) * 4, 6, sc,
-                          WithAlpha(dim || !active ? kInkDim : kInk, alpha));
+                          WithAlpha(!active ? kInkDim : kInk, alpha));
     }
-    FontDrawCenteredQ(play, "L", (TAB_CHIP_L_X + TAB_CHIP_W / 2) * 4, 8, 72, WithAlpha(kInk, alpha));
-    FontDrawCenteredQ(play, "R", (TAB_CHIP_R_X + TAB_CHIP_W / 2) * 4, 8, 72, WithAlpha(kInk, alpha));
+    FontDrawCenteredQ(play, "LB", (TAB_CHIP_L_X + TAB_CHIP_W / 2) * 4, 8, 72, WithAlpha(kInk, alpha));
+    FontDrawCenteredQ(play, "RT", (TAB_CHIP_R_X + TAB_CHIP_W / 2) * 4, 8, 72, WithAlpha(kInk, alpha));
+    DrawRupees(play, alpha);
 }
-
 
 /* ------------------------------------------------------------------ */
 /* Tap zones (generic overlay pointer). onPointer may run on the       */
@@ -985,6 +982,9 @@ static void DrawTabBar(PlayState* play) {
 #define TAP_PREV 5
 #define TAP_NEXT 6
 #define TAP_SAVE_ROW0 10
+#define TAP_J_TAB0 30
+#define TAP_J_CLOSE 33
+#define TAP_J_ROW0 40
 #define TAP_ITEM0 100 /* + slot, Items tab */
 static int ItemSlotAt(float x, float y);
 static void ItemTapSelect(PlayState* play, int slot);
@@ -1012,11 +1012,11 @@ static bool OverlayPointer_Pause(float nx, float ny, int32_t phase, int32_t poin
             sPendingTap = TAP_PREV;
             return true;
         }
-        if (x >= TAB_FIRST_X + TAB_COUNT * TAB_WIDTH && x < TAB_CHIP_R_X + TAB_CHIP_W + 8) {
+        if (x >= TAB_FIRST_X + TAB_SHOWN * TAB_WIDTH && x < TAB_CHIP_R_X + TAB_CHIP_W + 8) {
             sPendingTap = TAP_NEXT;
             return true;
         }
-        for (int i = 0; i < TAB_COUNT; i++) {
+        for (int i = 0; i < TAB_SHOWN; i++) {
             float x0 = (float)(TAB_FIRST_X + i * TAB_WIDTH);
             if (x >= x0 && x < x0 + TAB_WIDTH) {
                 sPendingTap = i;
@@ -1024,6 +1024,24 @@ static bool OverlayPointer_Pause(float nx, float ny, int32_t phase, int32_t poin
             }
         }
         return false;
+    }
+    if (sTabSynced && sTab == 3) {
+        int16_t left = OTRGetRectDimensionFromLeftEdge(0);
+        float sx = x - (left < -40 ? 0 : left);
+        for (int i = 0; i < SIDE_COUNT_BTN; i++) {
+            float y0 = (float)(SIDE_BTN_Y0 + i * SIDE_BTN_STEP);
+            if (sx >= 8.0f && sx < 96.0f && y >= y0 && y < y0 + SIDE_BTN_H) {
+                sPendingTap = TAP_SIDE0 + i;
+                return true;
+            }
+        }
+    }
+    if (sTabSynced && sTab == TAB_JOURNAL) {
+        int hit = RedemakeJournal_HitTest(x, y);
+        if (hit >= 0) {
+            sPendingTap = TAP_J_TAB0 + hit;
+            return true;
+        }
     }
     if (sTabSynced && sTab == 2) {
         int slot = ItemSlotAt(x, y);
@@ -1063,6 +1081,36 @@ static bool ApplyPendingTap(PlayState* play) {
     sPendingTap = TAP_NONE;
     if (tap == TAP_NONE) {
         return false;
+    }
+    if (tap >= TAP_SIDE0 && tap < TAP_SIDE0 + SIDE_COUNT_BTN) {
+        if (play->pauseCtx.state != 6 || sTab != 3) {
+            return false;
+        }
+        sSideIndex = tap - TAP_SIDE0;
+        if (sSideIndex == 0) {
+            sApi->PauseRequestSavePrompt(play);
+        } else if (RedemakeJournal_IsEnabled()) {
+            sTab = TAB_JOURNAL;
+            ApplyTab(play);
+            Sfx(NA_SE_SY_DECIDE);
+        } else {
+            Sfx(NA_SE_SY_ERROR);
+        }
+        return true;
+    }
+    if (tap >= TAP_J_TAB0 && tap < TAP_ITEM0) {
+        if (play->pauseCtx.state != 6 || sTab != TAB_JOURNAL) {
+            return false;
+        }
+        if (tap == TAP_J_CLOSE) {
+            sTab = 3;
+            ApplyTab(play);
+            Sfx(NA_SE_SY_CANCEL);
+        } else {
+            RedemakeJournal_Tap(tap - TAP_J_TAB0);
+            Sfx(NA_SE_SY_CURSOR);
+        }
+        return true;
     }
     if (tap >= TAP_ITEM0) {
         if (play->pauseCtx.state != 6 || sTab != 2) {
@@ -1153,6 +1201,13 @@ static bool OnUpdate(PlayState* play, Input* input) {
         return true;
     }
     if (sTab == TAB_JOURNAL) {
+        if (CHECK_BTN_ALL(input->press.button, BTN_B)) {
+            input->press.button &= ~BTN_B;
+            sTab = 3;
+            ApplyTab(play);
+            Sfx(NA_SE_SY_CANCEL);
+            return true;
+        }
         if (RedemakeJournal_HandleNav(play, input)) {
             input->press.button &= ~(BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT);
             return true;
@@ -1163,6 +1218,9 @@ static bool OnUpdate(PlayState* play, Input* input) {
         return ItemUpdate(play, input);
     }
     if (sTab == 3 && MapOn()) {
+        if (MapSideUpdate(play, input)) {
+            return true;
+        }
         return MapUpdate(play, input);
     }
     return false;
@@ -1184,30 +1242,59 @@ static void OnDraw(PlayState* play) {
         DrawTabFooter(play);
         return;
     }
-    if (sTab == TAB_JOURNAL) {
-        if (play->pauseCtx.state == 6) {
-            RedemakeJournal_SetOpen(true);
-            RedemakeJournal_DrawPanel(play);
-        }
-        DrawTabBar(play);
-        DrawTabFooter(play);
-        return;
-    }
     if (sTab == 2 && play->pauseCtx.state >= 6) {
         DrawItemsPage(play);
-    } else if (sTab == 3 && MapOn()) {
-        /* Screen pan -> map vertex translate: pan is in screen units, the
-         * page matrix scales vertex units by 0.78 * zoom on screen. */
-        float transX = sPanX / (0.78f * sZoom);
-        float transY = -sPanY / (0.78f * sZoom);
-        sApi->PauseDrawVanillaMapPage(play, sZoom, transX, transY, DrawMapPins, NULL);
-        DrawMapOverlay(play);
+    } else if ((sTab == 3 || sTab == TAB_JOURNAL) && MapOn()) {
+        /* Screen offset -> map vertex translate: the page matrix scales
+         * vertex units by 0.78 * zoom on screen. */
+        float scale = sZoom * 0.92f;
+        float transX = (sPanX + MapShiftX()) / (0.78f * scale);
+        float transY = -sPanY / (0.78f * scale);
+        sApi->PauseDrawVanillaMapPage(play, scale, transX, transY, DrawMapPins, NULL);
+        DrawMapChrome(play);
+        if (sListOpen) {
+            DrawMapOverlay(play);
+        }
     } else {
         sApi->PauseDrawVanillaPage(play, kTabPages[sTab]);
         sApi->PauseDrawInfoPanel(play);
     }
     DrawTabBar(play);
     DrawTabFooter(play);
+    if (sTab == TAB_JOURNAL && play->pauseCtx.state == 6) {
+        RedemakeJournal_SetOpen(true);
+        RedemakeJournal_DrawPanel(play);
+    }
+}
+
+/* Lora text for the Journal panel in hud_journal.c. */
+void RedemakePause_Text(PlayState* play, const char* str, int x, int y, int sc, uint32_t rgba) {
+    FontDrawQ(play, str, x * 4, y, sc,
+              (Rgba){ (uint8_t)(rgba >> 24), (uint8_t)(rgba >> 16), (uint8_t)(rgba >> 8), (uint8_t)rgba });
+}
+void RedemakePause_Wrapped(PlayState* play, const char* str, int x, int y, int width, int sc, uint32_t rgba) {
+    Rgba c = { (uint8_t)(rgba >> 24), (uint8_t)(rgba >> 16), (uint8_t)(rgba >> 8), (uint8_t)rgba };
+    const char* p = str;
+    char line[128];
+    for (int n = 0; n < 9 && *p != '\0'; n++) {
+        const char* end = p;
+        const char* fit = NULL;
+        while (*end != '\0') {
+            const char* next = end;
+            while (*next == ' ') next++;
+            while (*next != '\0' && *next != ' ') next++;
+            if (FontWidthQ(p, (int32_t)(next - p), sc) > width * 4 && fit != NULL) break;
+            fit = next;
+            end = next;
+        }
+        size_t len = (size_t)((fit != NULL ? fit : end) - p);
+        if (len >= sizeof(line)) len = sizeof(line) - 1;
+        memcpy(line, p, len);
+        line[len] = '\0';
+        FontDrawQ(play, line, x * 4, y + n * 10, sc, c);
+        p = fit != NULL ? fit : end;
+        while (*p == ' ') p++;
+    }
 }
 
 /* B-button save prompt behaviour (933): B = No / Continue, even when the

@@ -103,6 +103,19 @@ static int ItemSlotInDir(int from, int dx, int dy) {
     return best;
 }
 
+/* Never leave the cursor on an empty slot: that drew a lone blank frame. */
+static void ItemFixCursor(void) {
+    if (gSaveContext.inventory.items[sItemCursor] != ITEM_NONE) {
+        return;
+    }
+    for (int i = 0; i < 24; i++) {
+        if (gSaveContext.inventory.items[i] != ITEM_NONE) {
+            sItemCursor = i;
+            return;
+        }
+    }
+}
+
 static void ItemSyncCursor(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
     int item = gSaveContext.inventory.items[sItemCursor];
@@ -171,6 +184,7 @@ static bool ItemUpdate(PlayState* play, Input* input) {
             Sfx(NA_SE_SY_CURSOR);
         }
     }
+    ItemFixCursor();
     ItemSyncCursor(play);
 
     int button = 0;
@@ -296,6 +310,7 @@ static void DrawItemDetail(PlayState* play, uint8_t alpha) {
 static void DrawItemsPage(PlayState* play) {
     uint8_t alpha = PauseAlpha(play);
     int16_t rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    ItemFixCursor();
     SetupSolid(play);
     for (int i = 0; i < 6; i++) {
         Rect(play, (int16_t)(ITEM_PANEL_X - 18 + i * 3), TAB_BAR_H + 1, (int16_t)(ITEM_PANEL_X - 15 + i * 3),
@@ -308,7 +323,7 @@ static void DrawItemsPage(PlayState* play) {
         int item = gSaveContext.inventory.items[i];
         bool has = item != ITEM_NONE;
         bool sel = i == sItemCursor;
-        if (!has && !sel) {
+        if (!has) {
             continue;
         }
         int grow = sel ? 2 : 0;

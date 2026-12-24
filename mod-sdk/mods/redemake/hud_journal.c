@@ -596,6 +596,31 @@ static int JournalRowCount(void) {
     return sJournalTab == 0 ? STEP_COUNT : (sJournalTab == 1 ? SIDE_COUNT : 12);
 }
 
+void RedemakePause_Text(PlayState* play, const char* str, int x, int y, int sc, uint32_t rgba);
+void RedemakePause_Wrapped(PlayState* play, const char* str, int x, int y, int width, int sc, uint32_t rgba);
+int16_t OTRGetRectDimensionFromLeftEdge(float v);
+int16_t OTRGetRectDimensionFromRightEdge(float v);
+
+#define J_ROWS 10
+#define J_ROW_Y 47
+#define J_ROW_H 15
+static const int16_t kChipX[4] = { 6, 62, 130, 182 }; /* relative to panel left */
+
+static int sJournalFirst = 0;
+
+static void JournalBounds(int16_t* l, int16_t* r) {
+    int left = OTRGetRectDimensionFromLeftEdge(0) + 40;
+    int right = OTRGetRectDimensionFromRightEdge(320) - 40;
+    *l = (int16_t)(left > 4 ? 4 : left);
+    *r = (int16_t)(right < 316 ? 316 : right);
+}
+
+static void Box(PlayState* play, int x1, int y1, int x2, int y2, Rgba c) {
+    SetupSolid(play);
+    Rect(play, (int16_t)x1, (int16_t)y1, (int16_t)x2, (int16_t)y2, c);
+}
+
+/* Two column quest panel, as in the Shipwright-Android Journal. */
 static void DrawJournalPanel(PlayState* play) {
     if (!sJournalOpen || !JournalUsable() || play->pauseCtx.state != 6) {
         sJournalOpen = false;
@@ -603,71 +628,113 @@ static void DrawJournalPanel(PlayState* play) {
     }
     RefreshObjective();
     bool id = JournalIndonesian();
-    Panel(play, 20, 16, 280, 208, 255);
-    DrawText(play, id ? "JURNAL" : "JOURNAL", 30, 22, 2, kAccent);
-    const char* tabs[3] = { id ? "UTAMA" : "MAIN", id ? "SAMPINGAN" : "SIDE", id ? "LAGU" : "SONGS" };
-    int16_t tx = 110;
+    int16_t l, r;
+    JournalBounds(&l, &r);
+    int split = l + (r - l) * 2 / 5 + 4;
+    Rgba gold = { 232, 196, 116, 255 };
+
+    Box(play, l - 200, 23, r + 200, 219, (Rgba){ 0, 0, 0, 120 });
+    Box(play, l, 22, r, 214, gold);
+    Box(play, l + 1, 23, r - 1, 213, (Rgba){ 20, 22, 30, 245 });
+
+    const char* tabs[3] = { id ? "Misi Utama" : "Main Quest", id ? "Misi Sampingan" : "Side Quests",
+                            id ? "Lagu Ocarina" : "Ocarina Songs" };
     for (int i = 0; i < 3; i++) {
-        int16_t tw = (int16_t)(TextWidth(tabs[i], 1) + 8);
-        if (i == sJournalTab) {
-            Rect(play, tx, 21, (int16_t)(tx + tw), 31, (Rgba){ 70, 58, 30, 255 });
-        }
-        DrawText(play, tabs[i], (int16_t)(tx + 4), 23, 1, i == sJournalTab ? kAccent : kTextDim);
-        tx = (int16_t)(tx + tw + 4);
+        bool on = i == sJournalTab;
+        Box(play, l + kChipX[i], 27, l + kChipX[i + 1] - 4, 40,
+            on ? (Rgba){ 255, 214, 112, 255 } : (Rgba){ 58, 62, 78, 255 });
+        RedemakePause_Text(play, tabs[i], l + kChipX[i] + 4, 30, 68, on ? 0x2A1C08FFu : 0xE8E6F0FFu);
     }
+    Box(play, r - 36, 27, r - 6, 40, gold);
+    Box(play, r - 35, 28, r - 7, 39, (Rgba){ 20, 22, 30, 255 });
+    RedemakePause_Text(play, id ? "Tutup" : "Close", r - 31, 30, 68, 0xFFF4D6FFu);
 
     int rows = JournalRowCount();
     if (sJournalSel >= rows) {
         sJournalSel = rows - 1;
     }
-    int first = sJournalSel > 6 ? sJournalSel - 6 : 0;
-    for (int r = first; r < rows && r < first + 7; r++) {
-        int16_t y = (int16_t)(40 + (r - first) * 13);
+    sJournalFirst = sJournalSel >= J_ROWS ? sJournalSel - J_ROWS + 1 : 0;
+    const char* selTitle = "";
+    bool selDone = false;
+    for (int i = sJournalFirst; i < rows && i < sJournalFirst + J_ROWS; i++) {
+        int y = J_ROW_Y + (i - sJournalFirst) * J_ROW_H;
         const char* title;
         bool done;
-        bool current = false;
-        char prog[24] = "";
         if (sJournalTab == 0) {
-            title = StepTitle(&kSteps[r]);
-            done = kSteps[r].done();
-            current = (r == sCurrentStep);
+            title = StepTitle(&kSteps[i]);
+            done = kSteps[i].done();
         } else if (sJournalTab == 1) {
-            title = id ? kSide[r].titleId : kSide[r].titleEn;
-            done = kSide[r].done();
-            if (kSide[r].progressKind == 1) {
-                snprintf(prog, sizeof(prog), "%d/100", gSaveContext.inventory.gsTokens);
-            } else if (kSide[r].progressKind == 2) {
-                snprintf(prog, sizeof(prog), "%d/4", (int)((gSaveContext.inventory.questItems & 0xF0000000u) >> 28));
-            } else if (kSide[r].progressKind == 3) {
-                snprintf(prog, sizeof(prog), "%d/12", SongCount());
-            }
+            title = id ? kSide[i].titleId : kSide[i].titleEn;
+            done = kSide[i].done();
         } else {
-            title = kSongNames[r];
-            done = JQuest(QUEST_SONG_MINUET + r);
+            title = kSongNames[i];
+            done = JQuest(QUEST_SONG_MINUET + i);
         }
-        if (r == sJournalSel) {
-            Rect(play, 28, (int16_t)(y - 2), 292, (int16_t)(y + 10), (Rgba){ 45, 50, 66, 255 });
+        if (i == sJournalSel) {
+            selTitle = title;
+            selDone = done;
+            Box(play, l + 6, y, split, y + J_ROW_H - 2, gold);
+            Box(play, l + 7, y + 1, split - 1, y + J_ROW_H - 3, (Rgba){ 84, 72, 44, 255 });
+        } else {
+            Box(play, l + 6, y, split, y + J_ROW_H - 2, (Rgba){ 34, 37, 50, 255 });
         }
-        DrawText(play, done ? "X" : (current ? ">" : "-"), 32, y, 1, done ? kAccent : kTextDim);
-        DrawText(play, title, 44, y, 1, done ? kTextDim : kText);
-        if (prog[0] != '\0') {
-            DrawText(play, prog, (int16_t)(288 - TextWidth(prog, 1)), y, 1, kTextDim);
+        if (done) { /* check mark */
+            for (int k = 0; k < 6; k++) {
+                int cy = k < 2 ? y + 6 + k : y + 7 - (k - 1);
+                Box(play, l + 11 + k, cy, l + 12 + k, cy + 2, (Rgba){ 126, 214, 120, 255 });
+            }
         }
+        RedemakePause_Text(play, title, l + 21, y + 3, 72, done ? 0x9ED69AFFu : 0xF0ECDCFFu);
     }
 
-    /* Selected row hint */
+    int px = split + 8;
+    RedemakePause_Text(play, selTitle, px, 48, 96, 0xFFF4D6FFu);
+    RedemakePause_Text(play, selDone ? (id ? "Selesai" : "Done") : (id ? "Belum selesai" : "In progress"), px, 62, 68,
+                       selDone ? 0x7ED678FFu : 0xFFD670FFu);
     const char* hint = NULL;
     if (sJournalTab == 0) {
         hint = StepHint(&kSteps[sJournalSel]);
     } else if (sJournalTab == 1) {
         hint = id ? kSide[sJournalSel].hintId : kSide[sJournalSel].hintEn;
     }
-    Rect(play, 28, 136, 292, 137, kPanelEdge);
     if (hint != NULL) {
-        DrawWrapped(play, hint, 32, 142, 1, 64, 6, kText);
+        RedemakePause_Wrapped(play, hint, px, 75, r - px - 6, 70, 0xDED6C6FFu);
     }
-    DrawText(play, id ? "KIRI/KANAN TAB  ATAS/BAWAH PILIH  B TUTUP" : "LEFT/RIGHT TAB  UP/DOWN SELECT  B CLOSE", 32,
-             212, 1, kTextDim);
+}
+
+/* 0..2 tab chip, 3 close, 10+n visible row; -1 none. */
+int RedemakeJournal_HitTest(float x, float y) {
+    int16_t l, r;
+    JournalBounds(&l, &r);
+    if (y >= 24.0f && y < 43.0f) {
+        for (int i = 0; i < 3; i++) {
+            if (x >= l + kChipX[i] && x < l + kChipX[i + 1] - 4) {
+                return i;
+            }
+        }
+        return x >= r - 40 && x < r ? 3 : -1;
+    }
+    int split = l + (r - l) * 2 / 5 + 4;
+    if (x >= l + 6 && x < split && y >= J_ROW_Y && y < J_ROW_Y + J_ROWS * J_ROW_H) {
+        return 10 + (int)((y - J_ROW_Y) / J_ROW_H);
+    }
+    return -1;
+}
+
+void RedemakeJournal_Tap(int code) {
+    if (code >= 0 && code < 3) {
+        sJournalTab = code;
+        sJournalSel = 0;
+    } else if (code >= 10) {
+        int row = sJournalFirst + code - 10;
+        if (row < JournalRowCount()) {
+            sJournalSel = row;
+        }
+    }
+}
+
+bool RedemakeJournal_Indonesian(void) {
+    return JournalIndonesian();
 }
 
 /* ------------------------------------------------------------------ */
