@@ -2,9 +2,9 @@
 <!-- Replace com.test.game with the identifier of your game below, e.g.
      com.gamemaker.game
 -->
+<!-- versionCode/versionName come from port-version.json via app/build.gradle;
+     do not hardcode them here, they would only go stale. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    android:versionCode="14"
-    android:versionName="9.2.3-android.12"
     android:installLocation="auto">
 
     <!-- OpenGL ES 3.0 -->

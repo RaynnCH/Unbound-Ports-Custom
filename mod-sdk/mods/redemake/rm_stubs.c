@@ -10,16 +10,20 @@
 int TouchMenu_Enabled(void) { return 0; }
 int TouchMenu_PauseActive(void) { return 0; }
 void TouchMenu_ClearPointers(void) {}
-int MapRemake_NaviMarkerOn(void) { return 0; }
+int MapRemake_NaviMarkerOn(void) { return CVarGetInteger("gMods.ReDemake.MapNaviMarker", 1) != 0; }
 int MapRemake_NaviTargetArea(void) { return -1; }
-int MapRemake_PauseIconsOn(void) { return 0; }
-int MapRemake_UnexploredDarkOn(void) { return 0; }
+int MapRemake_PauseIconsOn(void) { return CVarGetInteger("gMods.ReDemake.MapPauseIcons", 1) != 0; }
+int MapRemake_UnexploredDarkOn(void) { return CVarGetInteger("gMods.ReDemake.MapUnexploredDark", 1) != 0; }
 bool RedemakeJournal_OpenFromUtility(void);
+bool RedemakeJournal_IsEnabled(void);
 bool RedemakeJournal_IsOpen(void);
-int QuestLog_IsOpen(void) { return RedemakeJournal_IsOpen(); }
-int RemakeControls_IsEnabled(void) { return 0; }
-int RemakeControls_DpadEquipsActive(void) { return 0; }
-void RemakeControls_ToggleSortByType(void) {}
+int QuestLog_IsOpen(void) { return RedemakeJournal_IsOpen() ? 1 : 0; }
+int RemakeControls_IsEnabled(void) { return CVarGetInteger("gMods.ReDemake.QuickSelect", 1) != 0; }
+int RemakeControls_DpadEquipsActive(void) { return CVarGetInteger("gEnhancements.DpadEquips", 0) != 0; }
+void RemakeControls_ToggleSortByType(void) {
+    CVarSetInteger("gMods.ReDemake.QuickSelectSortByType",
+                   CVarGetInteger("gMods.ReDemake.QuickSelectSortByType", 0) == 0 ? 1 : 0);
+}
 const char* RemakeHud_BindingLabel(int mask, const char* fallback) {
     (void)mask;
     return fallback;
@@ -66,7 +70,7 @@ int ItemAssign_EnsureFocus(PlayState* play) { (void)play; return 0; }
 void QuestLog_OpenFromPause(void) { RedemakeJournal_OpenFromUtility(); }
 void RM_ToggleSettings(void);
 void SohGui_ToggleMenuFromPause(void) { RM_ToggleSettings(); }
-int RemakeControls_SortByType(void) { return 0; }
+int RemakeControls_SortByType(void) { return CVarGetInteger("gMods.ReDemake.QuickSelectSortByType", 0) != 0; }
 int RemakeHud_BindingConflictSummary(char* buf, int bufSize) {
     if (buf != NULL && bufSize > 0) {
         buf[0] = '\0';
