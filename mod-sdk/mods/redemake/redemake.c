@@ -1,33 +1,45 @@
-// ReDemake: the Shipwright-Android (build/gameplay-overhaul-933) pause menu,
-// compiled into a mod. The z_kaleido_*.c files are that code; this file only
-// connects it to the host's pause replacement.
+// ReDemake pause: the Shipwright-Android tab bar and background around the
+// host's own pause pages. The host draws the pages and handles their cursor and
+// equipping; this mod draws the frame and switches tabs with L/R.
 #include "soh/ModApi/ModApi.h"
 #include "rm_compat.h"
-#include "z_kaleido_scope.h"
+#include "rm_chrome.h"
+#include "macros.h"
+#include "functions.h"
+#include "variables.h"
 
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <stddef.h>
 
 #define RM_SECTION "ReDemake"
 #define RM_SIDEBAR "Pause Menu"
-#define CVAR_TABBED "gEnhancements.TabbedPauseMenu"
+#define CVAR_PAUSE "gMods.ReDemake.PauseMenu"
 
 #define REDEMAKE_CVAR_INDONESIAN "gMods.ReDemake.IndonesianLanguage"
 
-void rm_KaleidoScope_Draw(PlayState* play);
 static const SOHModApi* sApi;
 
 SOH_MOD_EXPORT void ModSetApi(const SOHModApi* api) {
     sApi = api;
 }
 
-void RM_HostEquip(PlayState* play, s32 target, u16 item, u16 slot) {
-    sApi->PauseEquipItem(play, (uint8_t)(target + 1), item, slot);
+// The gameplay HUD draws over the pause: move it just below the tab bar.
+#define RM_HUD_OFFSET 23
+
+// Tab order, matching the labels in rm_chrome.c.
+static const s16 sTabPages[] = { PAUSE_QUEST, PAUSE_EQUIP, PAUSE_ITEM, PAUSE_MAP };
+static bool sLoggedDraw;
+
+const char* RemakeHud_BindingLabel(int mask, const char* fallback) {
+    (void)mask;
+    return fallback;
 }
 
 static void OnOpen(PlayState* play) {
-    sApi->PauseSetHudOffset(-240, SOH_PAUSE_HUD_HIDE_C_BUTTONS | SOH_PAUSE_HUD_HIDE_RUPEES);
-    RM_PauseOpen(play);
+    (void)play;
+    sLoggedDraw = false;
+    sApi->PauseSetHudOffset(RM_HUD_OFFSET, SOH_PAUSE_HUD_HIDE_RUPEES);
+    RM_ChromeInit();
 }
 
 static void OnClose(PlayState* play) {
@@ -36,12 +48,41 @@ static void OnClose(PlayState* play) {
 }
 
 static bool OnUpdate(PlayState* play, Input* input) {
-    (void)input;
-    return RM_PauseUpdate(play);
+    s32 dir = CHECK_BTN_ALL(input->press.button, BTN_R) ? 1 : CHECK_BTN_ALL(input->press.button, BTN_L) ? -1 : 0;
+    s32 i;
+
+    if (dir == 0 || play->pauseCtx.state != 6) {
+        return false;
+    }
+    for (i = 0; i < 4; i++) {
+        if (sTabPages[i] == play->pauseCtx.pageIndex) {
+            if (sApi->PauseSetPage(play, sTabPages[(i + dir + 4) % 4])) {
+                Audio_PlaySfxGeneral(dir > 0 ? NA_SE_SY_WIN_SCROLL_RIGHT : NA_SE_SY_WIN_SCROLL_LEFT,
+                                     &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale, &gSfxDefaultFreqAndVolScale,
+                                     &gSfxDefaultReverb);
+            }
+            break;
+        }
+    }
+    return true;
 }
 
 static void OnDraw(PlayState* play) {
-    KaleidoScope_Draw(play);
+    PauseContext* pauseCtx = &play->pauseCtx;
+    u8 alpha = (pauseCtx->alpha > 255) ? 255 : (u8)pauseCtx->alpha;
+
+    RM_ChromeBackground(play, alpha);
+    // While the menu is still opening the page index is not final yet.
+    if (pauseCtx->state == 6 || pauseCtx->state == 7 || pauseCtx->state == 0x12) {
+        bool drawn = sApi->PauseDrawVanillaPage(play, pauseCtx->pageIndex);
+
+        sApi->PauseDrawInfoPanel(play);
+        if (!sLoggedDraw && SOH_MOD_API_HAS(sApi, Log)) {
+            sLoggedDraw = true;
+            sApi->Log(drawn ? "[ReDemake] pause page drawn" : "[ReDemake] host refused to draw the pause page");
+        }
+    }
+    RM_ChromeTabs(play);
 }
 
 // Indonesian dialog text, selectable in Settings > General > Language.
@@ -95,9 +136,10 @@ SOH_MOD_EXPORT void ModInit(void) {
     widget.sidebar = RM_SIDEBAR;
     widget.column = 1;
     widget.type = SOH_MOD_MENU_CHECKBOX;
-    widget.label = "ReDemake Pause Menu";
-    widget.cvar = CVAR_TABBED;
-    widget.tooltip = "The tabbed pause menu from Shipwright-Android ReDemake.";
+    widget.label = "ReDemake Pause Menu (1.1.0)";
+    widget.cvar = CVAR_PAUSE;
+    widget.defaultInt = 1;
+    widget.tooltip = "Shipwright-Android ReDemake tabs around the pause pages. L/R switches tabs.";
     sApi->RegisterMenuWidget(&widget);
     RegisterIndonesian();
 
@@ -107,10 +149,14 @@ SOH_MOD_EXPORT void ModInit(void) {
     SOHModPauseReplacement pause = { sizeof(SOHModPauseReplacement) };
     pause.key = "redemake.tabbed";
     pause.label = "ReDemake pause";
-    pause.enabledCvar = CVAR_TABBED;
+    pause.enabledCvar = CVAR_PAUSE;
+    pause.enabledDefault = 1;
     pause.onOpen = OnOpen;
     pause.onClose = OnClose;
     pause.onUpdate = OnUpdate;
     pause.onDraw = OnDraw;
-    sApi->RegisterPauseReplacement(&pause);
+    bool registered = sApi->RegisterPauseReplacement(&pause);
+    if (SOH_MOD_API_HAS(sApi, Log)) {
+        sApi->Log(registered ? "[ReDemake] 1.1.0 pause registered" : "[ReDemake] 1.1.0 pause registration failed");
+    }
 }
