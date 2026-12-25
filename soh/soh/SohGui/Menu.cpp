@@ -290,16 +290,6 @@ void Menu::AddMenuEntry(std::string entryName, const char* entryCvar) {
     menuOrder.push_back(entryName);
 }
 
-void Menu::InsertMenuEntry(std::string entryName, const char* entryCvar, const std::string& anchor, bool after) {
-    menuEntries.emplace(entryName, MainMenuEntry{ entryName, entryCvar });
-    auto target = std::find(menuOrder.begin(), menuOrder.end(), anchor);
-    if (target == menuOrder.end()) {
-        menuOrder.push_back(entryName);
-    } else {
-        menuOrder.insert(target + (after ? 1 : 0), entryName);
-    }
-}
-
 void Menu::AddSearchWidget(SearchWidget widget) {
     extraSearchWidgets.push_back(widget);
 }

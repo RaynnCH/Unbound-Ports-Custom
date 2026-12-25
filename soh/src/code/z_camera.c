@@ -1451,14 +1451,6 @@ s32 SetCameraManual(Camera* camera) {
     return 0;
 }
 
-// Set by Camera_Parallel1 for one Camera_Free call when a mod claims the
-// free camera through OnCameraResolveFreeAim; defaults keep Camera_Free
-// exactly as before (no shoulder, no zoom, FOV 65, FreeLook speed).
-static f32 sFreeAimShoulder = 0.0f;
-static f32 sFreeAimDistScale = 1.0f;
-static f32 sFreeAimFov = 65.0f;
-static f32 sFreeAimTransitionSpeed = -1.0f; // < 0: FreeLook.TransitionSpeed
-
 s32 Camera_Free(Camera* camera) {
     Vec3f* eye = &camera->eye;
     Vec3f* at = &camera->at;
@@ -1483,19 +1475,13 @@ s32 Camera_Free(Camera* camera) {
     }
     sFreeLastFrame = curFrame;
 
-    // Over-the-shoulder offset claimed through OnCameraResolveFreeAim: camX
-    // is the yaw from `at` to `eye`, so the side direction is perpendicular.
-    f32 shoulder = Player_GetHeight(camera->player) * sFreeAimShoulder;
-    f32 shoulderX = -Math_CosS(camera->play->camX) * shoulder;
-    f32 shoulderZ = Math_SinS(camera->play->camX) * shoulder;
-
-    at->x = Camera_LERPCeilF(camera->player->actor.world.pos.x + shoulderX, camera->at.x, 0.5f, 1.0f);
+    at->x = Camera_LERPCeilF(camera->player->actor.world.pos.x, camera->at.x, 0.5f, 1.0f);
     at->y = Camera_LERPCeilF(camera->player->actor.world.pos.y + (camera->player->rideActor != NULL
                                                                       ? Player_GetHeight(camera->player) / 2
                                                                       : Player_GetHeight(camera->player)) /
                                                                      1.2f,
                              camera->at.y, 0.5f, 1.0f);
-    at->z = Camera_LERPCeilF(camera->player->actor.world.pos.z + shoulderZ, camera->at.z, 0.5f, 1.0f);
+    at->z = Camera_LERPCeilF(camera->player->actor.world.pos.z, camera->at.z, 0.5f, 1.0f);
 
     playerHeight = Player_GetHeight(camera->player);
 
@@ -1563,10 +1549,7 @@ s32 Camera_Free(Camera* camera) {
     f32 distTarget = CVarGetInteger(CVAR_SETTING("FreeLook.UseGameDistance"), 0)
                          ? para1->distTarget
                          : CVarGetInteger(CVAR_SETTING("FreeLook.MaxCameraDistance"), para1->distTarget);
-    distTarget *= sFreeAimDistScale;
-    f32 speedScaler = sFreeAimTransitionSpeed >= 0.0f
-                          ? sFreeAimTransitionSpeed
-                          : CVarGetInteger(CVAR_SETTING("FreeLook.TransitionSpeed"), 25);
+    f32 speedScaler = CVarGetInteger(CVAR_SETTING("FreeLook.TransitionSpeed"), 25);
     f32 distDiff = ABS(distTarget - camera->dist);
     if (distDiff > 0)
         camera->dist = Camera_LERPCeilF(distTarget, camera->dist, speedScaler / (distDiff + speedScaler), 0.0f);
@@ -1583,7 +1566,7 @@ s32 Camera_Free(Camera* camera) {
         *eye = sp6C.pos;
     }
 
-    camera->fov = Camera_LERPCeilF(sFreeAimFov, camera->fov, camera->fovUpdateRate, 1.0f);
+    camera->fov = Camera_LERPCeilF(65.0f, camera->fov, camera->fovUpdateRate, 1.0f);
     camera->roll = Camera_LERPCeilS(0, camera->roll, 0.5, 0xA);
 
     return 1;
@@ -2180,31 +2163,6 @@ s32 Camera_Parallel1(Camera* camera) {
     f32 pad2;
     f32 playerHeight;
     s32 pad3;
-
-    // A mod may claim this frame for the free camera (third-person aim and
-    // the like). Unclaimed, Parallel1 behaves exactly as before.
-    {
-        bool useFreeCamera = false;
-        f32 shoulder = 0.0f;
-        f32 distScale = 1.0f;
-        f32 fov = 65.0f;
-        f32 transitionSpeed = 25.0f;
-        GameInteractor_ExecuteOnCameraResolveFreeAim(camera, &useFreeCamera, &shoulder, &distScale, &fov,
-                                                     &transitionSpeed);
-        if (useFreeCamera && camera->player != NULL) {
-            camera->play->manualCamera = true;
-            sFreeAimShoulder = shoulder == shoulder ? CLAMP(shoulder, -2.0f, 2.0f) : 0.0f;
-            sFreeAimDistScale = distScale > 0.0f ? CLAMP(distScale, 0.05f, 4.0f) : 1.0f;
-            sFreeAimFov = fov > 0.0f ? CLAMP(fov, 10.0f, 170.0f) : 65.0f;
-            sFreeAimTransitionSpeed = transitionSpeed > 0.0f ? transitionSpeed : 25.0f;
-            Camera_Free(camera);
-            sFreeAimShoulder = 0.0f;
-            sFreeAimDistScale = 1.0f;
-            sFreeAimFov = 65.0f;
-            sFreeAimTransitionSpeed = -1.0f;
-            return 1;
-        }
-    }
 
     playerHeight = Player_GetHeight(camera->player);
     if (RELOAD_PARAMS) {

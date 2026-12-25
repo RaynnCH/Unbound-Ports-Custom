@@ -12888,12 +12888,8 @@ s16 func_8084ABD8(PlayState* play, Player* this, s32 arg2, s16 arg3) {
         this->actor.focus.rot.y = CLAMP(temp2, -temp1, temp1) + this->actor.shape.rot.y;
     }
 
-    {
-        s16 aimYaw = func_80836AB8(this, (play->shootingGalleryStatus != 0) || weaponAim);
-        GameInteractor_ExecuteOnPlayerResolveAimDirection(play, this, &aimYaw);
-        this->unk_6AE_rotFlags |= UNK6AE_ROT_FOCUS_Y;
-        return aimYaw - arg3;
-    }
+    this->unk_6AE_rotFlags |= UNK6AE_ROT_FOCUS_Y;
+    return func_80836AB8(this, (play->shootingGalleryStatus != 0) || weaponAim) - arg3;
 }
 
 void func_8084AEEC(Player* this, f32* arg1, f32 arg2, s16 arg3) {

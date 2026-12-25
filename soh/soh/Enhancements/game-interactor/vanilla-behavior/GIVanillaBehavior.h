@@ -4276,17 +4276,5 @@ typedef enum {
     // Start the early eyeball frog trade timer once the item is given.
     VB_KING_ZORA_1PT0_TIMER,
 
-    // King Zora uses his NTSC 1.0/1.1 talk/attention behaviour (the item
-    // exchange itself is VB_GIVE_EYEBALL_FROG_EARLY). Default: false. No args.
-    // Appended before VB_MOD_BASE to keep existing values stable for mods.
-    VB_KING_ZORA_1PT0,
-
-    // Split a BGM sequence player's channels for the enemy/minigame sequence.
-    // Default: true. Args: int32_t playerIdx, int32_t seqId, int32_t
-    // isStreamed, uint16_t* channelBits (the stop mask about to be applied).
-    // Answering false zeroes the mask: no channel is stopped. A streamed
-    // sequence is one held note, so stopping its channel silences it for good.
-    VB_AUDIO_SPLIT_BGM_CHANNELS,
-
     VB_MOD_BASE = 10000
 } GIVanillaBehavior;

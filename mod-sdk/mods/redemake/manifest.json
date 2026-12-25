@@ -1,9 +1,0 @@
-{
-    "name": "redemake",
-    "author": "RaynnCH",
-    "version": "2.2.0",
-    "description": "ReDemake from Shipwright-Android gameplay-overhaul-933 as a mod: tabbed pause, touch, HUD, Journal, mic ocarina, third-person aim, sprint and QoL.",
-    "permissions": [
-        "microphone"
-    ]
-}

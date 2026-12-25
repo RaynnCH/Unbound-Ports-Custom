@@ -43,8 +43,6 @@ struct RegisteredSidebar {
     std::string sidebar;
     std::string cvar;
     uint8_t columns;
-    std::string anchorSection;
-    bool afterAnchor = true;
 };
 
 std::deque<RegisteredSidebar> sSidebars;
@@ -87,9 +85,6 @@ void AddWidget(const RegisteredWidget& registered) {
             break;
         case SOH_MOD_MENU_COMBOBOX:
             type = WIDGET_CVAR_COMBOBOX;
-            break;
-        case SOH_MOD_MENU_SEPARATOR_TEXT:
-            type = WIDGET_SEPARATOR_TEXT;
             break;
         default:
             SPDLOG_ERROR("[ModMenu] Unknown widget type {} for '{}'", (int32_t)definition.type, registered.label);
@@ -152,8 +147,7 @@ void AddWidget(const RegisteredWidget& registered) {
 }
 
 void AddSidebar(const RegisteredSidebar& sidebar) {
-    SohGui::mSohMenu->EnsureModSidebar(sidebar.section, sidebar.sidebar, sidebar.cvar.c_str(), sidebar.columns,
-                                       sidebar.anchorSection, sidebar.afterAnchor);
+    SohGui::mSohMenu->EnsureModSidebar(sidebar.section, sidebar.sidebar, sidebar.cvar.c_str(), sidebar.columns);
 }
 
 bool IsMenuBuilt() {
@@ -226,7 +220,6 @@ bool IsValidWidget(const SOHModMenuWidget* widget) {
         case SOH_MOD_MENU_COMBOBOX:
             return IsFilled(widget->cvar) && HasComboValues(widget);
         case SOH_MOD_MENU_SEPARATOR:
-        case SOH_MOD_MENU_SEPARATOR_TEXT:
         case SOH_MOD_MENU_TEXT:
         case SOH_MOD_MENU_CUSTOM:
             return true;
@@ -283,14 +276,12 @@ bool ModMenu_RegisterWidget(const SOHModMenuWidget* widget) {
     return StoreWidget(widget, nullptr, false);
 }
 
-bool ModMenu_RegisterSidebarAt(const char* section, const char* sidebar, const char* selectionCvar, uint8_t columns,
-                               const char* anchorSection, bool after) {
+bool ModMenu_RegisterSidebar(const char* section, const char* sidebar, const char* selectionCvar, uint8_t columns) {
     if (section == nullptr || section[0] == '\0' || sidebar == nullptr || sidebar[0] == '\0' ||
         selectionCvar == nullptr || selectionCvar[0] == '\0' || columns < 1 || columns > 3) {
         return false;
     }
-    sSidebars.push_back(
-        { section, sidebar, selectionCvar, columns, anchorSection != nullptr ? anchorSection : "", after });
+    sSidebars.push_back({ section, sidebar, selectionCvar, columns });
     if (IsMenuBuilt()) {
         AddSidebar(sSidebars.back());
 #ifdef __ANDROID__
@@ -298,10 +289,6 @@ bool ModMenu_RegisterSidebarAt(const char* section, const char* sidebar, const c
 #endif
     }
     return true;
-}
-
-bool ModMenu_RegisterSidebar(const char* section, const char* sidebar, const char* selectionCvar, uint8_t columns) {
-    return ModMenu_RegisterSidebarAt(section, sidebar, selectionCvar, columns, nullptr, true);
 }
 
 bool ModMenu_RegisterWidgetAt(const SOHModMenuWidget* widget, const char* anchor, bool after) {

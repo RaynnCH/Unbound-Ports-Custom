@@ -7,7 +7,6 @@
 #include "soh/ResourceManagerHelpers.h"
 
 #include "message_data_static.h"
-#include "soh/ModApi/Languages/ModLanguages.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 extern MessageTableEntry* sNesMessageEntryTablePtr;
 extern MessageTableEntry* sGerMessageEntryTablePtr;
@@ -345,11 +344,7 @@ void GameState_Update(GameState* gameState) {
         func_800C49F4(gfxCtx);
     }
 
-    // A mod language's setting value (>= LANGUAGE_MAX) never reaches
-    // gSaveContext.language: the game runs as its base language and only
-    // the message table is swapped (see Message_FindMessage).
-    gSaveContext.language =
-        ModLanguages_ResolveSetting(CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG));
+    gSaveContext.language = CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG);
 
     if (gSaveContext.language == LANGUAGE_JPN && sJpnMessageEntryTablePtr == NULL) {
         gSaveContext.language = LANGUAGE_ENG;

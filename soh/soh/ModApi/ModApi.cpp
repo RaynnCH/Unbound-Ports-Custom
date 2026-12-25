@@ -18,10 +18,6 @@
 
 #include "variables.h"
 #include <libultraship/libultraship.h>
-#include <ship/Context.h>
-#include <ship/window/Window.h>
-#include <ship/window/gui/Gui.h>
-#include <ship/window/gui/GuiWindow.h>
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/unbound/UnboundAudio.h"
 #include "soh/ModApi/ModDungeons/DungeonRegistry.h"
@@ -406,19 +402,6 @@ void SetCelShadingRamp(float center, float softness, float highlight, float shad
     }
 }
 
-bool ToggleHostMenu() {
-    const auto context = Ship::Context::GetRawInstance();
-    if (context == nullptr || context->GetWindow() == nullptr || context->GetWindow()->GetGui() == nullptr) {
-        return false;
-    }
-    auto menu = context->GetWindow()->GetGui()->GetMenu();
-    if (menu == nullptr) {
-        return false;
-    }
-    menu->ToggleVisibility();
-    return true;
-}
-
 SOHModApi BuildTable() {
     SOHModApi api = {};
     api.tableSize = sizeof(SOHModApi);
@@ -453,7 +436,6 @@ SOHModApi BuildTable() {
     api.StorageGetString = ModStorage_GetString;
     api.StorageSetString = ModStorage_SetString;
     api.RegisterMenuSidebar = ModMenu_RegisterSidebar;
-    api.RegisterMenuSidebarAt = ModMenu_RegisterSidebarAt;
     api.RegisterMenuWidgetAt = ModMenu_RegisterWidgetAt;
     api.RegisterItemPool = KaleidoItemManager_RegisterPool;
     api.GetItemPoolCount = KaleidoItemManager_GetPoolCount;
@@ -597,31 +579,6 @@ SOHModApi BuildTable() {
     api.IsGamepadConnected = ModGamepad_IsConnected;
     api.GetGamepadButtons = ModGamepad_GetButtons;
     api.GetGamepadStick = ModGamepad_GetStick;
-    api.GetResolutionState = Resolution_GetState;
-    api.RequestResolutionScale = Resolution_Request;
-    api.ReleaseResolutionScale = Resolution_Release;
-    api.GetBindingLabel = ModGamepad_GetBindingLabel;
-    api.GetBindingConflicts = ModGamepad_GetBindingConflicts;
-    api.RegisterOverlay = ModOverlay_Register;
-    api.QueueButtonPress = ModOverlay_QueueButtonPress;
-    api.RegisterLanguage = ModLanguages_Register;
-    api.GetSelectedLanguageKey = ModLanguages_GetSelectedKey;
-    api.RegisterTouchAction = ModTouch_RegisterAction;
-    api.RegisterTouchStyle = ModTouch_RegisterStyle;
-    api.RegisterPauseReplacement = ModPause_RegisterReplacement;
-    api.PauseSetPage = ModPause_SetPage;
-    api.PauseGetPage = ModPause_GetPage;
-    api.PauseClose = ModPause_Close;
-    api.PauseRequestSavePrompt = ModPause_RequestSavePrompt;
-    api.PauseSetHudOffset = ModPause_SetHudOffset;
-    api.PauseDrawVanillaPage = ModPause_DrawVanillaPage;
-    api.PauseDrawVanillaMapPage = ModPause_DrawVanillaMapPage;
-    api.PauseDrawInfoPanel = ModPause_DrawInfoPanel;
-    api.PauseEquipItem = ModPause_EquipItem;
-    api.PauseEquipEquipment = ModPause_EquipEquipment;
-    api.PauseGetSavePromptState = ModPause_GetSavePromptState;
-    api.PauseSavePromptConfirm = ModPause_SavePromptConfirm;
-    api.ToggleHostMenu = ToggleHostMenu;
     return api;
 }
 
@@ -649,17 +606,11 @@ void ModApi_Init() {
     Lens_Init();
     if (Ship::Context::GetRawInstance()->GetWindow() != nullptr) {
         Microphone_Init();
-        ModOverlay_Init();
     }
     BossRegistry_Init();
     DungeonRegistry_Init();
     ModNetwork_Init();
     ModQuests_Init();
-    // Host services mods look up by name (see ModApi/ModGamepad/ModGamepad.h
-    // for the signatures). Published before mods load; consumers still look
-    // them up at use time.
-    PublishService("host.gamepad.applyBindings", reinterpret_cast<void*>(ModGamepad_ApplyBindings));
-    PublishService("host.gamepad.getSdlButton", reinterpret_cast<void*>(ModGamepad_GetSdlButton));
     ModLoader_LoadMods();
     ModQuests_FinishLoading();
     if (Ship::Context::GetRawInstance()->GetWindow() != nullptr) {

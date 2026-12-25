@@ -122,8 +122,7 @@ with its textures redirected to asset paths as above.
 
 Mod texts are registered from code (`RegisterMessage`, the item text fields); see [Actors](ACTORS.md#texts). A mod
 can also ship `text/<language>/messages.json`, merged with the game's texts, but those ids are fixed and two mods
-that pick the same id overwrite each other. To add a whole selectable language instead of overwriting a built-in
-one, ship its table as an asset and register it — see [Languages](LANGUAGES.md).
+that pick the same id overwrite each other.
 
 ## Music and sound
 

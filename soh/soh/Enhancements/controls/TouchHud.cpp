@@ -1,12 +1,10 @@
 #include "TouchHud.h"
 #include "DualScreen.h"
-#include "soh/ModApi/Overlay/ModOverlay.h"
 #if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
 #include "TouchHudGeometry.h"
 #include "TouchHudBindings.h"
 #include "TouchOcarina.h"
 #include "TouchRightStick.h"
-#include "soh/ModApi/Touch/ModTouchRegistry.h"
 #include "soh/ShipInit.hpp"
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
@@ -74,7 +72,6 @@ void Init() {
                    (CVarGetInteger(CVAR_CHEAT("MoonJumpOnL"), 0) ? 32 : 0) |
                    (gPlayState && gPlayState->pauseCtx.state != 0 ? 64 : 0) |
                    (OcarinaPlaying() ? 128 : 0);
-        ModTouch::DispatchQueued(menu);
         const auto content = drawnContent.exchange(0);
         if (!menu && active && gPlayState != nullptr) next |= content << 8;
         state = next;
@@ -84,25 +81,18 @@ void Init() {
 RegisterShipInitFunc init(Init);
 }
 extern "C" int TouchHud_GetState() { return state; }
-extern "C" int TouchMenu_BackPressed() {
-    if (state.load() & 1) return 0; // SoH menu open: platform Back toggles it
-    return ModOverlay_HandleBack() ? 1 : 0;
-}
-extern "C" int TouchMenu_OverlayPointer(float x, float y, int phase, int pointerId) {
-    return ModOverlay_HandlePointer(x, y, phase, pointerId) ? 1 : 0;
-}
 extern "C" int TouchHud_GetBindings(int style, int32_t* bindings, int count) {
     if (!bindings || count != TouchHud::BindingCount) return 0;
-    style = std::clamp<int>(style, 0, SOH_TOUCH_STYLE_MAX - 1);
+    style = std::clamp<int>(style, 0, 3);
     const auto context = Ship::Context::GetRawInstance();
     const bool settingsReady = context && context->GetConsoleVariables();
     for (int i=0; i<TouchHud::BindingCount; ++i) {
-        int action = settingsReady ? CVarGetInteger(ModTouch::BindingCvar(style, i), ModTouch::DefaultAction(style, i))
-                                   : ModTouch::DefaultAction(style, i);
-        bindings[i] = action >= 0 && action < TouchHud::ActionCount ? action : ModTouch::DefaultAction(style, i);
+        int action = settingsReady ? CVarGetInteger(TouchHud::BindingCvar(style, i), TouchHud::DefaultAction(style, i))
+                                   : TouchHud::DefaultAction(style, i);
+        bindings[i] = action >= 0 && action < TouchHud::ActionCount ? action : TouchHud::DefaultAction(style, i);
     }
     if (settingsReady && ManualJumpActive() && !OcarinaPlaying() && !(gPlayState && gPlayState->pauseCtx.state != 0)) {
-        int index = ModTouch::JumpIndex(style, CVarGetInteger(ModTouch::JumpCvar(style), 2));
+        int index = TouchHud::JumpIndex(style, CVarGetInteger(TouchHud::JumpCvar(style), 2));
         if (index >= 0) bindings[index] = TouchHud::ManualJump;
     }
     return TouchHud::BindingCount;
@@ -121,14 +111,14 @@ extern "C" void TouchHud_SetStick(int x, int y) {
     stickX = std::clamp(x, -85, 85); stickY = std::clamp(y, -85, 85);
 }
 extern "C" int TouchHud_SetRightStick(int x, int y) {
-    int style = ModTouch::BaseStyle(TouchHud_ResolvedStyle());
+    int style = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle);
     if (style != 1 && style != 2) { rightX = rightY = 0; return 0; }
     rightX = std::clamp(x, -85, 85); rightY = std::clamp(y, -85, 85);
     return 1;
 }
 extern "C" uint32_t TouchHud_RightStick(int8_t* x, int8_t* y) {
     if (!AcceptsTouchInput()) return 0;
-    int style = ModTouch::BaseStyle(TouchHud_ResolvedStyle());
+    int style = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle);
     if (style != 1 && style != 2) return 0;
     const auto result = TouchHud::RouteRightStick(style, (state.load() & 128) != 0,
         CVarGetInteger(CVAR_SETTING("CustomOcarina.RightStick"), 0),
@@ -152,25 +142,6 @@ extern "C" void TouchHud_SetLayout(const float* values, int count, int visible, 
 extern "C" void TouchHud_SetRegularHudVisible(int visible) {
     if (regularHudVisible.exchange(visible != 0) != (visible != 0)) Reset();
 }
-extern "C" int TouchHud_ResolvedStyle() {
-    const auto context = Ship::Context::GetRawInstance();
-    if (!context || !context->GetConsoleVariables()) return TouchHud::DefaultStyle;
-    int style = ModTouch::ResolveStyle(
-        CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle),
-        CVarGetString(CVAR_SETTING("TouchControls.StyleKey"), ""));
-    if (const ModTouch::Style* mod = ModTouch::FindStyle(style)) {
-        if ((!mod->enabledCvar.empty() && !CVarGetInteger(mod->enabledCvar.c_str(), 1)) ||
-            (!mod->enabledCvar2.empty() && !CVarGetInteger(mod->enabledCvar2.c_str(), 1))) {
-            return mod->baseStyle; // mod feature off: its base layout, not a dead overlay
-        }
-    }
-    return style;
-}
-extern "C" int TouchHud_StyleGeneration() { return static_cast<int>(ModTouch::Generation()); }
-extern "C" int TouchHud_StyleBase(int style) { return ModTouch::BaseStyle(style); }
-extern "C" void TouchHud_SetCustomAction(const char* key, int down) {
-    ModTouch::QueueAction(key, down != 0);
-}
 #ifdef __ANDROID__
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_setRegularHudVisible(JNIEnv*, jobject, jboolean visible) {
     TouchHud_SetRegularHudVisible(visible);
@@ -180,19 +151,6 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dishii_soh_MainActivity_integrate
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_dishii_soh_MainActivity_integratedTouchState(JNIEnv*, jobject) {
     return TouchHud_GetState();
-}
-// Contextual Android Back: mod overlays get first say (song menu/journal
-// close, ocarina put away) and only unclaimed Back falls through to SDL,
-// which opens/toggles the SoH menu. While the menu already captures input,
-// Back belongs to SDL so it closes the menu.
-extern "C" JNIEXPORT jboolean JNICALL Java_com_dishii_soh_MainActivity_integratedBackPressed(JNIEnv*, jobject) {
-    return TouchMenu_BackPressed() != 0;
-}
-// Unclaimed touches (no touch-control hit) are offered to mod overlays.
-extern "C" JNIEXPORT jboolean JNICALL Java_com_dishii_soh_MainActivity_integratedOverlayPointer(JNIEnv*, jobject,
-                                                                                                  jfloat x, jfloat y,
-                                                                                                  jint phase, jint pointerId) {
-    return ModOverlay_HandlePointer(x, y, phase, pointerId);
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_dishii_soh_MainActivity_integratedTouchBindings(JNIEnv* env, jobject, jint style) {
     std::array<int32_t, TouchHud::BindingCount> bindings;
@@ -218,40 +176,17 @@ extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_integratedTou
     if (env->ExceptionCheck()) { TouchHud_SetLayout(nullptr, 0, false, false); return; }
     TouchHud_SetLayout(data.data(), data.size(), visible, useNaviIcon);
 }
-extern "C" JNIEXPORT jint JNICALL Java_com_dishii_soh_MainActivity_integratedTouchResolvedStyle(JNIEnv*, jobject) {
-    return TouchHud_ResolvedStyle();
-}
-extern "C" JNIEXPORT jint JNICALL Java_com_dishii_soh_MainActivity_integratedTouchGeneration(JNIEnv*, jobject) {
-    return TouchHud_StyleGeneration();
-}
-extern "C" JNIEXPORT jint JNICALL Java_com_dishii_soh_MainActivity_integratedTouchBaseStyle(JNIEnv*, jobject, jint style) {
-    return TouchHud_StyleBase(style);
-}
-extern "C" JNIEXPORT jstring JNICALL Java_com_dishii_soh_MainActivity_integratedTouchPlacementKey(JNIEnv* env, jobject, jint style) {
-    return env->NewStringUTF(ModTouch::PlacementKey(style));
-}
-extern "C" JNIEXPORT jstring JNICALL Java_com_dishii_soh_MainActivity_integratedTouchControls(JNIEnv* env, jobject, jint style) {
-    return env->NewStringUTF(ModTouch::EncodeControls(style).c_str());
-}
-extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_integratedTouchAction(JNIEnv* env, jobject, jstring key, jboolean down) {
-    if (!key) return;
-    const char* chars = env->GetStringUTFChars(key, nullptr);
-    if (chars) {
-        TouchHud_SetCustomAction(chars, down);
-        env->ReleaseStringUTFChars(key, chars);
-    }
-}
 #endif
 extern "C" int TouchHud_SwapCorners() {
     if (!CVarGetInteger(CVAR_SETTING("TouchControls.SwapMinimapAndRupees"), 0) ||
         TouchHud_RegularHudVisible() || CVarGetInteger(CVAR_SETTING("TouchControls.Disabled"), 0))
         return false;
-    const bool classic = TouchHud_ResolvedStyle() == 0;
+    const bool classic = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0;
     return classic ? !(state.load() & 1) : TouchHud_IsActive();
 }
 
 extern "C" void TouchHud_WalletOrigin(int16_t* x, int16_t* y) {
-    const bool classic = TouchHud_ResolvedStyle() == 0;
+    const bool classic = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), TouchHud::DefaultStyle) == 0;
     const int left = OTRGetRectDimensionFromLeftEdge(0);
     const int width = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH) - left;
     std::lock_guard lock(layoutMutex);
@@ -289,14 +224,11 @@ extern "C" int TouchHud_ItemRect(int slot, int16_t* x, int16_t* y, int16_t* size
     return true;
 }
 extern "C" uint32_t TouchHud_Buttons() {
-    // Queued OK/Back presses from mod overlays land exactly once and bypass
-    // the touch gate, so contextual Back works gamepad-only too.
-    const uint32_t queued = ModOverlay_TakeQueuedButtons();
-    if (!AcceptsTouchInput()) { Reset(); return queued; }
+    if (!AcceptsTouchInput()) { Reset(); return 0; }
     mapPressed = pendingMap.exchange(false);
     naviPressed = pendingNavi.exchange(false);
-    return queued | TouchHud::OcarinaButtons(held.load() | pending.exchange(0), (state.load() & 128) != 0,
-                                             CVarGetInteger(CVAR_SETTING("CustomOcarina.Enabled"), 0) != 0);
+    return TouchHud::OcarinaButtons(held.load() | pending.exchange(0), (state.load() & 128) != 0,
+                                   CVarGetInteger(CVAR_SETTING("CustomOcarina.Enabled"), 0) != 0);
 }
 extern "C" int TouchHud_MapPressed() { return AcceptsTouchInput() && mapPressed.exchange(false); }
 extern "C" int TouchHud_NaviPressed() { return AcceptsTouchInput() && naviPressed.exchange(false); }
@@ -306,10 +238,6 @@ extern "C" void TouchHud_Stick(int8_t* x, int8_t* y) {
 }
 #else
 extern "C" int TouchHud_GetState() { return 0; }
-extern "C" int TouchMenu_BackPressed() { return ModOverlay_HandleBack() ? 1 : 0; }
-extern "C" int TouchMenu_OverlayPointer(float x, float y, int phase, int pointerId) {
-    return ModOverlay_HandlePointer(x, y, phase, pointerId) ? 1 : 0;
-}
 extern "C" int TouchHud_GetBindings(int, int32_t*, int) { return 0; }
 extern "C" void TouchHud_SetButton(uint32_t, int) { }
 extern "C" void TouchHud_SetStick(int, int) { }
@@ -327,12 +255,8 @@ extern "C" int TouchHud_NaviUtilityIcon() { return 0; }
 extern "C" int TouchHud_NaviPressed() { return 0; }
 extern "C" int TouchHud_ItemHidden(int) { return 0; }
 extern "C" int TouchHud_ItemRect(int, int16_t*, int16_t*, int16_t*) { return 0; }
-extern "C" uint32_t TouchHud_Buttons() { return ModOverlay_TakeQueuedButtons(); }
+extern "C" uint32_t TouchHud_Buttons() { return 0; }
 extern "C" int TouchHud_SetRightStick(int, int) { return 0; }
 extern "C" uint32_t TouchHud_RightStick(int8_t*, int8_t*) { return 0; }
 extern "C" void TouchHud_Stick(int8_t*, int8_t*) { }
-extern "C" void TouchHud_SetCustomAction(const char*, int) { }
-extern "C" int TouchHud_ResolvedStyle() { return 3; }
-extern "C" int TouchHud_StyleGeneration() { return 0; }
-extern "C" int TouchHud_StyleBase(int style) { return style < 0 ? 0 : style > 3 ? 3 : style; }
 #endif

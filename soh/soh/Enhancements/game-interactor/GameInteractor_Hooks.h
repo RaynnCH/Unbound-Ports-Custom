@@ -59,10 +59,6 @@ void GameInteractor_ExecuteOnBgCheckResolveWallFlags(CollisionContext* colCtx, C
                                                      uint32_t* flags);
 void GameInteractor_ExecuteOnActorResolveBgCheckFlags(Actor* actor, int32_t* flags);
 void GameInteractor_ExecuteOnCameraResolveView(Camera* camera, Vec3f* eye, Vec3f* at, Vec3f* up);
-void GameInteractor_ExecuteOnCameraResolveFreeAim(Camera* camera, bool* useFreeCamera, float* shoulder,
-                                                  float* distScale, float* fov, float* transitionSpeed);
-void GameInteractor_ExecuteOnPlayerResolveAimDirection(PlayState* play, Player* player, int16_t* aimYaw);
-void GameInteractor_ExecuteOnRenderFrameUpdate(float frameTimeSeconds);
 void GameInteractor_ExecuteOnSetDoAction(uint16_t action);
 void GameInteractor_ExecuteOnPlayerSfx(u16 sfxId);
 void GameInteractor_ExecuteOnOcarinaSongAction();
@@ -133,7 +129,6 @@ void GameInteractor_ExecuteOnKaleidoItemEquip(PlayState* play, uint8_t button, u
 void GameInteractor_ExecuteOnKaleidoInput(PlayState* play, Input* input, bool* handled);
 void GameInteractor_ExecuteOnKaleidoResolveName(PlayState* play, uint16_t item, const char** namePath);
 void GameInteractor_ExecuteOnKaleidoDebugEditor(PlayState* play, bool* handled);
-void GameInteractor_ExecuteOnSavePromptInput(PlayState* play, int32_t phase, Input* input, int32_t* choiceIndex);
 
 // MARK: - Main Menu
 void GameInteractor_ExecuteOnPresentFileSelect();
@@ -169,13 +164,6 @@ void GameInteractor_ExecuteOnSeqPlayerInit(int32_t playerIdx, int32_t seqId);
 
 // MARK: - Rando
 void GameInteractor_ExecuteOnRandoEntranceDiscovered(u16 entranceIndex, u8 isReversedEntrance);
-
-// MARK: - Alternative ocarina input (see ModApi/OcarinaInput/OcarinaInput.h)
-void GameInteractor_ExecuteOnOcarinaResolveInput(PlayState* play, int8_t controllerNote, int8_t* note, bool* practice,
-                                                 bool* muteEcho, bool* lenient);
-void GameInteractor_ExecuteOnOcarinaResolveSongMatch(PlayState* play, const uint8_t* notes, uint8_t count,
-                                                     uint16_t availableSongFlags, uint8_t firstSong, uint8_t lastSong,
-                                                     int8_t* songIndex);
 
 #ifdef __cplusplus
 }

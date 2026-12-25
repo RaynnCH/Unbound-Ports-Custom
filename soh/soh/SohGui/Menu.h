@@ -28,7 +28,6 @@ class Menu : public GuiWindow {
 
     void MenuDrawItem(WidgetInfo& widget, UIWidgets::Colors menuThemeIndex);
     void AddMenuEntry(std::string entryName, const char* entryCvar);
-    void InsertMenuEntry(std::string entryName, const char* entryCvar, const std::string& anchor, bool after);
     void AddSearchWidget(SearchWidget widget);
     std::unordered_map<uint32_t, disabledInfo>& GetDisabledMap();
 

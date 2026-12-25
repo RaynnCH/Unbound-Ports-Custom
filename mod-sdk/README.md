@@ -23,10 +23,7 @@ mods/
 | Turn Link into something else | [Forms](docs/FORMS.md) |
 | Add a new actor or enemy to the world | [Actors](docs/ACTORS.md) |
 | Make icons, models and animations for my mod | [Assets](docs/ASSETS.md) |
-| Add a selectable language / translation | [Languages](docs/LANGUAGES.md) |
 | React to the game: hooks, vanilla behaviours, time, input, audio, menus | [Hooks and services](docs/HOOKS.md) |
-| Add my own touch-control layout and utility buttons | [Touch styles and actions](docs/TOUCH.md) |
-| Replace the pause menu: tabs, map, save panel | [Pause replacement](docs/PAUSE.md) |
 | Put my item in the randomizer, change its logic | [Randomizer](docs/RANDOMIZER.md) |
 | Replace a boss fight, or the final battle | [Bosses](docs/BOSSES.md) |
 | Add a whole dungeon, shuffled with the vanilla ones | [Dungeons](docs/DUNGEONS.md) |

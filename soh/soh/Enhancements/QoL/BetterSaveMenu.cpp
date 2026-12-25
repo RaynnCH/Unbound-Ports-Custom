@@ -73,11 +73,6 @@ void HandleSaveMenu(bool* should, PlayState* play) {
             break;
         case 1:
             *should = false;
-            if (Message_GetState(&play->msgCtx) == TEXT_STATE_CHOICE) {
-                int32_t choice = play->msgCtx.choiceIndex;
-                GameInteractor_ExecuteOnSavePromptInput(play, 0, &play->state.input[0], &choice);
-                play->msgCtx.choiceIndex = static_cast<uint8_t>(choice < 0 ? 0 : (choice > 1 ? 1 : choice));
-            }
             if (Message_GetState(&play->msgCtx) == TEXT_STATE_CHOICE && Message_ShouldAdvance(play)) {
                 if (play->msgCtx.choiceIndex == 0) {
                     Audio_PlaySfxGeneral(NA_SE_SY_PIECE_OF_HEART, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
@@ -107,11 +102,6 @@ void HandleSaveMenu(bool* should, PlayState* play) {
             break;
         case 4:
             *should = false;
-            if (Message_GetState(&play->msgCtx) == TEXT_STATE_CHOICE) {
-                int32_t choice = play->msgCtx.choiceIndex;
-                GameInteractor_ExecuteOnSavePromptInput(play, 1, &play->state.input[0], &choice);
-                play->msgCtx.choiceIndex = static_cast<uint8_t>(choice < 0 ? 0 : (choice > 2 ? 2 : choice));
-            }
             if (Message_GetState(&play->msgCtx) == TEXT_STATE_CHOICE && Message_ShouldAdvance(play)) {
                 switch (play->msgCtx.choiceIndex) {
                     case 0:

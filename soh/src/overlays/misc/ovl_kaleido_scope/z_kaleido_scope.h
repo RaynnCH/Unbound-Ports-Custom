@@ -1,7 +1,6 @@
 #ifndef Z_KALEIDO_SCOPE_H
 #define Z_KALEIDO_SCOPE_H
 #include "soh/ModApi/Layout/ModLayout.h"
-#include "soh/ModApi/Pause/ModPause.h"
 
 #include <libultraship/libultra.h>
 #include "global.h"
@@ -81,17 +80,3 @@ void KaleidoScope_DrawCycleIconsAt(PlayState* play, u8 slot, KaleidoCycleIcon le
                                   s16 centerX, s16 centerY, bool isCycling, bool hovered);
 
 #endif
-
-// Pause-replacement services (ModApi/Pause/ModPause.h), implemented in
-// z_kaleido_scope_PAL.c next to the vanilla page content they drive.
-bool KaleidoScope_ModPauseSetPage(PlayState* play, int32_t page);
-bool KaleidoScope_ModPauseDrawVanillaPage(PlayState* play, int32_t page);
-bool KaleidoScope_ModPauseDrawVanillaMapPage(PlayState* play, float scale, float transX, float transY,
-                                             SOHModPauseMapPinFunc drawPins, void* userData);
-bool KaleidoScope_ModPauseDrawInfoPanel(PlayState* play);
-bool KaleidoScope_ModPauseEquipItem(PlayState* play, uint8_t button, uint16_t item, uint16_t slot);
-void KaleidoScope_ModPauseClose(PlayState* play);
-bool KaleidoScope_ModPauseRequestSavePrompt(PlayState* play);
-void KaleidoScope_SetView(PauseContext* pauseCtx, f32 x, f32 y, f32 z);
-void KaleidoScope_DrawInfoPanel(PlayState* play);
-void KaleidoScope_SetDefaultCursor(PlayState* play);

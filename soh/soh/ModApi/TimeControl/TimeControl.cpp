@@ -21,15 +21,8 @@ namespace {
 
 constexpr u8 FreezeRefreshFrames = 3;
 constexpr size_t MaxTrackedHurtboxes = 64;
-// Every category except PLAYER and ITEMACTION (Link, his projectiles and,
-// via IsExempt, their children keep moving), as documented for mods.
-// PROP/DOOR/CHEST were missing: moving props, doors and chests kept
-// updating under a speed-0 claim (e.g. the quick-select carousel), unlike
-// a real pause, which skips Actor_UpdateAll entirely.
-constexpr std::array<u8, 10> StoppableCategories = { ACTORCAT_SWITCH, ACTORCAT_BG,    ACTORCAT_EXPLOSIVE,
-                                                     ACTORCAT_NPC,    ACTORCAT_ENEMY, ACTORCAT_PROP,
-                                                     ACTORCAT_MISC,   ACTORCAT_BOSS,  ACTORCAT_DOOR,
-                                                     ACTORCAT_CHEST };
+constexpr std::array<u8, 7> StoppableCategories = { ACTORCAT_SWITCH, ACTORCAT_BG,   ACTORCAT_EXPLOSIVE, ACTORCAT_NPC,
+                                                    ACTORCAT_ENEMY,  ACTORCAT_MISC, ACTORCAT_BOSS };
 
 struct TimeClaim {
     int32_t priority;

@@ -715,34 +715,6 @@ public class MainActivity extends SDLActivity{
         }
     }
 
-    private static final int MIC_PERMISSION_REQUEST_CODE = 2297;
-
-    // Generic host service for mods: the ModApi microphone (OpenMicrophone)
-    // needs the Android runtime permission before SDL can capture. Asked at
-    // most once per session so a denial never becomes a dialog loop.
-    public boolean hasMicPermission() {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
-                || ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-                        == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private boolean micPermissionRequested = false;
-    private boolean micPermissionDenied = false;
-
-    public boolean micPermissionDenied() {
-        return micPermissionDenied && !hasMicPermission();
-    }
-
-    public void requestMicPermission() {
-        runOnUiThread(() -> {
-            if (!hasMicPermission() && !micPermissionRequested) {
-                micPermissionRequested = true;
-                ActivityCompat.requestPermissions(this, new String[]{ Manifest.permission.RECORD_AUDIO },
-                        MIC_PERMISSION_REQUEST_CODE);
-            }
-        });
-    }
-
     private static final int STORAGE_PERMISSION_REQUEST_CODE = 2296;
     private static final int FILE_PICKER_REQUEST_CODE = 0;
     private static final int MOD_FILE_PICKER_REQUEST_CODE = 2301;
@@ -1194,9 +1166,7 @@ public class MainActivity extends SDLActivity{
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
 
-        if (requestCode == MIC_PERMISSION_REQUEST_CODE) {
-            micPermissionDenied = !hasMicPermission();
-        } else if (requestCode == STORAGE_PERMISSION_REQUEST_CODE) {
+        if (requestCode == STORAGE_PERMISSION_REQUEST_CODE) {
             if (hasStoragePermission()) {
                 beginSetupOrChooseDataRoot();
             } else {
@@ -1329,14 +1299,7 @@ public class MainActivity extends SDLActivity{
 
     @Override
     public void onBackPressed() {
-        if (integratedTouchView != null && integratedTouchView.cancelEditing()) return;
-        // Contextual Back: mod overlays close their screen first or put the
-        // ocarina away (B); anything unclaimed falls through to SDL, which
-        // opens/toggles the SoH menu.
-        try {
-            if (integratedBackPressed()) return;
-        } catch (UnsatisfiedLinkError notYetLoaded) { }
-        super.onBackPressed();
+        if (integratedTouchView == null || !integratedTouchView.cancelEditing()) super.onBackPressed();
     }
 
     @Override
@@ -1397,28 +1360,14 @@ public class MainActivity extends SDLActivity{
     private IntegratedTouchView integratedTouchView;
     private boolean integratedLookHeld;
     native int integratedTouchState();
-    native boolean integratedBackPressed();
-    native boolean integratedOverlayPointer(float x, float y, int phase, int pointerId);
     native int[] integratedTouchBindings(int mode);
     native void integratedTouchButton(int mask, boolean down);
     native void integratedTouchStick(int x, int y);
     native void integratedTouchReset();
     native void integratedTouchLayout(float[] anchors, boolean active, boolean naviUtilityIcon);
-    // Generic mod touch styles (ModApi/Touch): registered styles get ids
-    // >= 4; identity persists by key natively, the overlay polls the
-    // resolved style + registry generation to pick up late registrations.
-    native int integratedTouchResolvedStyle();
-    native int integratedTouchGeneration();
-    native int integratedTouchBaseStyle(int mode);
-    native String integratedTouchPlacementKey(int mode);
-    native String integratedTouchControls(int mode);
-    native void integratedTouchAction(String key, boolean down);
-    void noteIntegratedTouchMode(int mode) {
-        preferences.edit().putInt("integratedTouchMode", Math.max(0, Math.min(7, mode))).apply();
-    }
 
     public void setIntegratedTouchFromNative(int mode, float scale, float opacity, boolean transparentSticks, boolean floatingRight) {
-        preferences.edit().putInt("integratedTouchMode", Math.max(0, Math.min(7, mode)))
+        preferences.edit().putInt("integratedTouchMode", Math.max(0, Math.min(3, mode)))
                 .putFloat("integratedTouchScale", scale).putFloat("integratedTouchOpacity", opacity)
                 .putBoolean("touchTransparentSticks", transparentSticks)
                 .putBoolean("touchRightStickFloating", floatingRight).apply();
@@ -1685,7 +1634,7 @@ public class MainActivity extends SDLActivity{
             leftJoystick.getBackground().mutate().setAlpha(
                     transparentSticks || preferences.getBoolean(PREF_TOUCH_LEFT_STICK_FLOATING, true) ? 0 : 255);
         }
-        int integratedMode = Math.max(0, Math.min(7, preferences.getInt("integratedTouchMode", 3)));
+        int integratedMode = preferences.getInt("integratedTouchMode", 3);
         if (integratedTouchView != null) {
             integratedTouchView.configure(integratedMode, !touchControlsDisabled,
                     preferences.getBoolean(PREF_TOUCH_LEFT_STICK_FLOATING, true),

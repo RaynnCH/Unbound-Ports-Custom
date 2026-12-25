@@ -3,7 +3,6 @@
 #include "SOHiOSTouchControls.h"
 #include "soh/Enhancements/controls/TouchHud.h"
 #include "soh/Enhancements/controls/TouchHudLayout.h"
-#include "soh/ModApi/Touch/ModTouchRegistry.h"
 #include <atomic>
 
 namespace {
@@ -15,11 +14,7 @@ UIColor* Color(uint32_t rgb,CGFloat alpha=1) {
     return [UIColor colorWithRed:((rgb>>16)&255)/255.0 green:((rgb>>8)&255)/255.0 blue:(rgb&255)/255.0 alpha:alpha];
 }
 NSString* Text(const std::string& s) { return [NSString stringWithUTF8String:s.c_str()]; }
-NSString* LayoutKey(int style) {
-    // Registered styles persist placements by key, host styles by id.
-    return [NSString stringWithFormat:@"SOHIntegratedTouchLayout.%s",ModTouch::PlacementKey(style)];
-}
-int EffectiveStyle(int style) { return style>=4?ModTouch::BaseStyle(style):style; }
+NSString* LayoutKey(int style) { return [NSString stringWithFormat:@"SOHIntegratedTouchLayout.%d",style]; }
 TouchHud::Placement Load(int style) {
     TouchHud::Placement result;
     id data=[NSUserDefaults.standardUserDefaults objectForKey:LayoutKey(style)];
@@ -111,10 +106,6 @@ UIFont* TouchFont(CGFloat size) {
 }
 - (void)tick:(CADisplayLink*)link {
     if(_suspended||self.hidden||!self.window) return;
-    int resolved=TouchHud_ResolvedStyle();
-    if(resolved!=_config.style) {
-        Config config=_config;config.style=resolved;[self configure:config];return;
-    }
     int next=TouchHud_GetState();
     if(((next^_state)&255)!=0) {
         [self cancelInputs];
@@ -126,21 +117,8 @@ UIFont* TouchFont(CGFloat size) {
 - (void)safeAreaInsetsDidChange { [super safeAreaInsetsDidChange];[self setNeedsLayout]; }
 - (void)rebuild {
     UIEdgeInsets s=self.safeAreaInsets;
-    if(const ModTouch::Style* mod=ModTouch::FindStyle(_config.style)) {
-        std::vector<TouchHud::CustomControl> custom;
-        for(const auto& c:mod->controls) {
-            TouchHud::CustomControl out;
-            out.key=c.key;out.label=c.label;out.customAction=c.customAction;out.action=c.action;
-            out.slot=c.slot;out.stick=c.stick;out.x=c.x;out.y=c.y;out.w=c.width;out.h=c.height;
-            out.color=c.color;out.flags=c.flags;custom.push_back(out);
-        }
-        _layout.build(_config.style,self.bounds.size.width,self.bounds.size.height,
-            {(float)s.left,(float)s.top,(float)s.right,(float)s.bottom},_config.scale,_state,_editing,_shown,_placement,_bindings,
-            &custom,mod->baseStyle,(mod->flags&SOH_TOUCH_STYLE_INHERIT_BASE)!=0);
-    } else {
-        _layout.build(_config.style,self.bounds.size.width,self.bounds.size.height,
-            {(float)s.left,(float)s.top,(float)s.right,(float)s.bottom},_config.scale,_state,_editing,_shown,_placement,_bindings);
-    }
+    _layout.build(_config.style,self.bounds.size.width,self.bounds.size.height,
+        {(float)s.left,(float)s.top,(float)s.right,(float)s.bottom},_config.scale,_state,_editing,_shown,_placement,_bindings);
     float u=std::min(_layout.unit,_layout.width/500.f),gap=8*u;
     float w=std::min(90*u,(_layout.width-_layout.left-_layout.right-3*gap)/4),x=(_layout.width-4*w-3*gap)/2;
     for(int i=0;i<4;i++) _toolbar[i]=CGRectMake(x+i*(w+gap),_layout.top+32*u,w,40*u);
@@ -153,14 +131,14 @@ UIFont* TouchFont(CGFloat size) {
     for(auto& c:_layout.controls) if(c.slot>=0&&_placement.visible(c.key)) {
         anchors[c.slot*3]=c.bounds.cx()/_layout.width;anchors[c.slot*3+1]=c.bounds.cy()/_layout.height;
         anchors[c.slot*3+2]=std::min(c.bounds.w,c.bounds.h)*.76f/_layout.height;
-        if(c.slot==8)navi=c.key=="fairy"||c.key=="map"||(EffectiveStyle(_config.style)==3&&c.key=="cu");
+        if(c.slot==8)navi=c.key=="fairy"||c.key=="map"||(_config.style==3&&c.key=="cu");
     }
     auto* map = _layout.find("map");
     const float mapRight = map ? (map->bounds.x+map->bounds.w)/_layout.width : .68f;
     float diamondBottom = .0f;
     for (auto& c : _layout.controls) {
         if (_placement.visible(c.key) && (c.key=="a" || c.key=="b" || c.key=="cl" || c.key=="cd" ||
-            (EffectiveStyle(_config.style)!=3 && c.key=="cr"))) {
+            (_config.style!=3 && c.key=="cr"))) {
             diamondBottom=std::max(diamondBottom,(c.bounds.y+c.bounds.h)/_layout.height);
         }
     }
@@ -173,7 +151,6 @@ UIFont* TouchFont(CGFloat size) {
 - (void)releaseControl:(TouchHud::Control&)c {
     if(c.stick==0)TouchHud_SetStick(0,0);
     else if(c.stick==1)SOHiOS_SetCameraStick(0,0);
-    else if(!c.customAction.empty())TouchHud_SetCustomAction(c.customAction.c_str(),NO);
     else if(c.mask)TouchHud_SetButton(c.mask,NO);
     c.dx=c.dy=0;
 }
@@ -200,8 +177,7 @@ UIFont* TouchFont(CGFloat size) {
     _editing=NO;_dragKey.clear();_editorFinger=0;_corner=-1;[self cancelInputs];[self rebuild];
 }
 - (void)toggleSelected {
-    auto selected=_layout.find(_selected);
-    if(_selected.empty()||_selected=="settings"||_selected=="eye"||(selected&&selected->fixed))return;
+    if(_selected.empty()||_selected=="settings"||_selected=="eye")return;
     _placement.show(_selected,!_placement.visible(_selected));[self rebuild];
 }
 - (void)drawLabel:(NSString*)label rect:(CGRect)rect size:(CGFloat)size color:(UIColor*)color align:(NSTextAlignment)align {
@@ -213,7 +189,7 @@ UIFont* TouchFont(CGFloat size) {
     if(_suspended)return;
     CGContextRef context=UIGraphicsGetCurrentContext();float u=_layout.unit;
     if(_editing) { [Color(0x080b12,.94) setFill];UIRectFill(self.bounds); }
-    if(EffectiveStyle(_config.style)==3&&(_shown||_editing)&&(_editing||(!(_state&1)&&!_menuVisible))&&(_editing||_placement.visible("pad"))) {
+    if(_config.style==3&&(_shown||_editing)&&(_editing||(!(_state&1)&&!_menuVisible))&&(_editing||_placement.visible("pad"))) {
         auto pad=_layout.find("pad");if(pad) {
             CGRect b=TouchRect(pad->bounds);
             // Match Android's modern_touch_cross vector, including rounded inner corners.
@@ -247,13 +223,13 @@ UIFont* TouchFont(CGFloat size) {
         if(c.key=="pad")continue;
         bool visible=_placement.visible(c.key),down=[self pressed:c.key];
         if(!_editing&&(!visible||(((_state&1)||_menuVisible)&&c.key!="settings"&&c.key!="eye")))continue;
-        if(!_editing&&EffectiveStyle(_config.style)==1&&c.stick==1)continue;
+        if(!_editing&&_config.style==1&&c.stick==1)continue;
         if(!_editing&&c.stick>=0&&[self floating:c]&&!down)continue;
         bool content=!_editing&&c.slot>=0&&(_state&(1<<(8+c.slot)));
         bool transparent=!_editing&&c.stick>=0&&(_config.transparent||[self floating:c]);
         CGRect b=TouchRect(c.bounds);bool round=c.stick>=0||fabs(c.bounds.w-c.bounds.h)<.5f;
-        UIBezierPath* path=c.utility?[UIBezierPath bezierPathWithRect:b]:round?[UIBezierPath bezierPathWithOvalInRect:b]:[UIBezierPath bezierPathWithRoundedRect:b cornerRadius:12*u];
-        if(!(EffectiveStyle(_config.style)==3&&TouchHud::DpadDirection(c.key))) {
+        UIBezierPath* path=round?[UIBezierPath bezierPathWithOvalInRect:b]:[UIBezierPath bezierPathWithRoundedRect:b cornerRadius:12*u];
+        if(!(_config.style==3&&TouchHud::DpadDirection(c.key))) {
             [Color(c.color,transparent?0:_editing?(visible?.74:.18):_config.opacity*(content?.12:.70)) setFill];[path fill];
             [Color(_editing&&_selected==c.key?0xffcf64:c.color,transparent?0:_editing?1:_config.opacity) setStroke];
             path.lineWidth=(_selected==c.key?3:1.5)*u;[path stroke];
@@ -262,7 +238,7 @@ UIFont* TouchFont(CGFloat size) {
             [UIColor.whiteColor setFill];CGRect knob=CGRectMake(c.cx+c.dx*c.bounds.w*.34f-12*u,c.cy+c.dy*c.bounds.h*.34f-12*u,24*u,24*u);
             [[UIBezierPath bezierPathWithOvalInRect:knob] fill];continue;
         }
-        bool utility=(c.key=="fairy"||c.key=="map"||(EffectiveStyle(_config.style)==3&&c.key=="cu"))&&(c.slot==8||c.mask==0x10000);
+        bool utility=(c.key=="fairy"||c.key=="map"||(_config.style==3&&c.key=="cu"))&&(c.slot==8||c.mask==0x10000);
         if(utility) {
             UIFont* icons=[UIFont fontWithName:@"MaterialSymbolsRounded-Regular" size:std::min(c.bounds.w,c.bounds.h)*.72f];
             NSString* glyph=c.slot==8?@"\ue65f":@"\ue55b";
@@ -272,9 +248,9 @@ UIFont* TouchFont(CGFloat size) {
                 withAttributes:@{NSFontAttributeName:icons,NSForegroundColorAttributeName:content?Color(0xffdf79):UIColor.whiteColor}];
             continue;
         }
-        float bs=std::min(c.bounds.w,c.bounds.h)/((c.key=="a"&&EffectiveStyle(_config.style)==2?74:58)*u);
+        float bs=std::min(c.bounds.w,c.bounds.h)/((c.key=="a"&&_config.style==2?74:58)*u);
         bool letter=(c.slot>=0||c.mask==0x01000000)&&Text(c.label).length==1;
-        float size=(letter?(content?13:c.key=="a"&&EffectiveStyle(_config.style)==2?31:24)*bs:13)*u;
+        float size=(letter?(content?13:c.key=="a"&&_config.style==2?31:24)*bs:13)*u;
         NSString* label=Text(c.label);
         if(c.label=="◀")label=@"◀\uFE0E";
         if(c.label=="▶")label=@"▶\uFE0E";
@@ -295,7 +271,7 @@ UIFont* TouchFont(CGFloat size) {
                 [Color(0x273340) setFill];[h fill];[h stroke];
             }
         }
-        bool canHide=selected&&!selected->fixed&&_selected!="settings"&&_selected!="eye";
+        bool canHide=selected&&_selected!="settings"&&_selected!="eye";
         NSArray* names=@[@"Save",@"Reset",@"Cancel",canHide&&!_placement.visible(_selected)?@"Show":@"Hide"];
         for(int i=0;i<4;i++) {
             [Color(i==0?0x66572c:i==3&&!canHide?0x20252d:0x2b3a4b) setFill];
@@ -358,8 +334,7 @@ UIFont* TouchFont(CGFloat size) {
         if(chosen->stick>=0) {
             if([self floating:*chosen]){chosen->cx=p.x;chosen->cy=p.y;}
             [self moveStick:*chosen point:p];
-        } else if(!chosen->customAction.empty())TouchHud_SetCustomAction(chosen->customAction.c_str(),YES);
-        else TouchHud_SetButton(chosen->mask,YES);
+        } else TouchHud_SetButton(chosen->mask,YES);
     }
     [self publish];[self setNeedsDisplay];
 }
@@ -402,8 +377,8 @@ UIFont* TouchFont(CGFloat size) {
 static SOHIntegratedTouchOverlay* integrated;
 int SOHiOS_IntegratedTouchStyle() { return requestedStyle.load(); }
 void SOHiOS_ConfigureIntegratedTouch(int style,float scale,float opacity,int left,int right,int transparent) {
-    requestedStyle=std::clamp(style,0,SOH_TOUCH_STYLE_MAX-1);
-    Config config{std::clamp(style,0,SOH_TOUCH_STYLE_MAX-1),std::clamp(scale,.75f,1.5f),std::clamp(opacity,.15f,1.f),left!=0,right!=0,transparent!=0};
+    requestedStyle=std::clamp(style,0,3);
+    Config config{std::clamp(style,0,3),std::clamp(scale,.75f,1.5f),std::clamp(opacity,.15f,1.f),left!=0,right!=0,transparent!=0};
     dispatch_async(dispatch_get_main_queue(),^{current=config;[integrated configure:config];SOHiOS_RefreshOverlay();});
 }
 void SOHiOS_ApplyIntegratedTouch(void* target,int enabled,int menuVisible) {

@@ -30,14 +30,7 @@ inline constexpr std::array<int, BindingCount> DefaultActions = {
     ActionA, SwordB, ItemLeft, ItemDown, ItemRight, Navi, Target, ExtraL, Shield,
     DpadUp, DpadDown, DpadLeft, DpadRight, Pause, Disabled, Disabled
 };
-// Host tables are total: a dynamic mod style id (or a stale config) clamps
-// into the host range here; ModTouch::DefaultAction/BindingCvar/JumpCvar
-// layer the registry on top. No table may throw or yield null for a style
-// it does not know (run #10: startup builds every label up front).
-inline int HostStyle(int style) { return style < 0 ? 0 : style > 3 ? 3 : style; }
 inline int DefaultAction(int style, int index) {
-    style = HostStyle(style);
-    index = index < 0 ? 0 : index >= BindingCount ? BindingCount - 1 : index;
     if (style == 3) {
         // Match the PR/WW HUD: X=C-down, Y=C-left, R=C-right, ZR=shield.
         if (index == 2) return ItemDown;
@@ -60,7 +53,7 @@ inline const char* BindingCvar(int style, int index) {
             result[s][i] = std::string(CVAR_SETTING("TouchControls.Bindings.")) + std::to_string(s) + "." + Keys[i];
         return result;
     }();
-    return paths[HostStyle(style)][index < 0 ? 0 : index >= BindingCount ? BindingCount - 1 : index].c_str();
+    return paths.at(style).at(index).c_str();
 }
 inline int JumpIndex(int style, int choice) {
     if (style < 1 || style > 3 || choice < 1 || choice > 3) return -1;
@@ -72,6 +65,6 @@ inline const char* JumpCvar(int style) {
         CVAR_SETTING("TouchControls.JumpButton.0"), CVAR_SETTING("TouchControls.JumpButton.1"),
         CVAR_SETTING("TouchControls.JumpButton.2"), CVAR_SETTING("TouchControls.JumpButton.3")
     };
-    return paths[HostStyle(style)].c_str();
+    return paths.at(style).c_str();
 }
 }

@@ -38,20 +38,7 @@ struct Control {
     int slot,stick;
     Bounds bounds;
     float cx=0,cy=0,dx=0,dy=0;
-    std::string customAction; // mod action key to dispatch, empty = host mask
-    bool fixed=false;         // layout editor cannot hide it
-    bool utility=false;       // utility-bar segment styling
 };
-// A mod-defined control (ModApi/Touch/ModTouch.h is the ABI; flag values
-// must stay in sync with SOH_TOUCH_ANCHOR_*/SOH_TOUCH_FLAG_* there).
-struct CustomControl {
-    std::string key,label,customAction;
-    int action=0,slot=-1,stick=-1;
-    float x=0,y=0,w=0,h=0;
-    uint32_t color=0,flags=0;
-};
-constexpr uint32_t CustomAnchorLeft=1u<<0,CustomAnchorRight=1u<<1,CustomAnchorTop=1u<<2,
-                   CustomAnchorBottom=1u<<3,CustomUtility=1u<<4,CustomFixed=1u<<5;
 inline bool DpadDirection(const std::string& key) { return key=="du"||key=="dd"||key=="dl"||key=="dr"; }
 inline float ResizedScale(float original,float w,float h,float requestedW,float requestedH) {
     if(!std::isfinite(original)||!std::isfinite(requestedW)||!std::isfinite(requestedH)||w<=0||h<=0) return 1;
@@ -63,23 +50,9 @@ struct Layout {
     Control* find(const std::string& key) { for(auto& c:controls) if(c.key==key) return &c; return nullptr; }
     void build(int style,float w,float h,std::array<float,4> safe,float scale,int state,bool editing,
                bool shown,const Placement& placement,const std::array<int32_t,BindingCount>& bindings) {
-        build(style,w,h,safe,scale,state,editing,shown,placement,bindings,nullptr,style,false);
-    }
-    // custom != nullptr: a registered mod style. inherit builds the base
-    // host layout first and applies custom controls as additions/overrides
-    // by key; otherwise the custom list is the whole layout.
-    void build(int style,float w,float h,std::array<float,4> safe,float scale,int state,bool editing,
-               bool shown,const Placement& placement,const std::array<int32_t,BindingCount>& bindings,
-               const std::vector<CustomControl>* custom,int baseStyle,bool inherit) {
         controls.clear(); width=w; height=h;
-        const bool customOnly=custom!=nullptr&&!inherit;
-        if(w<=0||h<=0) return;
-        if(custom==nullptr&&(style<1||style>3)) return;
-        style=custom!=nullptr?std::clamp(baseStyle,1,3):style;
+        if(style<1||style>3||w<=0||h<=0) return;
         unit=std::clamp(scale,.75f,1.5f)*std::clamp(h/390.f,.82f,1.35f);
-        // GameCube/ReDemake edge-anchored geometry: cap effective scale
-        // (~1.15, 933 style 2/4), in sync with IntegratedTouchView.
-        if(style==2) unit=std::min(unit,1.15f);
         left=safe[0]+(style==3?16:12)*unit; top=safe[1]+(style==3?16:12)*unit;
         right=safe[2]+(style==3?16:12)*unit; bottom=safe[3]+(style==3?16:12)*unit;
         constexpr uint32_t gray=0x626b78,yellow=0xdfb52b;
@@ -101,39 +74,7 @@ struct Layout {
             controls.push_back({key,label,mask,color,slot,stick,{cx-ww/2,cy-hh/2,ww,hh},cx,cy});
         };
         auto face=[&](const char* key,const char* label,float x,float y,float size,uint32_t color){add(key,label,x,y,size,size,color);};
-        auto addCustom=[&](const CustomControl& c) {
-            uint32_t mask=0; int slot=c.slot; std::string label=c.label;
-            int binding=-1;
-            for(int i=0;i<BindingCount;i++) if(c.key==Keys[i]) binding=i;
-            if(binding>=0&&c.customAction.empty()) {
-                const int action=bindings[binding];
-                if(action==Disabled&&!editing) return;
-                mask=ActionMask(action,state&64);
-                if(slot<0) slot=ActionSlot(action);
-                // A mod label is authoritative (ReDemake's fairy key is the Z pill).
-            } else if(c.customAction.empty()&&c.action>0) {
-                mask=ActionMask(c.action,state&64);
-                if(slot<0) slot=ActionSlot(c.action);
-            }
-            auto p=placement.positions.find(c.key);
-            if(style==3&&DpadDirection(c.key)) p=placement.positions.end();
-            float sc=p==placement.positions.end()?1:p->second[2];
-            float ww=std::min(c.w*unit*sc,w-left-right),hh=std::min(c.h*unit*sc,h-top-bottom);
-            float cx,cy;
-            if(p!=placement.positions.end()) { cx=p->second[0]*w; cy=p->second[1]*h; }
-            else {
-                cx=(c.flags&CustomAnchorRight)?w-safe[2]-c.x*unit:(c.flags&CustomAnchorLeft)?safe[0]+c.x*unit:c.x*w;
-                cy=(c.flags&CustomAnchorBottom)?h-safe[3]-c.y*unit:(c.flags&CustomAnchorTop)?safe[1]+c.y*unit:c.y*h;
-            }
-            cx=std::clamp(cx,left+ww/2,w-right-ww/2);
-            cy=std::clamp(cy,top+hh/2,h-bottom-hh/2);
-            Control control{c.key,label,mask,c.color?c.color:gray,slot,c.stick,{cx-ww/2,cy-hh/2,ww,hh},cx,cy};
-            control.customAction=c.customAction;
-            control.fixed=(c.flags&CustomFixed)!=0||c.key=="settings"||c.key=="eye";
-            control.utility=(c.flags&CustomUtility)!=0;
-            controls.push_back(control);
-        };
-        if((shown||editing)&&!customOnly) {
+        if(shown||editing) {
             if(style==1) {
                 face("a","A",.79,.80,52,0x346bcc);face("b","B",.70,.69,44,0x38a05f);
                 // Keep the whole diamond inside the safe area. Independent
@@ -148,11 +89,10 @@ struct Layout {
                 auto dock=[&](const char* k,const char* label,float ro,float bo,float size,uint32_t color){face(k,label,(w-safe[2]-(ro+size/2)*unit)/w,(h-(bo+size/2)*unit)/h,size,color);};
                 dock("a","A",62,64,74,0x22707b);dock("b","B",158,48,58,0xa13d42);
                 dock("cl","Y",124,138,58,0x715b96);dock("cr","X",28,144,58,0x537397);
-                float lx=(safe[0]+63*unit)/w,rx=(w-safe[2]-63*unit)/w;
-                add("cd","Z",rx,95*unit/h,78,46,0x764f9e);
-                face("cu","C↑",(w-right-164*unit)/w,(h-bottom-198*unit)/h,28,yellow);
-                add("z","L",lx,41*unit/h,78,46);add("r","R",rx,41*unit/h,78,46);
-                add("l","Extra",lx,95*unit/h,52,27);
+                float rx=(w-safe[2]-63*unit)/w;
+                add("cd","Z",rx,95*unit/h,78,46,0x764f9e);face("cu","C↑",.69,.47,28,yellow);
+                add("z","L",(safe[0]+63*unit)/w,41*unit/h,78,46);add("r","R",rx,41*unit/h,78,46);
+                add("l","Extra",.10,.25,52,27);
             } else {
                 float fx=w-right-93*unit,fy=h-bottom-93*unit;
                 face("a","A",(fx+44*unit)/w,fy/h,44,0x426e54);face("b","B",fx/w,(fy+44*unit)/h,44,0x85535b);
@@ -168,13 +108,13 @@ struct Layout {
                 face("du","▲",b.cx()/w,(b.y+arm/2)/h,arm/unit,gray);face("dd","▼",b.cx()/w,(b.y+b.h-arm/2)/h,arm/unit,gray);
                 face("dl","◀",(b.x+arm/2)/w,b.cy()/h,arm/unit,gray);face("dr","▶",(b.x+b.w-arm/2)/w,b.cy()/h,arm/unit,gray);
             } else {
-                float dcx=left+46*unit,dcy=.48f*h,step=32*unit; // 933 D-pad centre
+                float dcx=left+46*unit,dcy=.51f*h,step=32*unit;
                 face("du","▲",dcx/w,(dcy-step)/h,28,gray);
                 face("dd","▼",dcx/w,(dcy+step)/h,28,gray);
                 face("dl","◀",(dcx-step)/w,dcy/h,28,gray);
                 face("dr","▶",(dcx+step)/w,dcy/h,28,gray);
             }
-            add("start","Start",.54,.925,54,22);add("settings","Settings",.43,.925,58,22);
+            add("start","Start",.54,.91,66,28);add("settings","Settings",.42,.91,72,28);
             if(style==2||style==3||(style==1&&(state&32))) {
                 auto start=find("start"),settings=find("settings");
                 float gap=start&&settings?std::max(8*unit,start->bounds.x-(settings->bounds.x+settings->bounds.w)):8*unit;
@@ -185,59 +125,6 @@ struct Layout {
             }
             add("move","Move",style==3?(left+75*unit)/w:.15f,style==3?(h-bottom-75*unit)/h:.80f,style==3?150:132,style==3?150:132,gray,0);
             if(style!=1||editing||(state&16)) add("look","Look",style==3?.62f:.59f,style==3?.62f:.69f,style==3?150:120,style==3?150:120,gray,1);
-        }
-        if(custom!=nullptr&&(shown||editing)) {
-            for(const auto& c:*custom) {
-                if(c.key=="eye") continue; // guaranteed below, exactly once
-                // Override by key: an inherited host control is replaced.
-                controls.erase(std::remove_if(controls.begin(),controls.end(),
-                    [&](const Control& existing){return existing.key==c.key;}),controls.end());
-                addCustom(c);
-            }
-            // A mod layout can never trap the player: settings + eye exist
-            // even when the definition omitted them.
-            if(customOnly&&!find("settings")) add("settings","Settings",.43,.925,58,22);
-            // Utility controls form one contiguous bottom bar (933 preset4gc3):
-            // segment clamps 40..52 units to the free row between the move
-            // stick and the nearest right-side button overlapping the bar row,
-            // centred in that gap. Definition x only sets order; a saved
-            // editor centre wins, a saved scale scales its segment.
-            {
-                std::vector<Control*> bar;
-                for(auto& c:controls) if(c.utility) bar.push_back(&c);
-                if(bar.size()>=2) {
-                    float barTop=bar[0]->bounds.y,barBottom=bar[0]->bounds.y+bar[0]->bounds.h;
-                    bool oneRow=true;
-                    for(auto* c:bar) {
-                        if(std::abs(c->bounds.cy()-bar[0]->bounds.cy())>c->bounds.h) oneRow=false;
-                        barTop=std::min(barTop,c->bounds.y);
-                        barBottom=std::max(barBottom,c->bounds.y+c->bounds.h);
-                    }
-                    float gapLeft=left,gapRight=w-right;
-                    if(auto* move=find("move")) gapLeft=std::max(gapLeft,move->bounds.x+move->bounds.w+8*unit);
-                    for(auto& c:controls) {
-                        if(c.utility||c.stick>=0||c.key=="eye") continue;
-                        if(c.bounds.y+c.bounds.h>barTop&&c.bounds.y<barBottom&&c.bounds.cx()>w/2)
-                            gapRight=std::min(gapRight,c.bounds.x-8*unit);
-                    }
-                    if(oneRow&&gapRight>gapLeft) {
-                        float segment=std::clamp((gapRight-gapLeft)/(float)bar.size()/unit,40.f,52.f);
-                        float barCx=(gapLeft+gapRight)/2;
-                        for(size_t i=0;i<bar.size();i++) {
-                            auto placed=placement.positions.find(bar[i]->key);
-                            float bw=segment*unit*(placed==placement.positions.end()?1:placed->second[2]);
-                            float cx=placed==placement.positions.end()
-                                ?barCx+((float)i-((float)bar.size()-1)/2)*segment*unit:bar[i]->bounds.cx();
-                            bar[i]->bounds.x=cx-bw/2;bar[i]->bounds.w=bw;bar[i]->cx=cx;
-                        }
-                    }
-                }
-            }
-        }
-        if(custom!=nullptr) {
-            const CustomControl* eye=nullptr;
-            for(const auto& c:*custom) if(c.key=="eye") eye=&c;
-            if(eye) { addCustom(*eye); return; }
         }
         face("eye","◉",style==3?(w-right-15*unit)/w:.95f,style==3?(h-bottom-15*unit)/h:.92f,style==3?30:28,gray);
     }

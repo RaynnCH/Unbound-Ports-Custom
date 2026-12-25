@@ -43,12 +43,6 @@ extern "C" {
 #include "soh/ModApi/Labels/ModLabels.h"
 #include "soh/ModApi/Network/ModNetwork.h"
 #include "soh/ModApi/ModGamepad/ModGamepad.h"
-#include "soh/ModApi/Resolution/Resolution.h"
-#include "soh/ModApi/OcarinaInput/OcarinaInput.h"
-#include "soh/ModApi/Overlay/ModOverlay.h"
-#include "soh/ModApi/Languages/ModLanguages.h"
-#include "soh/ModApi/Touch/ModTouch.h"
-#include "soh/ModApi/Pause/ModPause.h"
 
 #ifdef _WIN32
 #define SOH_MOD_EXPORT __declspec(dllexport)
@@ -250,60 +244,6 @@ typedef struct {
     bool (*IsGamepadConnected)(uint8_t port);
     uint32_t (*GetGamepadButtons)(uint8_t port);
     bool (*GetGamepadStick)(uint8_t port, uint8_t stick, float* x, float* y);
-    // Dynamic internal resolution: read the host state, then claim a scale
-    // (highest priority wins, never above the player's configured scale).
-    // The host applies/restores it; see ModApi/Resolution/Resolution.h.
-    bool (*GetResolutionState)(SOHResolutionState* state);
-    bool (*RequestResolutionScale)(const char* owner, int32_t priority, float scale);
-    void (*ReleaseResolutionScale)(const char* owner);
-    // The physical control bound to a button mask on port 1, named for the
-    // SOH_BINDING_FAMILY_* family (gamepad, then touch slot, then key/mouse);
-    // false when nothing is bound. GetBindingConflicts lists the other masks
-    // sharing one of its physical controls.
-    bool (*GetBindingLabel)(uint32_t buttonMask, int32_t family, char* out, uint32_t capacity);
-    uint32_t (*GetBindingConflicts)(uint32_t buttonMask, uint32_t* conflicts, uint32_t capacity);
-    // Per-frame overlay draw + pointer + contextual Back/OK (ModOverlay.h);
-    // QueueButtonPress injects one frame of pad buttons for OK/Back chrome.
-    bool (*RegisterOverlay)(const SOHModOverlay* overlay);
-    void (*QueueButtonPress)(uint32_t buttonMask);
-    // Append-only: new members go at the end, guarded by SOH_MOD_API_HAS.
-    // RegisterLanguage adds a selectable language (Settings > General >
-    // Language) backed by a message table in the mod's archive, with
-    // per-id fallback to its base language. GetSelectedLanguageKey
-    // returns "eng"/"ger"/"fra"/"jpn" or a registered language's key.
-    bool (*RegisterLanguage)(const SOHModLanguage* language);
-    const char* (*GetSelectedLanguageKey)(void);
-    // Generic touch styles/actions: the host renders, edits and persists a
-    // mod-defined layout; utility controls dispatch to mod callbacks on the
-    // game thread. See ModApi/Touch/ModTouch.h and mod-sdk/docs/TOUCH.md.
-    bool (*RegisterTouchAction)(const SOHModTouchActionDef* action);
-    bool (*RegisterTouchStyle)(const SOHModTouchStyle* style);
-    // Pause replacement + services (ModApi/Pause/ModPause.h): one mod owns the
-    // interactive pause update/draw; the host keeps open/close/save/game-over,
-    // vanilla page content, equip commits and save-prompt transitions.
-    bool (*RegisterPauseReplacement)(const SOHModPauseReplacement* replacement);
-    bool (*PauseSetPage)(PlayState* play, int32_t page);
-    int32_t (*PauseGetPage)(PlayState* play);
-    void (*PauseClose)(PlayState* play);
-    bool (*PauseRequestSavePrompt)(PlayState* play);
-    void (*PauseSetHudOffset)(int16_t dy, uint32_t hideMask);
-    bool (*PauseDrawVanillaPage)(PlayState* play, int32_t page);
-    bool (*PauseDrawVanillaMapPage)(PlayState* play, float scale, float transX, float transY,
-                                    SOHModPauseMapPinFunc drawPins, void* userData);
-    bool (*PauseDrawInfoPanel)(PlayState* play);
-    bool (*PauseEquipItem)(PlayState* play, uint8_t button, uint16_t item, uint16_t slot);
-    bool (*PauseEquipEquipment)(PlayState* play, int16_t slot);
-    bool (*PauseGetSavePromptState)(PlayState* play, SOHSavePromptState* state);
-    bool (*PauseSavePromptConfirm)(PlayState* play, int32_t choiceIndex);
-    // Like RegisterMenuSidebar, but a newly created section tab is inserted
-    // next to anchorSection (after it when after is true) instead of being
-    // appended after the built-in tabs. Falls back to append when the anchor
-    // section does not exist.
-    bool (*RegisterMenuSidebarAt)(const char* section, const char* sidebar, const char* selectionCvar,
-                                  uint8_t columns, const char* anchorSection, bool after);
-    // Toggle the host settings menu (the same menu Esc opens), e.g. from a
-    // pause replacement's Settings entry. False when no menu exists yet.
-    bool (*ToggleHostMenu)(void);
 } SOHModApi;
 
 #define SOH_REGISTER_HOOK_FOR_ID(api, name, id, callback) \

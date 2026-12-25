@@ -12,7 +12,7 @@ final class TouchLayout {
     float[] get(String key) { return controls.get(key); }
     boolean isVisible(String key) { return !hidden.contains(key); }
     void setVisible(String key, boolean visible) {
-        if (!key.matches("[a-z0-9_]{1,24}") || key.equals("eye") || key.equals("settings")) return;
+        if (!key.matches("[a-z]{1,16}") || key.equals("eye") || key.equals("settings")) return;
         if (visible) hidden.remove(key); else hidden.add(key);
     }
     boolean isDpadVisible() { return isVisible("du") || isVisible("dd") || isVisible("dl") || isVisible("dr"); }
@@ -43,7 +43,7 @@ final class TouchLayout {
     }
     TouchLayout copy() { return decode(encode()); }
     void set(String key, float x, float y, float scale) {
-        if (!key.matches("[a-z0-9_]{1,24}") || !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(scale)) return;
+        if (!key.matches("[a-z]{1,16}") || !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(scale)) return;
         controls.put(key, new float[]{Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y)),
                 Math.max(.5f, Math.min(2, scale))});
     }

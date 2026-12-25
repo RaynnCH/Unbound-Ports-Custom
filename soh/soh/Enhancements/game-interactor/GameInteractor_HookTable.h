@@ -71,18 +71,6 @@ DEFINE_HOOK(OnBgCheckLineTest, (CollisionContext * colCtx, Vec3f* posA, Vec3f* p
 DEFINE_HOOK(OnBgCheckResolveWallFlags, (CollisionContext * colCtx, CollisionPoly* poly, int32_t bgId, uint32_t* flags));
 DEFINE_HOOK(OnActorResolveBgCheckFlags, (Actor * actor, int32_t* flags));
 DEFINE_HOOK(OnCameraResolveView, (Camera * camera, Vec3f* eye, Vec3f* at, Vec3f* up));
-// At the top of Camera_Parallel1: set *useFreeCamera to drive the free camera
-// for this frame with a shoulder offset (in player heights), distance scale,
-// FOV and transition speed. Defaults: false, 0, 1, 65, 25.
-DEFINE_HOOK(OnCameraResolveFreeAim,
-            (Camera * camera, bool* useFreeCamera, float* shoulder, float* distScale, float* fov,
-             float* transitionSpeed));
-// After the vanilla stick/gyro/touch aim math: subscribers may rewrite the
-// player's focus/upper-limb rotation and adjust *aimYaw before it is returned.
-DEFINE_HOOK(OnPlayerResolveAimDirection, (PlayState * play, Player* player, int16_t* aimYaw));
-// After each rendered (presented) frame, with its measured duration. Unlike
-// OnGameFrameUpdate this follows the interpolation/presentation rate.
-DEFINE_HOOK(OnRenderFrameUpdate, (float frameTimeSeconds));
 DEFINE_HOOK(OnSetDoAction, (uint16_t action));
 DEFINE_HOOK(OnPlayerSfx, (u16 sfxId));
 DEFINE_HOOK(OnOcarinaSongAction, ());
@@ -149,10 +137,6 @@ DEFINE_HOOK(OnKaleidoItemEquip, (PlayState * play, uint8_t button, uint16_t item
 DEFINE_HOOK(OnKaleidoInput, (PlayState * play, Input* input, bool* handled));
 DEFINE_HOOK(OnKaleidoResolveName, (PlayState * play, uint16_t item, const char** namePath));
 DEFINE_HOOK(OnKaleidoDebugEditor, (PlayState * play, bool* handled));
-// Better Save prompt input, before the choice is read: phase 0 = "save?" question,
-// phase 1 = continue question. Rewrite *choiceIndex (e.g. B = No / Continue);
-// the advance button that was pressed still confirms the rewritten choice.
-DEFINE_HOOK(OnSavePromptInput, (PlayState * play, int32_t phase, Input* input, int32_t* choiceIndex));
 
 DEFINE_HOOK(OnPresentFileSelect, ());
 DEFINE_HOOK(OnUpdateFileSelectSelection, (uint16_t optionIndex));
@@ -194,12 +178,3 @@ DEFINE_HOOK(OnRandoEntranceDiscovered, (u16 entranceIndex, u8 isReversedEntrance
 DEFINE_HOOK(OnRandoHintRevealed, (RandomizerHint hintKey));
 // A subscriber offering N trap types adds N to *candidateCount and sets *effect with probability N / *candidateCount.
 DEFINE_HOOK(OnTrapRoll, (uint32_t * candidateCount, void (**effect)(void)));
-
-// Alternative ocarina input (microphone, MIDI, ...); contract in
-// soh/ModApi/OcarinaInput/OcarinaInput.h. Primitive arguments only: this
-// table is included inside class and function bodies.
-DEFINE_HOOK(OnOcarinaResolveInput,
-            (PlayState * play, int8_t controllerNote, int8_t* note, bool* practice, bool* muteEcho, bool* lenient));
-DEFINE_HOOK(OnOcarinaResolveSongMatch, (PlayState * play, const uint8_t* notes, uint8_t count,
-                                        uint16_t availableSongFlags, uint8_t firstSong, uint8_t lastSong,
-                                        int8_t* songIndex));

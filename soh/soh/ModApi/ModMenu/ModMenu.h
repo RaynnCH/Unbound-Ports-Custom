@@ -17,9 +17,6 @@ typedef enum {
     SOH_MOD_MENU_TEXT,
     SOH_MOD_MENU_CUSTOM,
     SOH_MOD_MENU_COMBOBOX,
-    // Group heading (host separator-with-text, like built-in menus use).
-    // Appended: older mods never send it, older hosts reject it as unknown.
-    SOH_MOD_MENU_SEPARATOR_TEXT,
 } SOHModMenuWidgetType;
 
 typedef void (*SOHModMenuCallback)(void);
@@ -51,8 +48,6 @@ typedef struct {
 bool ModMenu_RegisterWidget(const SOHModMenuWidget* widget);
 bool ModMenu_RegisterSidebar(const char* section, const char* sidebar, const char* selectionCvar, uint8_t columns);
 bool ModMenu_RegisterWidgetAt(const SOHModMenuWidget* widget, const char* anchor, bool after);
-bool ModMenu_RegisterSidebarAt(const char* section, const char* sidebar, const char* selectionCvar, uint8_t columns,
-                               const char* anchorSection, bool after);
 bool ModUI_BeginTab(const char* label);
 void ModUI_EndTab(void);
 bool ModUI_BeginSection(const char* label);
