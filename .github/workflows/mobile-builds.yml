@@ -47,11 +47,19 @@ jobs:
           python3 tests/controller_hud/dual_screen_renderer.py --scratch "$RUNNER_TEMP/dual-renderer"
           python3 tests/renderer_model_references/run.py --scratch "$RUNNER_TEMP/model-references"
           python3 tests/controller_hud/dual_screen_input.py --scratch "$RUNNER_TEMP/dual-input"
+      # Fast build: soh.o2r only changes when the asset sources change.
+      - uses: actions/cache@v4
+        id: support-cache
+        with:
+          path: build-host-tools/soh/soh.o2r
+          key: unbound-support-${{ hashFiles('soh/assets/**', 'torch/**', 'CMakeLists.txt', 'soh/CMakeLists.txt') }}
       - name: Install host dependencies
+        if: steps.support-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y $(cat .github/ci/apt-deps.txt)
       - name: Generate ROM-free support archive
+        if: steps.support-cache.outputs.cache-hit != 'true'
         run: |
           cmake -S . -B build-host-tools -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-host-tools --target GenerateSohOtr --parallel 4
@@ -70,6 +78,10 @@ jobs:
       CCACHE_DIR: /tmp/unbound-ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_NOHASHDIR: 'true'
+      # The NDK is pinned: identify the compiler by version so a runner image refresh keeps the cache.
+      CCACHE_COMPILERCHECK: string:ndk-26.0.10792818
+      CCACHE_COMPRESS: 'true'
+      CCACHE_MAXSIZE: 5G
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,10 +106,18 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" "cmake;3.31.5" "platforms;android-31" "build-tools;35.0.0"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > Android/local.properties
+      - uses: actions/cache@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
+        with:
+          path: ${{ runner.temp }}/unbound-shaderc
+          key: unbound-shaderc-ndk26-${{ hashFiles('scripts/build-android-shaderc.sh') }}
       - name: Build Android Vulkan shader compiler
         if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
         run: |
-          shaderc=$(bash scripts/build-android-shaderc.sh "$ANDROID_HOME/ndk/26.0.10792818" "$RUNNER_TEMP/unbound-shaderc")
+          shaderc="$RUNNER_TEMP/unbound-shaderc/libs/c++_shared/arm64-v8a/libshaderc.a"
+          if [ ! -s "$shaderc" ]; then
+            shaderc=$(bash scripts/build-android-shaderc.sh "$ANDROID_HOME/ndk/26.0.10792818" "$RUNNER_TEMP/unbound-shaderc")
+          fi
           echo "UNBOUND_VULKAN_SHADERC=$shaderc" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v4
         with:
@@ -119,7 +139,7 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
       - name: Build update-compatible ARM64 APK
         working-directory: Android
-        run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=2
+        run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=4
       - name: Check identity, signing and privacy
         env:
           PRIVATE_VALUES: ${{ secrets.RELEASE_PRIVACY_VALUES }}
