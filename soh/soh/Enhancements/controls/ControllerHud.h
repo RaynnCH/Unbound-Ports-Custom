@@ -8,6 +8,7 @@ struct PlayState;
 int ControllerHud_IsActive(void);
 const char* ControllerHud_SlotLabel(int slot);
 int ControllerHud_DpadEquipsEnabled(void);
+int ControllerHud_ThemedStyle(void);
 int ControllerHud_RestorationUtilities(void);
 int ControllerHud_CompactMagicBar(void);
 int ControllerHud_OcarinaSlot(void);

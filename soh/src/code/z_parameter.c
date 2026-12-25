@@ -33,10 +33,85 @@
 
 #include "message_data_static.h"
 #include <libultraship/bridge/consolevariablebridge.h>
+
+// Tabbed pause menu: moves the HUD down from the top (B/Start/A buttons, C arrows) to sit below the tab bar.
+// Adjust TABBED_PAUSE_HUD_OFFSET_Y (screen units, 320x240) for more or less room.
+#define TABBED_PAUSE_HUD_OFFSET_Y 8
+
+static s16 Interface_GetTabbedPauseHudOffsetY(PlayState* play) {
+    if (CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) == 0) {
+        return 0;
+    }
+    s32 state = play->pauseCtx.state;
+    if (state == 4 || state == 5 || state == 6 || state == 0x12) {
+        return TABBED_PAUSE_HUD_OFFSET_Y;
+    }
+    return 0;
+}
+
+// Tabbed pause menu: rupees are now drawn at the top right, on the tab bar (z_kaleido_scope_PAL.c).
+// This only happens if there is space beside the R tab (wide screen); in 4:3 the original counter stays below.
+// Keep TABBED_PAUSE_RUPEE_TABS_END_X and TABBED_PAUSE_RUPEE_MIN_ROOM equal to those in z_kaleido_scope_PAL.c.
+#define TABBED_PAUSE_RUPEE_TABS_END_X 294
+#define TABBED_PAUSE_RUPEE_MIN_ROOM 79
+
+static bool Interface_HideRupeesForTabbedPause(PlayState* play) {
+    if (CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) == 0) {
+        return false;
+    }
+    s32 state = play->pauseCtx.state;
+    if (!(state == 4 || state == 5 || state == 6 || state == 0x12)) {
+        return false;
+    }
+    if (play->pauseCtx.pageIndex > PAUSE_EQUIP) {
+        return false;
+    }
+    return (OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH) - TABBED_PAUSE_RUPEE_TABS_END_X) >=
+           TABBED_PAUSE_RUPEE_MIN_ROOM;
+}
+// Tabbed pause menu, Collection tab: hides the C buttons (circles, empty arrows, icons and ammo) only on this tab, so
+// they do not cover the items. The function is in z_kaleido_scope_PAL.c (knows which page will be final during the opening).
+extern bool KaleidoScope_IsQuestTabShown(PauseContext* pauseCtx);
+
+static bool Interface_HideCButtonsForQuestTab(PlayState* play) {
+    return KaleidoScope_IsQuestTabShown(&play->pauseCtx);
+}
+
+// Tabbed pause menu, Map tab: hides the whole HUD (hearts, magic, B/Start/A/C buttons with icons and labels).
+// The function is in z_kaleido_scope_PAL.c (knows which page will be final during the opening).
+extern bool KaleidoScope_IsMapTabShown(PauseContext* pauseCtx);
+
+static bool Interface_HideHudForMapTab(PlayState* play) {
+    return KaleidoScope_IsMapTabShown(&play->pauseCtx);
+}
+
 extern MessageTableEntry* sNesMessageEntryTablePtr;
 extern MessageTableEntry* sGerMessageEntryTablePtr;
 extern MessageTableEntry* sFraMessageEntryTablePtr;
 extern MessageTableEntry* sJpnMessageEntryTablePtr;
+extern u8 BombArrows_IsButtonBombArrow(s16 button);
+extern s16 BombArrows_GetEffectiveAmmo(void);
+extern s16 BombArrows_GetEffectiveMaxAmmo(void);
+
+// Remake controls (SoH): defined in z_play.c; 1 while the item carousel freezes the world
+extern s32 gRemakeCarouselFrozen;
+// Remake controls (SoH): defined in RemakeControls.cpp
+int RemakeControls_HideOriginalCButtons(void);
+void RemakeControls_SetCornerHidden(int hidden);
+int RemakeControls_IsEnabled(void);
+int RemakeControls_DpadEquipsActive(void);
+int HudRemake_HideAB(void);
+int HudRemake_MinimapAlways(void);
+int HudRemake_ShowContextPrompt(int action);
+void RemakeControls_SetNaviIcon(int x, int y, int alpha, int lit);
+// HUD button style (RemakeControlsOverlay.cpp)
+int RemakeHud_Style(void);
+int RemakeHud_IconsActive(void);
+int RemakeHud_ButtonColor(int which, unsigned char* rgb);
+void RemakeHud_SetB(int cx, int cy, int radius, int alpha);
+void RemakeHud_SetA(int cx, int cy, int radius, int alpha);
+void RemakeHud_SetC(int slot, int cx, int cy, int radius, int alpha);
+void RemakeHud_SetStart(int cx, int cy, int radius, int alpha);
 extern u8 BombArrows_IsButtonBombArrow(s16 button);
 extern s16 BombArrows_GetEffectiveAmmo(void);
 extern s16 BombArrows_GetEffectiveMaxAmmo(void);
@@ -3381,7 +3456,8 @@ void Interface_UpdateMagicBar(PlayState* play) {
                 (play->gameOverCtx.state == GAMEOVER_INACTIVE) && (play->transitionTrigger == TRANS_TRIGGER_OFF) &&
                 (play->transitionMode == TRANS_MODE_OFF) && !Play_InCsMode(play)) {
                 bool hasLens = false;
-                for (int buttonIndex = 1; buttonIndex < ((ControllerHud_DpadEquipsEnabled() != 0)
+                for (int buttonIndex = 1; buttonIndex < (((RemakeControls_DpadEquipsActive() != 0) ||
+                                                 (ControllerHud_DpadEquipsEnabled() != 0))
                                                              ? ARRAY_COUNT(gSaveContext.equips.buttonItems)
                                                              : 4);
                      buttonIndex++) {
@@ -3896,6 +3972,9 @@ void Interface_DrawActionLabel(GraphicsContext* gfxCtx, void* texture) {
 }
 
 void Interface_DrawItemButtons(PlayState* play) {
+    s16 pauseHudOffsetY = Interface_GetTabbedPauseHudOffsetY(play);
+    bool hideCButtons = Interface_HideCButtonsForQuestTab(play) ||
+                        (RemakeControls_HideOriginalCButtons() && !ControllerHud_IsActive()); // Remake controls: the original C buttons are not drawn (unless a Controller HUD style replaces them)
     static void* cUpLabelTextures[] = { gNaviCUpENGTex, gNaviCUpENGTex, gNaviCUpENGTex, gNaviCUpJPTex };
     static s16 startButtonLeftPos[] = { 132, 130, 130, 132 };
     InterfaceContext* interfaceCtx = &play->interfaceCtx;
@@ -3911,6 +3990,12 @@ void Interface_DrawItemButtons(PlayState* play) {
         bButtonColor = CVarGetColor24(CVAR_COSMETIC("HUD.BButton.Value"), bButtonColor);
     } else if (CVarGetInteger(CVAR_COSMETIC("DefaultColorScheme"), COLORSCHEME_N64) == COLORSCHEME_GAMECUBE) {
         bButtonColor = (Color_RGB8){ 255, 30, 30 };
+    }
+    if (RemakeHud_Style() != 0 && !CVarGetInteger(CVAR_COSMETIC("HUD.BButton.Changed"), 0)) {
+        unsigned char styleRgb[3];
+        if (RemakeHud_ButtonColor(0, styleRgb)) {
+            bButtonColor = (Color_RGB8){ styleRgb[0], styleRgb[1], styleRgb[2] };
+        }
     }
 
     Color_RGB8 cButtonsColor = { 255, 160, 0 };
@@ -3954,10 +4039,10 @@ void Interface_DrawItemButtons(PlayState* play) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.BButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_BtnB = Right_HUD_Margin;
         };
-        Y_Margins_BtnB = (Top_HUD_Margin * -1);
+        Y_Margins_BtnB = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_BtnB = 0;
-        Y_Margins_BtnB = 0;
+        Y_Margins_BtnB = 0 + pauseHudOffsetY;
     }
     s16 PosX_BtnB_ori = OTRGetRectDimensionFromRightEdge(R_ITEM_BTN_X(0) + X_Margins_BtnB);
     s16 PosY_BtnB_ori = R_ITEM_BTN_Y(0) + Y_Margins_BtnB;
@@ -3993,10 +4078,10 @@ void Interface_DrawItemButtons(PlayState* play) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.StartButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_StartBtn = Right_HUD_Margin;
         };
-        Y_Margins_StartBtn = Top_HUD_Margin * -1;
+        Y_Margins_StartBtn = Top_HUD_Margin * -1 + pauseHudOffsetY;
     } else {
         X_Margins_StartBtn = 0;
-        Y_Margins_StartBtn = 0;
+        Y_Margins_StartBtn = 0 + pauseHudOffsetY;
     }
     s16 StartBtn_Icon_H = 32;
     s16 StartBtn_Icon_W = 32;
@@ -4056,37 +4141,37 @@ void Interface_DrawItemButtons(PlayState* play) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CL = Right_HUD_Margin;
         };
-        Y_Margins_CL = (Top_HUD_Margin * -1);
+        Y_Margins_CL = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CL = 0;
-        Y_Margins_CL = 0;
+        Y_Margins_CL = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CR = Right_HUD_Margin;
         };
-        Y_Margins_CR = (Top_HUD_Margin * -1);
+        Y_Margins_CR = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CR = 0;
-        Y_Margins_CR = 0;
+        Y_Margins_CR = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CUpButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CUpButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CU = Right_HUD_Margin;
         };
-        Y_Margins_CU = (Top_HUD_Margin * -1);
+        Y_Margins_CU = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CU = 0;
-        Y_Margins_CU = 0;
+        Y_Margins_CU = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CD = Right_HUD_Margin;
         };
-        Y_Margins_CD = (Top_HUD_Margin * -1);
+        Y_Margins_CD = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CD = 0;
-        Y_Margins_CD = 0;
+        Y_Margins_CD = 0 + pauseHudOffsetY;
     }
     const s16 C_Left_BTN_Pos_ori[] = { C_LEFT_BUTTON_X + X_Margins_CL, C_LEFT_BUTTON_Y + Y_Margins_CL }; //(X,Y)
     const s16 C_Right_BTN_Pos_ori[] = { C_RIGHT_BUTTON_X + X_Margins_CR, C_RIGHT_BUTTON_Y + Y_Margins_CR };
@@ -4226,19 +4311,30 @@ void Interface_DrawItemButtons(PlayState* play) {
 
     OPEN_DISPS(play->state.gfxCtx);
 
-    // Skip original geometry: replacement HD textures may not honor zero primitive alpha.
     if (!ControllerHud_IsActive()) {
-        // B Button Color & Texture
-        // Also loads the Item Button Texture reused by other buttons afterwards
-        gDPPipeSync(OVERLAY_DISP++);
-        gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-        gDPSetPrimColor(OVERLAY_DISP++, 0, 0, bButtonColor.r, bButtonColor.g, bButtonColor.b,
-                        (TouchHud_IsActive() && !interfaceCtx->unk_1FA) || ControllerHud_IsActive() ? 0 : interfaceCtx->bAlpha);
-        gDPSetEnvColor(OVERLAY_DISP++, 0, 0, 0, 255);
+    // B Button Color & Texture
+    // Also loads the Item Button Texture reused by other buttons afterwards
+    gDPPipeSync(OVERLAY_DISP++);
+    gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor(OVERLAY_DISP++, 0, 0, bButtonColor.r, bButtonColor.g, bButtonColor.b,
+                    (TouchHud_IsActive() && !interfaceCtx->unk_1FA) || ControllerHud_IsActive() ||
+                            HudRemake_HideAB() || RemakeHud_IconsActive()
+                        ? 0
+                        : interfaceCtx->bAlpha);
+    gDPSetEnvColor(OVERLAY_DISP++, 0, 0, 0, 255);
 
-        OVERLAY_DISP = Gfx_TextureIA8(OVERLAY_DISP, gButtonBackgroundTex, BBtn_Size, BBtn_Size, PosX_BtnB, PosY_BtnB,
-                                      BBtnScaled, BBtnScaled, BBtn_factor, BBtn_factor);
+    OVERLAY_DISP = Gfx_TextureIA8(OVERLAY_DISP, gButtonBackgroundTex, BBtn_Size, BBtn_Size, PosX_BtnB, PosY_BtnB,
+                                  BBtnScaled, BBtnScaled, BBtn_factor, BBtn_factor);
+    // HUD button style: where the B (attack) circle is, so the overlay can draw the controller symbol on it
+    if (RemakeHud_IconsActive() && PosX_BtnB > -1000) {
+        RemakeHud_SetB(PosX_BtnB + BBtnScaled / 2, PosY_BtnB + BBtnScaled / 2, BBtnScaled / 2,
+                       (TouchHud_IsActive() && !interfaceCtx->unk_1FA) || ControllerHud_IsActive() ||
+                               HudRemake_HideAB()
+                           ? 0
+                           : interfaceCtx->bAlpha);
+    }
 
+    if (!hideCButtons) {
         // C-Left Button Color & Texture
         gDPPipeSync(OVERLAY_DISP++);
         gDPSetPrimColor(OVERLAY_DISP++, 0, 0, cLeftButtonColor.r, cLeftButtonColor.g, cLeftButtonColor.b,
@@ -4263,7 +4359,16 @@ void Interface_DrawItemButtons(PlayState* play) {
                                 (C_Right_BTN_Pos[0] + R_ITEM_BTN_WIDTH(3)) << 2,
                                 (C_Right_BTN_Pos[1] + R_ITEM_BTN_WIDTH(3)) << 2, G_TX_RENDERTILE, 0, 0,
                                 R_ITEM_BTN_DD(3) << 1, R_ITEM_BTN_DD(3) << 1);
+    }
 
+    if (RemakeHud_IconsActive() && !hideCButtons && !TouchHud_IsActive() && !ControllerHud_IsActive()) {
+        RemakeHud_SetC(0, C_Left_BTN_Pos[0] + CLeftScaled / 2, C_Left_BTN_Pos[1] + CLeftScaled / 2, CLeftScaled / 2,
+                       interfaceCtx->cLeftAlpha);
+        RemakeHud_SetC(1, C_Down_BTN_Pos[0] + CDownScaled / 2, C_Down_BTN_Pos[1] + CDownScaled / 2, CDownScaled / 2,
+                       interfaceCtx->cDownAlpha);
+        RemakeHud_SetC(2, C_Right_BTN_Pos[0] + CRightScaled / 2, C_Right_BTN_Pos[1] + CRightScaled / 2,
+                       CRightScaled / 2, interfaceCtx->cRightAlpha);
+    }
     }
 
     if ((pauseCtx->state < 8) || (pauseCtx->state >= 18)) {
@@ -4276,6 +4381,10 @@ void Interface_DrawItemButtons(PlayState* play) {
             gSPWideTextureRectangle(OVERLAY_DISP++, PosX_StartBtn << 2, PosY_StartBtn << 2,
                                     (PosX_StartBtn + StartBTN_W_Scaled) << 2, (PosY_StartBtn + StartBTN_H_Scaled) << 2,
                                     G_TX_RENDERTILE, 0, 0, StartBTN_W_factor, StartBTN_H_factor);
+            if (RemakeHud_IconsActive() && PosX_StartBtn > -1000) {
+                RemakeHud_SetStart(PosX_StartBtn + StartBTN_W_Scaled / 2, PosY_StartBtn + StartBTN_H_Scaled / 2,
+                                   StartBTN_W_Scaled / 2, interfaceCtx->startAlpha);
+            }
             gDPPipeSync(OVERLAY_DISP++);
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->startAlpha);
             gDPSetEnvColor(OVERLAY_DISP++, 0, 0, 0, 0);
@@ -4306,20 +4415,7 @@ void Interface_DrawItemButtons(PlayState* play) {
 
     if (!TouchHud_ItemHidden(8) && interfaceCtx->naviCalling && (play->pauseCtx.state == 0) && (play->pauseCtx.debugState == 0) &&
         (play->csCtx.state == CS_STATE_IDLE)) {
-        if (!sCUpInvisible) {
-            // C-Up Button Texture, Color & Label (Navi Text)
-            gDPPipeSync(OVERLAY_DISP++);
-
-            if ((gSaveContext.hudVisibilityMode == 1) || (gSaveContext.hudVisibilityMode == 2) ||
-                (gSaveContext.hudVisibilityMode == 5)) {
-                temp = 0;
-            } else if ((player->stateFlags1 & PLAYER_STATE1_CLIMBING_LADDER) ||
-                       (Player_GetEnvironmentalHazard(play) == 4) || (player->stateFlags2 & PLAYER_STATE2_CRAWLING)) {
-                temp = 70;
-            } else {
-                temp = interfaceCtx->healthAlpha;
-            }
-
+        if (!sCUpInvisible && (!RemakeControls_IsEnabled() || ControllerHud_IsActive())) {
             if (!ControllerHud_DrawNavi(play, temp, cUpLabelTextures[gSaveContext.language])) {
                 s16 naviX = C_Up_BTN_Pos[0] - LabelX_Navi;
                 s16 naviY = C_Up_BTN_Pos[1] + LabelY_Navi;
@@ -4337,7 +4433,7 @@ void Interface_DrawItemButtons(PlayState* play) {
                     temp = (s16)(temp * CLAMP(CVarGetFloat(CVAR_SETTING("TouchControls.Opacity"), .55f), .15f, 1.f));
                 }
 
-                gDPSetPrimColor(OVERLAY_DISP++, 0, 0, cUpButtonColor.r, cUpButtonColor.g, cUpButtonColor.b,
+                                gDPSetPrimColor(OVERLAY_DISP++, 0, 0, cUpButtonColor.r, cUpButtonColor.g, cUpButtonColor.b,
                                touchNavi ? 0 : temp);
                 gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
                 OVERLAY_DISP = Gfx_TextureIA8(OVERLAY_DISP, gButtonBackgroundTex, 32, 32,
@@ -4368,7 +4464,7 @@ void Interface_DrawItemButtons(PlayState* play) {
     gDPPipeSync(OVERLAY_DISP++);
 
     // Empty C Button Arrows
-    for (temp = 1; temp < 4; temp++) {
+    for (temp = 1; temp < 4 && !hideCButtons; temp++) {
         if (!TouchHud_IsActive() && !ControllerHud_IsActive() && gSaveContext.equips.buttonItems[temp] > 0xF0) {
             s16 X_Margins_CL;
             s16 X_Margins_CR;
@@ -4380,28 +4476,28 @@ void Interface_DrawItemButtons(PlayState* play) {
                 if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.PosType"), 0) == ORIGINAL_LOCATION) {
                     X_Margins_CL = Right_HUD_Margin;
                 };
-                Y_Margins_CL = (Top_HUD_Margin * -1);
+                Y_Margins_CL = (Top_HUD_Margin * -1) + pauseHudOffsetY;
             } else {
                 X_Margins_CL = 0;
-                Y_Margins_CL = 0;
+                Y_Margins_CL = 0 + pauseHudOffsetY;
             }
             if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.UseMargins"), 0) != 0) {
                 if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.PosType"), 0) == ORIGINAL_LOCATION) {
                     X_Margins_CR = Right_HUD_Margin;
                 };
-                Y_Margins_CR = (Top_HUD_Margin * -1);
+                Y_Margins_CR = (Top_HUD_Margin * -1) + pauseHudOffsetY;
             } else {
                 X_Margins_CR = 0;
-                Y_Margins_CR = 0;
+                Y_Margins_CR = 0 + pauseHudOffsetY;
             }
             if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.UseMargins"), 0) != 0) {
                 if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.PosType"), 0) == ORIGINAL_LOCATION) {
                     X_Margins_CD = Right_HUD_Margin;
                 };
-                Y_Margins_CD = (Top_HUD_Margin * -1);
+                Y_Margins_CD = (Top_HUD_Margin * -1) + pauseHudOffsetY;
             } else {
                 X_Margins_CD = 0;
-                Y_Margins_CD = 0;
+                Y_Margins_CD = 0 + pauseHudOffsetY;
             }
             const s16 ItemIconWidthFactor[3][2] = {
                 { CLeftScaled, CLeft_factor },
@@ -4541,6 +4637,7 @@ const char* Interface_ResolveButtonIconPath(PlayState* play, u8 button) {
 void Interface_DrawItemIconTexture(PlayState* play, void* texture, s16 button) {
     if (ControllerHud_ItemHidden(button)) return;
     if (TouchHud_ItemHidden(button)) return;
+    s16 pauseHudOffsetY = Interface_GetTabbedPauseHudOffsetY(play);
     OPEN_DISPS(play->state.gfxCtx);
     GraphicsContext* gfxCtx = play->state.gfxCtx;
     InterfaceContext* interfaceCtx = &play->interfaceCtx;
@@ -4559,46 +4656,46 @@ void Interface_DrawItemIconTexture(PlayState* play, void* texture, s16 button) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.BButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_BtnB = Right_HUD_Margin;
         };
-        Y_Margins_BtnB = (Top_HUD_Margin * -1);
+        Y_Margins_BtnB = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_BtnB = 0;
-        Y_Margins_BtnB = 0;
+        Y_Margins_BtnB = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CL = Right_HUD_Margin;
         };
-        Y_Margins_CL = (Top_HUD_Margin * -1);
+        Y_Margins_CL = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CL = 0;
-        Y_Margins_CL = 0;
+        Y_Margins_CL = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CR = Right_HUD_Margin;
         };
-        Y_Margins_CR = (Top_HUD_Margin * -1);
+        Y_Margins_CR = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CR = 0;
-        Y_Margins_CR = 0;
+        Y_Margins_CR = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CD = Right_HUD_Margin;
         };
-        Y_Margins_CD = (Top_HUD_Margin * -1);
+        Y_Margins_CD = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CD = 0;
-        Y_Margins_CD = 0;
+        Y_Margins_CD = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_DPad_Items = Right_HUD_Margin;
         };
-        Y_Margins_DPad_Items = (Top_HUD_Margin * -1);
+        Y_Margins_DPad_Items = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_DPad_Items = 0;
-        Y_Margins_DPad_Items = 0;
+        Y_Margins_DPad_Items = 0 + pauseHudOffsetY;
     }
     const s16 ItemIconPos_ori[8][2] = { { B_BUTTON_X + X_Margins_BtnB, B_BUTTON_Y + Y_Margins_BtnB },
                                         { C_LEFT_BUTTON_X + X_Margins_CL, C_LEFT_BUTTON_Y + Y_Margins_CL },
@@ -4841,6 +4938,7 @@ void Interface_DrawAmmoCount(PlayState* play, s16 button, s16 alpha) {
     if (ControllerHud_IsActive() && button == ControllerHud_OcarinaSlot()) return;
     if (ControllerHud_ItemHidden(button)) return;
     if (TouchHud_ItemHidden(button)) return;
+    s16 pauseHudOffsetY = Interface_GetTabbedPauseHudOffsetY(play);
     s16 i;
     s16 ammo;
     s16 X_Margins_CL;
@@ -4857,46 +4955,46 @@ void Interface_DrawAmmoCount(PlayState* play, s16 button, s16 alpha) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.BButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_BtnB = Right_HUD_Margin;
         };
-        Y_Margins_BtnB = (Top_HUD_Margin * -1);
+        Y_Margins_BtnB = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_BtnB = 0;
-        Y_Margins_BtnB = 0;
+        Y_Margins_BtnB = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CLeftButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CL = Right_HUD_Margin;
         };
-        Y_Margins_CL = (Top_HUD_Margin * -1);
+        Y_Margins_CL = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CL = 0;
-        Y_Margins_CL = 0;
+        Y_Margins_CL = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CRightButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CR = Right_HUD_Margin;
         };
-        Y_Margins_CR = (Top_HUD_Margin * -1);
+        Y_Margins_CR = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CR = 0;
-        Y_Margins_CR = 0;
+        Y_Margins_CR = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.CDownButton.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_CD = Right_HUD_Margin;
         };
-        Y_Margins_CD = (Top_HUD_Margin * -1);
+        Y_Margins_CD = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_CD = 0;
-        Y_Margins_CD = 0;
+        Y_Margins_CD = 0 + pauseHudOffsetY;
     }
     if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.UseMargins"), 0) != 0) {
         if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.PosType"), 0) == ORIGINAL_LOCATION) {
             X_Margins_DPad_Items = Right_HUD_Margin;
         };
-        Y_Margins_DPad_Items = (Top_HUD_Margin * -1);
+        Y_Margins_DPad_Items = (Top_HUD_Margin * -1) + pauseHudOffsetY;
     } else {
         X_Margins_DPad_Items = 0;
-        Y_Margins_DPad_Items = 0;
+        Y_Margins_DPad_Items = 0 + pauseHudOffsetY;
     }
     const s16 ItemIconPos_ori[8][2] = {
         { R_ITEM_AMMO_X(0) + X_Margins_BtnB, R_ITEM_AMMO_Y(0) + Y_Margins_BtnB }, // Bow on Epona?
@@ -5306,6 +5404,29 @@ const char* digitTextures[] = { gCounterDigit0Tex, gCounterDigit1Tex, gCounterDi
                                 gCounterDigit6Tex, gCounterDigit7Tex, gCounterDigit8Tex };
 
 static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
+    s16 pauseHudOffsetY = Interface_GetTabbedPauseHudOffsetY(play);
+    // Native touch pause replaces the gameplay HUD with direct taps + Back/OK chrome, so hide the
+    // whole HUD there too (hearts, magic, action buttons/labels, D-pad equips), like the Map tab.
+    // TabbedRemake draws its own hearts in every pause state; gameplay HUD hearts leaking
+    // over it (native touch off / transitions) stacked on the title.
+    extern bool KaleidoScope_TabbedRemakeEnabled(void);
+    // Tabbed pause is a full menu: hide the gameplay HUD on every tab, not only Map.
+    // Otherwise hearts/magic/C buttons and the A/B action labels (Return/Decide)
+    // leak over the tab bar and footer.
+    bool tabbedRemakePause = (KaleidoScope_TabbedRemakeEnabled() ||
+                              CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) != 0) &&
+                             play->pauseCtx.debugState == 0 && !play->pauseCtx.randoQuestMode &&
+                             (play->pauseCtx.state == 3 || play->pauseCtx.state == 4 || play->pauseCtx.state == 5 ||
+                              play->pauseCtx.state == 6 || play->pauseCtx.state == 7 || play->pauseCtx.state == 0x12 ||
+                              play->pauseCtx.state == 0x13);
+    bool hideHudForMapTab = Interface_HideHudForMapTab(play) || TouchMenu_PauseActive() || tabbedRemakePause;
+    // Remake controls: the item in focus (screen corner) is hidden while paused, or per tab with the tabbed pause menu.
+    bool hideCButtons = play->pauseCtx.state != 0;
+    if (CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) != 0) {
+        hideCButtons = Interface_HideCButtonsForQuestTab(play) || hideHudForMapTab;
+    }
+    RemakeControls_SetCornerHidden(hideCButtons || ControllerHud_IsActive());
+    hideCButtons = hideCButtons || (RemakeControls_HideOriginalCButtons() && !ControllerHud_IsActive());
     static s16 magicArrowEffectsR[] = { 255, 100, 255 };
     static s16 magicArrowEffectsG[] = { 0, 100, 255 };
     static s16 magicArrowEffectsB[] = { 0, 255, 100 };
@@ -5343,6 +5464,12 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
     } else if (CVarGetInteger(CVAR_COSMETIC("DefaultColorScheme"), COLORSCHEME_N64) == COLORSCHEME_GAMECUBE) {
         aButtonColor = (Color_RGB8){ 0, 200, 50 };
     }
+    if (RemakeHud_Style() != 0 && !CVarGetInteger(CVAR_COSMETIC("HUD.AButton.Changed"), 0)) {
+        unsigned char styleRgb[3];
+        if (RemakeHud_ButtonColor(1, styleRgb)) {
+            aButtonColor = (Color_RGB8){ styleRgb[0], styleRgb[1], styleRgb[2] };
+        }
+    }
 
     static s16 spoilingItemEntrances[] = { ENTR_LOST_WOODS_2, ENTR_ZORAS_DOMAIN_3, ENTR_ZORAS_DOMAIN_3 };
     static f32 D_80125B54[] = { -40.0f, -35.0f }; // unused
@@ -5362,7 +5489,8 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
     s16 svar4;
     s16 svar5;
     s16 timerId;
-    bool fullUi = !CVarGetInteger(CVAR_ENHANCEMENT("MinimalUI"), 0) || !R_MINIMAP_DISABLED || play->pauseCtx.state != 0;
+    bool fullUi = (!CVarGetInteger(CVAR_ENHANCEMENT("MinimalUI"), 0) || !R_MINIMAP_DISABLED || play->pauseCtx.state != 0) &&
+                  !hideHudForMapTab;
     // #region SOH [NTSC]
     s32 languageOffset = gSaveContext.language;
 
@@ -5380,7 +5508,7 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
     if (pauseCtx->debugState == 0) {
         Interface_InitVertices(play);
         func_8008A994(interfaceCtx);
-        if (fullUi || gSaveContext.health != gSaveContext.healthCapacity) {
+        if ((fullUi || gSaveContext.health != gSaveContext.healthCapacity) && !hideHudForMapTab) {
             HealthMeter_Draw(play);
         }
 
@@ -5394,7 +5522,7 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
             if (swapCorners) {
                 TouchHud_WalletOrigin(&walletX, &walletY);
             }
-            if (GameInteractor_Should(VB_RENDER_RUPEE_COUNTER, true)) {
+            if (GameInteractor_Should(VB_RENDER_RUPEE_COUNTER, true) && !Interface_HideRupeesForTabbedPause(play)) {
                 // Rupee Icon
                 if (CVarGetInteger(CVAR_ENHANCEMENT("DynamicWalletIcon"), 0)) {
                     switch (CUR_UPG_VALUE(UPG_WALLET)) {
@@ -5586,7 +5714,7 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
                 }
             }
 
-            if (GameInteractor_Should(VB_RENDER_RUPEE_COUNTER, true)) {
+            if (GameInteractor_Should(VB_RENDER_RUPEE_COUNTER, true) && !Interface_HideRupeesForTabbedPause(play)) {
                 // Rupee Counter
                 gDPPipeSync(OVERLAY_DISP++);
 
@@ -5636,16 +5764,19 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
             Interface_DrawLineupTick(play);
         }
 
-        if (fullUi || gSaveContext.magicState > MAGIC_STATE_IDLE) {
+        if ((fullUi || gSaveContext.magicState > MAGIC_STATE_IDLE) && !hideHudForMapTab) {
             Interface_DrawMagicBar(play);
         }
 
+        if (HudRemake_MinimapAlways() && play->pauseCtx.state == 0) {
+            R_MINIMAP_DISABLED = 0;
+        }
         #if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
         if (DualScreen_HudTarget()) {
             if (DualScreen_ShowMap()) DualScreen_DrawMap(play);
         } else
 #endif
-        {
+        if (!hideHudForMapTab) {
             Minimap_Draw(play);
         }
 
@@ -5679,7 +5810,7 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->bAlpha);
         gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
 
-        if (!(interfaceCtx->unk_1FA)) {
+        if (!(interfaceCtx->unk_1FA) && !HudRemake_HideAB()) {
             // B Button Icon & Ammo Count
             if (gSaveContext.equips.buttonItems[0] != ITEM_NONE) {
                 if (fullUi) {
@@ -5701,7 +5832,7 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
             } else if (fullUi) {
                 Interface_DrawButtonItemIcon(play, 0);
             }
-        } else {
+        } else if (!hideHudForMapTab && !HudRemake_HideAB()) {
             // B Button Do Action Label
             s16 PosX_adjust;
             s16 PosY_adjust;
@@ -5724,10 +5855,10 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
                 if (CVarGetInteger(CVAR_COSMETIC("HUD.BButton.PosType"), 0) == ORIGINAL_LOCATION) {
                     X_Margins_BtnB_label = Right_HUD_Margin;
                 };
-                Y_Margins_BtnB_label = (Top_HUD_Margin * -1);
+                Y_Margins_BtnB_label = (Top_HUD_Margin * -1) + pauseHudOffsetY;
             } else {
                 X_Margins_BtnB_label = 0;
-                Y_Margins_BtnB_label = 0;
+                Y_Margins_BtnB_label = 0 + pauseHudOffsetY;
             }
             if (CVarGetInteger(CVAR_COSMETIC("HUD.BButton.PosType"), 0) != ORIGINAL_LOCATION) {
                 BbtnPosY = CVarGetInteger(CVAR_COSMETIC("HUD.BButton.PosY"), 0) + Y_Margins_BtnB_label + PosY_adjust;
@@ -5774,7 +5905,7 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         gDPPipeSync(OVERLAY_DISP++);
 
         // C-Left Button Icon & Ammo Count
-        if (gSaveContext.equips.buttonItems[1] < 0xF0) {
+        if (!hideCButtons && gSaveContext.equips.buttonItems[1] < 0xF0) {
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->cLeftAlpha);
             gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
             Interface_DrawButtonItemIcon(play, 1);
@@ -5787,7 +5918,7 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         gDPPipeSync(OVERLAY_DISP++);
 
         // C-Down Button Icon & Ammo Count
-        if (gSaveContext.equips.buttonItems[2] < 0xF0) {
+        if (!hideCButtons && gSaveContext.equips.buttonItems[2] < 0xF0) {
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->cDownAlpha);
             gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
             Interface_DrawButtonItemIcon(play, 2);
@@ -5800,7 +5931,7 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         gDPPipeSync(OVERLAY_DISP++);
 
         // C-Right Button Icon & Ammo Count
-        if (gSaveContext.equips.buttonItems[3] < 0xF0) {
+        if (!hideCButtons && gSaveContext.equips.buttonItems[3] < 0xF0) {
             gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->cRightAlpha);
             gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
             Interface_DrawButtonItemIcon(play, 3);
@@ -5810,7 +5941,8 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
             Interface_DrawAmmoCount(play, 3, interfaceCtx->cRightAlpha);
         }
 
-        if (ControllerHud_DpadEquipsEnabled() != 0) {
+        if (!hideHudForMapTab &&
+            (RemakeControls_DpadEquipsActive() != 0 || ControllerHud_DpadEquipsEnabled() != 0)) {
             // DPad is only greyed-out when all 4 DPad directions are too
             uint16_t dpadAlpha =
                 MAX(MAX(MAX(interfaceCtx->dpadUpAlpha, interfaceCtx->dpadDownAlpha), interfaceCtx->dpadLeftAlpha),
@@ -5825,9 +5957,9 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
                 if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.PosType"), 0) == ORIGINAL_LOCATION) {
                     X_Margins_Dpad = Right_HUD_Margin;
                 };
-                Y_Margins_Dpad = (Top_HUD_Margin * -1);
+                Y_Margins_Dpad = (Top_HUD_Margin * -1) + pauseHudOffsetY;
             } else {
-                Y_Margins_Dpad = 0;
+                Y_Margins_Dpad = 0 + pauseHudOffsetY;
                 X_Margins_Dpad = 0;
             }
             if (CVarGetInteger(CVAR_COSMETIC("HUD.Dpad.PosType"), 0) != ORIGINAL_LOCATION) {
@@ -5872,8 +6004,10 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
                                         (DpadPosY + side) << 2, G_TX_RENDERTILE, 0, 0, (32 << 10) / side, (32 << 10) / side);
             }
 
-            // DPad-Up Button Icon & Ammo Count
-            if (ControllerHud_EffectiveItem(4, gSaveContext.equips.buttonItems[4], false) < 0xF0) {
+            // DPad-Up Button Icon & Ammo Count (in modern mode D-Pad up belongs to Navi, no item;
+            // a Controller HUD style may put the ocarina or an assignable item there instead)
+            if (ControllerHud_EffectiveItem(4, gSaveContext.equips.buttonItems[4], false) < 0xF0 &&
+                (!RemakeControls_IsEnabled() || ControllerHud_IsActive())) {
                 gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255, interfaceCtx->dpadUpAlpha);
                 gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATERGBA_PRIM, G_CC_MODULATERGBA_PRIM);
                 Interface_DrawButtonItemIcon(play, 4);
@@ -5881,6 +6015,14 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
                 gDPSetCombineLERP(OVERLAY_DISP++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0,
                                   PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
                 Interface_DrawAmmoCount(play, 4, interfaceCtx->dpadUpAlpha);
+            }
+
+            // In modern mode D-Pad up calls Navi. Her icon is drawn by the overlay
+            // (RemakeControlsOverlay.cpp), in place of the item slot: slot center = D-Pad + (15, 0).
+            if (RemakeControls_IsEnabled() && !ControllerHud_IsActive()) {
+                RemakeControls_SetNaviIcon(DpadPosX + 15, DpadPosY, dpadAlpha, interfaceCtx->naviCalling);
+            } else if (ControllerHud_IsActive()) {
+                RemakeControls_SetNaviIcon(-9999, 0, 0, 0);
             }
 
             // DPad-Down Button Icon & Ammo Count
@@ -5923,10 +6065,10 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         s16 Y_Margins_BtnA;
         if (CVarGetInteger(CVAR_COSMETIC("HUD.AButton.UseMargins"), 0) != 0) {
             X_Margins_BtnA = Right_HUD_Margin;
-            Y_Margins_BtnA = (Top_HUD_Margin * -1);
+            Y_Margins_BtnA = (Top_HUD_Margin * -1) + pauseHudOffsetY;
         } else {
             X_Margins_BtnA = 0;
-            Y_Margins_BtnA = 0;
+            Y_Margins_BtnA = 0 + pauseHudOffsetY;
         }
         s16 PosX_BtnA_ori = OTRGetDimensionFromRightEdge(R_A_BTN_X + X_Margins_BtnA);
         s16 PosY_BtnA_ori = R_A_BTN_Y + Y_Margins_BtnA;
@@ -5970,9 +6112,22 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         }
         gSPClearGeometryMode(OVERLAY_DISP++, G_CULL_BOTH);
         gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-        gDPSetPrimColor(OVERLAY_DISP++, 0, 0, aButtonColor.r, aButtonColor.g, aButtonColor.b, interfaceCtx->aAlpha);
-        if (fullUi && !TouchHud_IsActive() && !ControllerHud_IsActive()) {
+        // HUD Remake: the vanilla A circle and DoAction label never draw; the
+        // bottom-centre prompt pill is the only interaction prompt.
+        bool hudRemakeHideA = HudRemake_HideAB() && play->pauseCtx.state == 0;
+        if (hudRemakeHideA) {
+            RemakeHud_SetA(0, 0, 0, 0);
+        }
+        gDPSetPrimColor(OVERLAY_DISP++, 0, 0, aButtonColor.r, aButtonColor.g, aButtonColor.b,
+                        hudRemakeHideA || RemakeHud_IconsActive() ? 0 : interfaceCtx->aAlpha);
+        if (fullUi && !hudRemakeHideA && !TouchHud_IsActive() && !ControllerHud_IsActive()) {
             Interface_DrawActionButton(play, PosX_BtnA, PosY_BtnA);
+            // HUD button style: the circle is centred at (x + 23, y + 23) in HUD units, radius about 15
+            if (RemakeHud_IconsActive() && PosX_BtnA > -1000) {
+                RemakeHud_SetA(PosX_BtnA + 23, PosY_BtnA + 23, 15, interfaceCtx->aAlpha);
+            }
+        } else if (ControllerHud_IsActive() && RemakeHud_IconsActive()) {
+            RemakeHud_SetA(0, 0, 0, 0);
         }
         gDPPipeSync(OVERLAY_DISP++);
         gSPSetGeometryMode(OVERLAY_DISP++, G_CULL_BACK);
@@ -5986,41 +6141,43 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
         gSPMatrix(OVERLAY_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_MODELVIEW | G_MTX_LOAD);
         gSPVertex(OVERLAY_DISP++, &interfaceCtx->actionVtx[4], 4, 0);
 
-        if (TouchHud_IsActive()) {
-            // Keep the game's localized, mod-resolved action texture, but replace
-            // the original HUD A button with its editable touch-control anchor.
-            s16 actionX, actionY, actionSize;
-            if (TouchHud_ItemRect(9, &actionX, &actionY, &actionSize)) {
-                u16 action = ((interfaceCtx->unk_1EC < 2) || (interfaceCtx->unk_1EC == 3))
-                                 ? interfaceCtx->unk_1EE : interfaceCtx->unk_1F0;
-                if (interfaceCtx->aAlpha > 0 && action != DO_ACTION_NONE && action < DO_ACTION_MAX) {
-                    TouchHud_MarkContent(9);
+        if (!hideHudForMapTab) {
+            if (TouchHud_IsActive() && !HudRemake_HideAB()) {
+                // Keep the game's localized, mod-resolved action texture, but replace
+                // the original HUD A button with its editable touch-control anchor.
+                s16 actionX, actionY, actionSize;
+                if (TouchHud_ItemRect(9, &actionX, &actionY, &actionSize)) {
+                    u16 action = ((interfaceCtx->unk_1EC < 2) || (interfaceCtx->unk_1EC == 3))
+                                     ? interfaceCtx->unk_1EE : interfaceCtx->unk_1F0;
+                    if (interfaceCtx->aAlpha > 0 && action != DO_ACTION_NONE && action < DO_ACTION_MAX) {
+                        TouchHud_MarkContent(9);
+                    }
+                    s16 actionHeight = MAX(2, actionSize / 3);
+                    actionY += (actionSize - actionHeight) / 2;
+                    void* actionTexture = ((interfaceCtx->unk_1EC < 2) || (interfaceCtx->unk_1EC == 3))
+                                              ? interfaceCtx->doActionSegment[0] : interfaceCtx->doActionSegment[1];
+                    gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255,
+                                   (u16)(interfaceCtx->aAlpha * CLAMP(CVarGetFloat(CVAR_SETTING("TouchControls.Opacity"), .55f), .15f, 1.f)));
+                    gDPLoadTextureBlock_4b(OVERLAY_DISP++, actionTexture, G_IM_FMT_IA,
+                                           DO_ACTION_TEX_WIDTH(), DO_ACTION_TEX_HEIGHT(), 0,
+                                           G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP,
+                                           G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+                    gSPWideTextureRectangle(OVERLAY_DISP++, actionX * 4, actionY * 4,
+                                            (actionX + actionSize) * 4, (actionY + actionHeight) * 4,
+                                            G_TX_RENDERTILE, 0, 0, (DO_ACTION_TEX_WIDTH() << 10) / actionSize,
+                                            (DO_ACTION_TEX_HEIGHT() << 10) / actionHeight);
                 }
-                s16 actionHeight = MAX(2, actionSize / 3);
-                actionY += (actionSize - actionHeight) / 2;
-                void* actionTexture = ((interfaceCtx->unk_1EC < 2) || (interfaceCtx->unk_1EC == 3))
-                                          ? interfaceCtx->doActionSegment[0] : interfaceCtx->doActionSegment[1];
-                gDPSetPrimColor(OVERLAY_DISP++, 0, 0, 255, 255, 255,
-                               (u16)(interfaceCtx->aAlpha * CLAMP(CVarGetFloat(CVAR_SETTING("TouchControls.Opacity"), .55f), .15f, 1.f)));
-                gDPLoadTextureBlock_4b(OVERLAY_DISP++, actionTexture, G_IM_FMT_IA,
-                                       DO_ACTION_TEX_WIDTH(), DO_ACTION_TEX_HEIGHT(), 0,
-                                       G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP,
-                                       G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
-                gSPWideTextureRectangle(OVERLAY_DISP++, actionX * 4, actionY * 4,
-                                        (actionX + actionSize) * 4, (actionY + actionHeight) * 4,
-                                        G_TX_RENDERTILE, 0, 0, (DO_ACTION_TEX_WIDTH() << 10) / actionSize,
-                                        (DO_ACTION_TEX_HEIGHT() << 10) / actionHeight);
+            } else if (ControllerHud_IsActive() && !HudRemake_HideAB()) {
+                if (fullUi) {
+                    void* actionTexture = ((interfaceCtx->unk_1EC < 2) || (interfaceCtx->unk_1EC == 3))
+                                              ? interfaceCtx->doActionSegment[0] : interfaceCtx->doActionSegment[1];
+                    ControllerHud_DrawAction(play, actionTexture);
+                }
+            } else if (!hudRemakeHideA && ((interfaceCtx->unk_1EC < 2) || (interfaceCtx->unk_1EC == 3))) {
+                Interface_DrawActionLabel(play->state.gfxCtx, interfaceCtx->doActionSegment[0]);
+            } else if (!hudRemakeHideA) {
+                Interface_DrawActionLabel(play->state.gfxCtx, interfaceCtx->doActionSegment[1]);
             }
-        } else if (ControllerHud_IsActive()) {
-            if (fullUi) {
-                void* actionTexture = ((interfaceCtx->unk_1EC < 2) || (interfaceCtx->unk_1EC == 3))
-                                          ? interfaceCtx->doActionSegment[0] : interfaceCtx->doActionSegment[1];
-                ControllerHud_DrawAction(play, actionTexture);
-            }
-        } else if ((interfaceCtx->unk_1EC < 2) || (interfaceCtx->unk_1EC == 3)) {
-            Interface_DrawActionLabel(play->state.gfxCtx, interfaceCtx->doActionSegment[0]);
-        } else {
-            Interface_DrawActionLabel(play->state.gfxCtx, interfaceCtx->doActionSegment[1]);
         }
 
         gDPPipeSync(OVERLAY_DISP++);
@@ -6244,7 +6401,13 @@ static void Interface_DrawPass(PlayState* play, bool dashboardCopy) {
             !Play_InCsMode(play) && (gSaveContext.minigameState != 1) && (play->shootingGalleryStatus <= 1) &&
             !((play->sceneNum == SCENE_BOMBCHU_BOWLING_ALLEY) && Flags_GetSwitch(play, 0x38))) {
             timerId = TIMER_ID_MAIN;
-            switch (gSaveContext.timerState) {
+            // Remake controls (SoH): with the carousel open, timer counting stops (falls straight into the case that only
+            // breaks), but the timer is still drawn. With no main timer on, what shows is the
+            // sub-timer, so timerId (screen position) must keep pointing to it.
+            if (gRemakeCarouselFrozen && (gSaveContext.timerState == TIMER_STATE_OFF)) {
+                timerId = TIMER_ID_SUB;
+            }
+            switch (gRemakeCarouselFrozen ? TIMER_STATE_UP_FREEZE : gSaveContext.timerState) {
                 case TIMER_STATE_ENV_HAZARD_INIT:
                     sTimerStateTimer = 20;
                     sTimerNextSecondTimer = 20;

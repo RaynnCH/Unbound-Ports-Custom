@@ -1111,3 +1111,11 @@ void Menu::DrawElement() {
     ImGui::End();
 }
 } // namespace Ship
+
+// Used by the tabbed pause menu (z_kaleido_scope_PAL.c): same call the Esc key makes.
+extern "C" void SohGui_ToggleMenuFromPause(void) {
+    auto menu = Ship::Context::GetRawInstance()->GetWindow()->GetGui()->GetMenu();
+    if (menu) {
+        menu->ToggleVisibility();
+    }
+}
