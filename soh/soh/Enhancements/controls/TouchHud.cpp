@@ -419,7 +419,7 @@ extern "C" void TouchHud_SetLayout(const float* values, int count, int visible, 
     active = true;
 }
 extern "C" void TouchHud_SetRegularHudVisible(int visible) {
-    if (regularHudVisible.exchange(visible != 0) != (visible != 0)) Reset();
+    if (regularHudVisible.exchange(visible != 0) != (visible != 0)) ResetGameplay();
 }
 #ifdef __ANDROID__
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_setRegularHudVisible(JNIEnv*, jobject, jboolean visible) {
@@ -482,9 +482,6 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_dishii_soh_MainActivity_integr
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dishii_soh_MainActivity_integratedBackPressed(JNIEnv*, jobject) {
     return TouchMenu_BackPressed() != 0;
 }
-extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_setRegularHudVisible(JNIEnv*, jobject, jboolean visible) {
-    TouchHud_SetRegularHudVisible(visible);
-}
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_integratedTouchLayout(JNIEnv* env, jobject, jfloatArray values, jboolean visible, jboolean useNaviIcon) {
     if (!visible || !values || env->GetArrayLength(values) != 32) {
         TouchHud_SetLayout(nullptr, 0, false, false);
@@ -539,12 +536,6 @@ extern "C" int TouchHud_SongsTouchRect(float* out) {
     out[5] = songsMenuOpen.load() ? 1.0f : 0.0f;
     return songsRectVisible.load() || songsMenuOpen.load();
 }
-extern "C" int TouchHud_NaviUtilityIcon() { return TouchHud_IsActive() && naviUtilityIcon; }
-extern "C" void TouchHud_SetRegularHudVisible(int visible) {
-    if (regularHudVisible.exchange(visible != 0) != (visible != 0)) ResetGameplay();
-}
-extern "C" int TouchHud_RegularHudVisible() { return regularHudVisible; }
-extern "C" int TouchHud_IsActive() { return active && !TouchHud_RegularHudVisible() && !(state.load() & 1); }
 extern "C" void TouchHud_MarkContent(int slot) {
     if (TouchHud_IsActive() && slot >= 0 && slot < 10) drawnContent.fetch_or(1u << slot);
 }
