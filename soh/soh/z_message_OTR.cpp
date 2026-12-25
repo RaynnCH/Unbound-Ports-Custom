@@ -29,6 +29,7 @@ extern "C" MessageTableEntry* sGerMessageEntryTablePtr;
 extern "C" MessageTableEntry* sFraMessageEntryTablePtr;
 extern "C" MessageTableEntry* sJpnMessageEntryTablePtr;
 extern "C" MessageTableEntry* sStaffMessageEntryTablePtr;
+extern "C" MessageTableEntry* sIndMessageEntryTablePtr;
 extern "C" char* _message_0xFFFC_nes;
 
 namespace {
@@ -38,7 +39,7 @@ namespace K = SOH::Unbound::Schema;
 constexpr uint16_t kTerminatorId = 0xFFFF;
 constexpr char kMessageEnd = '\x02';
 
-enum MessageLanguage { MSG_NES, MSG_GER, MSG_FRA, MSG_JPN, MSG_STAFF, MSG_LANGUAGE_COUNT };
+enum MessageLanguage { MSG_NES, MSG_GER, MSG_FRA, MSG_JPN, MSG_STAFF, MSG_IND, MSG_LANGUAGE_COUNT };
 
 struct LanguageSpec {
     MessageLanguage language;
@@ -60,6 +61,9 @@ const LanguageSpec kLanguages[MSG_LANGUAGE_COUNT] = {
       0x0001 },
     { MSG_STAFF, "staff", "text/staff_message_data_static", "text/staff_message_data_static/staff_message_data_static",
       nullptr, 0x0500 },
+    // Indonesian ships as text/ind/messages.json in soh.o2r; loaded on demand below.
+    { MSG_IND, "ind", "text/ind_message_data_static", "text/ind_message_data_static/ind_message_data_static", nullptr,
+      0x0001 },
 };
 
 // The deque keeps c_str() pointers stable across growth.
@@ -274,6 +278,7 @@ void PublishTables() {
     sFraMessageEntryTablePtr = sTables[MSG_FRA].loaded ? sTables[MSG_FRA].entries.data() : nullptr;
     sJpnMessageEntryTablePtr = sTables[MSG_JPN].loaded ? sTables[MSG_JPN].entries.data() : nullptr;
     sStaffMessageEntryTablePtr = sTables[MSG_STAFF].loaded ? sTables[MSG_STAFF].entries.data() : nullptr;
+    sIndMessageEntryTablePtr = sTables[MSG_IND].loaded ? sTables[MSG_IND].entries.data() : nullptr;
 
     MessageTableEntry* fffc = sTables[MSG_NES].loaded ? sTables[MSG_NES].Find(0xFFFC) : nullptr;
     _message_0xFFFC_nes = fffc != nullptr ? (char*)fffc->segment : nullptr;
@@ -288,6 +293,9 @@ extern "C" void OTRMessage_Init(void) {
     sInitialized = true;
 
     for (const auto& spec : kLanguages) {
+        if (spec.language == MSG_IND) {
+            continue; // loaded on demand by OTRMessage_LoadIndonesian
+        }
         MessageTable& table = sTables[spec.language];
         if (LoadBase(table, spec)) {
             LoadOverrides(table, spec);
@@ -297,6 +305,29 @@ extern "C" void OTRMessage_Init(void) {
         if (!table.entries.empty()) {
             table.Finalize();
         }
+    }
+    PublishTables();
+}
+
+// Loaded on demand the first time Indonesian is selected, so the default (English) startup path never touches it.
+extern "C" void OTRMessage_LoadIndonesian(void) {
+    static bool tried = false;
+    if (tried || sIndMessageEntryTablePtr != nullptr) {
+        return;
+    }
+    tried = true;
+    OTRMessage_Init();
+    const LanguageSpec& spec = kLanguages[MSG_IND];
+    MessageTable& table = sTables[MSG_IND];
+    try {
+        if (LoadBase(table, spec)) {
+            LoadOverrides(table, spec);
+        }
+    } catch (...) {
+        table = {};
+    }
+    if (!table.entries.empty()) {
+        table.Finalize();
     }
     PublishTables();
 }

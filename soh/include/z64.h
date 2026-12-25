@@ -548,6 +548,10 @@ typedef enum {
     LANGUAGE_MAX
 } Language;
 
+// Pseudo-language selected from the settings menu. The game itself runs as LANGUAGE_ENG and only the
+// message table is swapped (see Message_FindMessage), so nothing indexed by language can go out of range.
+#define LANGUAGE_INDONESIAN_SETTING 4
+
 #define TODO_TRANSLATE "TranslateThis" 
 
 // TODO get these properties from the textures themselves

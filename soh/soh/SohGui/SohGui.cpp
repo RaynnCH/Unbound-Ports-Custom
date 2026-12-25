@@ -20,6 +20,10 @@
 #include "soh/Enhancements/debugger/MessageViewer.h"
 #include "soh/Notification/Notification.h"
 #include "soh/Enhancements/TimeDisplay/TimeDisplay.h"
+#include "soh/Enhancements/ThirdPersonAim/ThirdPersonAimReticle.h"
+#include "soh/Enhancements/RemakeControls/RemakeControls.h"
+#include "soh/Enhancements/Sprint/Sprint.h"
+#include "soh/Enhancements/QuestLog/QuestLog.h"
 #include "soh/Enhancements/mod_menu.h"
 #include "soh/Network/Anchor/Anchor.h"
 #include "soh/Enhancements/audio/AudioEditor.h"
@@ -43,6 +47,8 @@
 #include "soh/Enhancements/timesplits/TimeSplitsSettings.h"
 #include "soh/Enhancements/randomizer/Plandomizer.h"
 #include "soh/SohGui/SohModals.h"
+#include "soh/Enhancements/OcarinaSongMenu/OcarinaSongMenu.h"
+#include "soh/Enhancements/MicOcarina/MicOcarinaOverlay.h"
 
 namespace SohGui {
 
@@ -78,6 +84,33 @@ std::string GetWindowButtonText(const char* text, bool menuOpen) {
 
 // MARK: - Delegates
 
+// Invisible, always-running window: draws the microphone ocarina indicator (light streaks and status icon).
+class MicOcarinaOverlayWindow final : public Ship::GuiWindow {
+  public:
+    using Ship::GuiWindow::GuiWindow;
+    void Draw() override {
+        DrawElement();
+    }
+    void InitElement() override {
+    }
+    void UpdateElement() override {
+    }
+    void DrawElement() override {
+        if (!CVarGetInteger(CVAR_ENHANCEMENT("AddonGameplay.MicOverlayEnabled"), 1)) {
+            return;
+        }
+        const bool micEnabled = CVarGetInteger(CVAR_SETTING("CustomOcarina.Microphone"), 0) != 0;
+        const bool showStreaks = CVarGetInteger(CVAR_SETTING("CustomOcarina.MicVisual"), 0) != 0;
+        const bool showStatus = CVarGetInteger(CVAR_SETTING("CustomOcarina.MicHideStatus"), 0) == 0;
+        if (showStreaks || showStatus) {
+            MicOcarinaOverlay_Draw(micEnabled, showStreaks, showStatus);
+        }
+    }
+};
+
+std::shared_ptr<OcarinaSongMenuWindow> mOcarinaSongMenuWindow;
+std::shared_ptr<MicOcarinaOverlayWindow> mMicOcarinaOverlayWindow;
+
 std::shared_ptr<Ship::GuiWindow> mConsoleWindow;
 std::shared_ptr<SohStatsWindow> mStatsWindow;
 std::shared_ptr<Ship::GuiWindow> mGfxDebuggerWindow;
@@ -112,6 +145,66 @@ std::shared_ptr<Notification::Window> mNotificationWindow;
 std::shared_ptr<TimeDisplayWindow> mTimeDisplayWindow;
 std::shared_ptr<AnchorRoomWindow> mAnchorRoomWindow;
 
+// Invisible, always-running window: Draw() never calls ImGui::Begin, so there is no frame or title bar. It only exists
+// so the third-person aim reticle is drawn every frame through the foreground draw list.
+class ThirdPersonAimReticleWindow final : public Ship::GuiWindow {
+  public:
+    using Ship::GuiWindow::GuiWindow;
+    void Draw() override {
+        DrawElement();
+    }
+    void InitElement() override {
+    }
+    void UpdateElement() override {
+    }
+    void DrawElement() override {
+        const bool enabled = CVarGetInteger(CVAR_ENHANCEMENT("ThirdPersonAim"), 1) != 0 &&
+                             CVarGetInteger(CVAR_ENHANCEMENT("ThirdPersonAimReticle"), 1) != 0;
+        const bool menuOpen = mSohMenu != nullptr && mSohMenu->IsVisible();
+        // Item carousel open: hide the reticle immediately so it does not draw over the carousel.
+        if (RemakeControls_IsCarouselOpen()) {
+            return;
+        }
+        const bool aiming = enabled && !menuOpen && Player_IsThirdPersonAiming() != 0;
+        int ammo = -1;
+        int score = -1;
+        int scoreKind = 0;
+        if (aiming && CVarGetInteger(CVAR_ENHANCEMENT("ThirdPersonAimAmmo"), 1) != 0) {
+            ammo = Player_GetThirdPersonAimAmmo();
+            if (ammo >= 0) {
+                score = Player_GetThirdPersonAimScore(&scoreKind);
+            }
+        }
+        ThirdPersonAimReticle_Draw(aiming, CVarGetFloat(CVAR_ENHANCEMENT("ThirdPersonAimReticleSize"), 1.6f),
+                                   CVarGetFloat(CVAR_ENHANCEMENT("ThirdPersonAimReticleOpacity"), 0.9f), ammo, score,
+                                   scoreKind);
+    }
+};
+
+std::shared_ptr<ThirdPersonAimReticleWindow> mThirdPersonAimReticleWindow;
+
+// Invisible, always-running window: Draw() never calls ImGui::Begin. It ignores IsVisible() on purpose so the item
+// carousel can never be hidden by closing a window. The overlay hides itself based on the game state.
+class RemakeControlsWindow final : public Ship::GuiWindow {
+  public:
+    using Ship::GuiWindow::GuiWindow;
+    void Draw() override {
+        DrawElement();
+    }
+    void InitElement() override {
+    }
+    void UpdateElement() override {
+    }
+    void DrawElement() override {
+        RemakeControlsOverlay_SetMenuOpen(mSohMenu != nullptr && mSohMenu->IsVisible());
+        RemakeControlsOverlay_Draw();
+        Sprint_DrawStaminaBar();
+        QuestLog_Draw();
+    }
+};
+
+std::shared_ptr<RemakeControlsWindow> mRemakeControlsWindow;
+
 UIWidgets::Colors GetMenuThemeColor() {
     return mSohMenu->GetMenuThemeColor();
 }
@@ -129,6 +222,8 @@ std::vector<std::shared_ptr<Ship::GuiWindow>> GetAllGuiWindows() {
         mModMenuWindow,
         mAudioEditorWindow,
         mInputViewer,
+        mOcarinaSongMenuWindow,
+        mMicOcarinaOverlayWindow,
         mInputViewerSettings,
         mCosmeticsEditorWindow,
         mActorViewerWindow,
@@ -153,6 +248,8 @@ std::vector<std::shared_ptr<Ship::GuiWindow>> GetAllGuiWindows() {
         mNotificationWindow,
         mTimeDisplayWindow,
         mAnchorRoomWindow,
+        mThirdPersonAimReticleWindow,
+        mRemakeControlsWindow,
         // Registered outside SohGui.
         gui->GetGuiWindow("Configure Controller"),
         gui->GetGuiWindow("Console"),
@@ -200,6 +297,14 @@ void SetupGuiElements() {
     gui->AddGuiWindow(mAudioEditorWindow);
     mInputViewer = std::make_shared<InputViewer>(CVAR_WINDOW("InputViewer"), "Input Viewer");
     gui->AddGuiWindow(mInputViewer);
+    mOcarinaSongMenuWindow =
+        std::make_shared<OcarinaSongMenuWindow>(CVAR_WINDOW("OcarinaSongMenu"), "Ocarina Song Menu");
+    gui->AddGuiWindow(mOcarinaSongMenuWindow);
+    mOcarinaSongMenuWindow->Show();
+    mMicOcarinaOverlayWindow =
+        std::make_shared<MicOcarinaOverlayWindow>(CVAR_WINDOW("MicOcarinaOverlay"), "Microphone Ocarina Indicator");
+    gui->AddGuiWindow(mMicOcarinaOverlayWindow);
+    mMicOcarinaOverlayWindow->Show();
     mInputViewerSettings = std::make_shared<InputViewerSettingsWindow>(CVAR_WINDOW("InputViewerSettings"),
                                                                        "Input Viewer Settings", ImVec2(500, 525));
     gui->AddGuiWindow(mInputViewerSettings);
@@ -270,6 +375,14 @@ void SetupGuiElements() {
     gui->AddGuiWindow(mTimeDisplayWindow);
     mAnchorRoomWindow = std::make_shared<AnchorRoomWindow>(CVAR_WINDOW("AnchorRoom"), "Anchor Room");
     gui->AddGuiWindow(mAnchorRoomWindow);
+    mThirdPersonAimReticleWindow = std::make_shared<ThirdPersonAimReticleWindow>(CVAR_WINDOW("ThirdPersonAimReticle"),
+                                                                                 "Third Person Aim Reticle");
+    gui->AddGuiWindow(mThirdPersonAimReticleWindow);
+    mThirdPersonAimReticleWindow->Show();
+    mRemakeControlsWindow =
+        std::make_shared<RemakeControlsWindow>(CVAR_WINDOW("RemakeControlsOverlay"), "Remake Controls Overlay");
+    gui->AddGuiWindow(mRemakeControlsWindow);
+    mRemakeControlsWindow->Show();
 }
 
 void Destroy() {
@@ -301,12 +414,16 @@ void Destroy() {
     mConsoleWindow = nullptr;
     mGfxDebuggerWindow = nullptr;
     mInputViewer = nullptr;
+    mOcarinaSongMenuWindow = nullptr;
+    mMicOcarinaOverlayWindow = nullptr;
     mInputViewerSettings = nullptr;
     mTimeSplitsWindow = nullptr;
     mTimeSplitSettingsWindow = nullptr;
     mPlandomizerWindow = nullptr;
     mTimeDisplayWindow = nullptr;
     mAnchorRoomWindow = nullptr;
+    mThirdPersonAimReticleWindow = nullptr;
+    mRemakeControlsWindow = nullptr;
 }
 
 void RegisterPopup(std::string title, std::string message, std::string button1, std::string button2,
@@ -315,7 +432,7 @@ void RegisterPopup(std::string title, std::string message, std::string button1, 
 }
 
 size_t PopupsQueued() {
-    return mModalWindow->PopupsQueued();
+    return mModalWindow ? mModalWindow->PopupsQueued() : 0;
 }
 
 bool DismissPopup(std::string title) {

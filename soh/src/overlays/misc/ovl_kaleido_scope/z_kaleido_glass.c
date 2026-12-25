@@ -1,0 +1,1 @@
+/* ReDemake Glass pause removed. Tabbed pause is the only remake pause. */

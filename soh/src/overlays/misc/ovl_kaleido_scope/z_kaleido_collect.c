@@ -9,6 +9,421 @@
 
 extern const char* digitTextures[];
 
+// ---------------------------------------------------------------------------------------------------------------
+// Collection tab in the tabbed menu (as in the remake): medallions at the vertices of a hexagon, spiritual stones in a central strip,
+// and a column on the right with Gold Skulltula, Piece of Heart, Stone of Agony and Gerudo Membership Card.
+// The songs left this tab. The background, frames and detail panel are drawn in z_kaleido_scope_PAL.c
+// (KaleidoScope_DrawQuestFrames / KaleidoScope_DrawQuestDetailPanel); the layout, navigation and icons live here.
+// ---------------------------------------------------------------------------------------------------------------
+#define QUEST_SLOT_COUNT 25
+#define QUEST_SLOT_HEART_PIECE 24
+
+typedef struct {
+    s16 x;    // slot center, in PAGE units (same as the vertices; x right, y up)
+    s16 y;    // idem
+    s16 icon; // icon side, in page units (0 = slot that does not exist on this tab)
+    s16 ring; // radius of the round frame, in screen units
+} QuestSlotLayout;
+
+// Screen = 160 + x * 1.03 ; 120 - y * 1.03. The layout is in page units so the icon and frame land exactly
+// on the same point (before, I converted from screen to page by truncating, and the icon came out up to 1 unit off).
+
+// Index = game slot number (QUEST_MEDALLION_FOREST = 0 ... heart piece = 24). Slots 6..17 were the songs.
+static const QuestSlotLayout sQuestSlotLayout[QUEST_SLOT_COUNT] = {
+    { 99, 28, 28, 19 },   // 0  Forest Medallion (top-right vertex)
+    { 99, -32, 28, 19 },  // 1  Fire Medallion (bottom-right)
+    { 47, -62, 28, 19 },  // 2  Water Medallion (bottom)
+    { -5, -32, 28, 19 },  // 3  Spirit Medallion (bottom-left)
+    { -5, 28, 28, 19 },   // 4  Shadow Medallion (top-left)
+    { 47, 58, 28, 19 },   // 5  Light Medallion (top)
+    { 0, 0, 0, 0 },       // 6..17 songs: no longer exist here
+    { 0, 0, 0, 0 },       { 0, 0, 0, 0 },       { 0, 0, 0, 0 },       { 0, 0, 0, 0 },       { 0, 0, 0, 0 },
+    { 0, 0, 0, 0 },       { 0, 0, 0, 0 },       { 0, 0, 0, 0 },       { 0, 0, 0, 0 },       { 0, 0, 0, 0 },
+    { 0, 0, 0, 0 },
+    { 15, -2, 24, 14 },   // 18 Kokiri Emerald (center of the hexagon)
+    { 47, -2, 24, 14 },   // 19 Goron Ruby (is the center of the hexagon)
+    { 79, -2, 24, 14 },   // 20 Zora Sapphire
+    { 136, -19, 24, 15 }, // 21 Stone of Agony (right column)
+    { 136, -55, 24, 15 }, // 22 Gerudo Card
+    { 136, 68, 24, 15 },  // 23 Gold Skulltula (the counter sits just below)
+    { 136, 18, 24, 15 },  // 24 Piece of Heart
+};
+
+// Navigation: { up, down, left, right }. -1 = nothing, -3 = left page arrow, -2 = right.
+static const s8 sQuestNav[QUEST_SLOT_COUNT][4] = {
+    { 5, 1, 20, 24 },      // 0  Forest
+    { 0, 2, 20, 21 },      // 1  Fire
+    { 19, -1, 3, 1 },      // 2  Water
+    { 4, 2, -3, 18 },      // 3  Spirit
+    { 5, 3, -3, 18 },      // 4  Shadow
+    { -1, 19, 4, 0 },      // 5  Light
+    { -1, -1, -1, -1 },    // 6..17
+    { -1, -1, -1, -1 },    { -1, -1, -1, -1 },    { -1, -1, -1, -1 },    { -1, -1, -1, -1 },
+    { -1, -1, -1, -1 },    { -1, -1, -1, -1 },    { -1, -1, -1, -1 },    { -1, -1, -1, -1 },
+    { -1, -1, -1, -1 },    { -1, -1, -1, -1 },    { -1, -1, -1, -1 },
+    { 5, 2, 4, 19 },       // 18 Kokiri
+    { 5, 2, 18, 20 },      // 19 Goron
+    { 0, 1, 19, 24 },      // 20 Zora
+    { 24, 22, 1, -2 },     // 21 Stone of Agony
+    { 21, -1, 1, -2 },     // 22 Gerudo Card
+    { -1, 24, 0, -2 },     // 23 Skulltula
+    { 23, 21, 0, -2 },     // 24 Piece of Heart
+};
+
+bool KaleidoScope_IsTabbedQuestPage(PauseContext* pauseCtx) {
+    return CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) != 0 && pauseCtx->pageIndex == PAUSE_QUEST &&
+           !pauseCtx->randoQuestMode;
+}
+
+// Slot center in QUARTERS of a screen unit (~1 pixel precision) and frame radius in screen units
+bool KaleidoScope_GetQuestSlotCenterQ(s16 slot, s32* xq, s32* yq, s16* ring) {
+    if (slot < 0 || slot >= QUEST_SLOT_COUNT || sQuestSlotLayout[slot].icon == 0) {
+        return false;
+    }
+    *xq = (s32)(4.0f * (160.0f + sQuestSlotLayout[slot].x * 1.03f) + 0.5f);
+    *yq = (s32)(4.0f * (120.0f - sQuestSlotLayout[slot].y * 1.03f) + 0.5f);
+    *ring = sQuestSlotLayout[slot].ring;
+    return true;
+}
+
+bool KaleidoScope_IsQuestSlotOwned(s16 slot) {
+    if (slot < 0 || slot >= QUEST_SLOT_COUNT || sQuestSlotLayout[slot].icon == 0) {
+        return false;
+    }
+    if (slot == QUEST_SLOT_HEART_PIECE) {
+        return (gSaveContext.inventory.questItems & 0xF0000000) != 0;
+    }
+    return CHECK_QUEST_ITEM(slot);
+}
+
+// Positions the quads (questVtx) of each slot and of the Skulltula digits. Called by InitVertices every
+// frame, after the default fill. Only changes position/size (ob); texture coordinates stay the game's.
+void KaleidoScope_SetQuestTabbedVertices(PauseContext* pauseCtx) {
+    s16 slot;
+    s16 k;
+    s16 n;
+    s16 pcx;
+    s16 ytop;
+
+    for (slot = 0; slot < QUEST_SLOT_COUNT; slot++) {
+        const QuestSlotLayout* l = &sQuestSlotLayout[slot];
+        Vtx* v = &pauseCtx->questVtx[slot * 4];
+        s16 half = l->icon / 2;
+        s16 px = l->x;
+        s16 py = l->y;
+
+        if (l->icon == 0) {
+            continue;
+        }
+
+        v[0].v.ob[0] = v[2].v.ob[0] = px - half;
+        v[1].v.ob[0] = v[3].v.ob[0] = px + half;
+        v[0].v.ob[1] = v[1].v.ob[1] = py + half + pauseCtx->offsetY;
+        v[2].v.ob[1] = v[3].v.ob[1] = py - half + pauseCtx->offsetY;
+    }
+
+    // Skulltula counter: up to 3 digits, centered just below the icon. Quads 41..43 = shadow,
+    // 44..46 = digits (the game only draws the digits that exist; the last one always).
+    n = (gSaveContext.inventory.gsTokens >= 100) ? 3 : (gSaveContext.inventory.gsTokens >= 10) ? 2 : 1;
+    pcx = sQuestSlotLayout[23].x;
+    ytop = sQuestSlotLayout[23].y - 18;
+
+    for (k = 0; k < 3; k++) {
+        s16 x0 = pcx - 12 + k * 8 + (4 * n - 12);
+        Vtx* shadow = &pauseCtx->questVtx[(41 + k) * 4];
+        Vtx* digit = &pauseCtx->questVtx[(44 + k) * 4];
+
+        digit[0].v.ob[0] = digit[2].v.ob[0] = x0;
+        digit[1].v.ob[0] = digit[3].v.ob[0] = x0 + 8;
+        digit[0].v.ob[1] = digit[1].v.ob[1] = ytop + pauseCtx->offsetY;
+        digit[2].v.ob[1] = digit[3].v.ob[1] = ytop + pauseCtx->offsetY - 16;
+
+        shadow[0].v.ob[0] = shadow[2].v.ob[0] = x0 + 2;
+        shadow[1].v.ob[0] = shadow[3].v.ob[0] = x0 + 10;
+        shadow[0].v.ob[1] = shadow[1].v.ob[1] = ytop + pauseCtx->offsetY - 2;
+        shadow[2].v.ob[1] = shadow[3].v.ob[1] = ytop + pauseCtx->offsetY - 18;
+    }
+}
+
+static void KaleidoScope_QuestCursorSfx(void) {
+    Audio_PlaySfxGeneral(NA_SE_SY_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                         &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+}
+
+// Icon ID the game stores in cursorItem for each slot (empty = PAUSE_ITEM_NONE)
+static u16 KaleidoScope_QuestSlotCursorItem(s16 slot) {
+    if (slot == QUEST_SLOT_HEART_PIECE) {
+        return ((gSaveContext.inventory.questItems & 0xF0000000) != 0) ? 0x72 : PAUSE_ITEM_NONE;
+    }
+    if (!KaleidoScope_IsQuestSlotOwned(slot)) {
+        return PAUSE_ITEM_NONE;
+    }
+    return (slot < 6) ? (slot + 0x66) : (slot + 0x5A);
+}
+
+// Used by the touch hit-zones in z_kaleido_scope_PAL.c
+u16 KaleidoScope_GetQuestSlotCursorItem(s16 slot) {
+    return KaleidoScope_QuestSlotCursorItem(slot);
+}
+
+void KaleidoScope_DrawQuestStatusTabbed(PlayState* play, GraphicsContext* gfxCtx) {
+    static s16 sHeartPulse[][4] = {
+        { 255, 0, 0, 255 },
+        { 255, 70, 0, 150 },
+        { 255, 70, 0, 150 },
+        { 255, 0, 0, 255 },
+    };
+    static s16 sHeartR = 0;
+    static s16 sHeartG = 0;
+    static s16 sHeartB = 0;
+    static s16 sHeartA = 0;
+    static s16 sHeartTimer = 20;
+    static s16 sHeartIdx = 0;
+    PauseContext* pauseCtx = &play->pauseCtx;
+    Input* input = &play->state.input[0];
+    s16 slot;
+    s16 i;
+    s16 dr;
+    s16 dg;
+    s16 db;
+    s16 da;
+    s16 digits[3];
+    s16 shown;
+    s16 row;
+
+    OPEN_DISPS(gfxCtx);
+
+    // Cursor on a slot that no longer exists on this tab (e.g. stuck on an old song): returns to Light.
+    // cursorSlot is sanitised too: the special-pos and inactive-page branches
+    // below feed it straight into SetCursorVtx as a vertex index.
+    if (pauseCtx->cursorPoint[PAUSE_QUEST] < 0 || pauseCtx->cursorPoint[PAUSE_QUEST] >= QUEST_SLOT_COUNT ||
+        sQuestSlotLayout[pauseCtx->cursorPoint[PAUSE_QUEST]].icon == 0) {
+        pauseCtx->cursorPoint[PAUSE_QUEST] = 5;
+        pauseCtx->cursorSlot[PAUSE_QUEST] = 5;
+    }
+    if (pauseCtx->cursorSlot[PAUSE_QUEST] < 0 || pauseCtx->cursorSlot[PAUSE_QUEST] >= QUEST_SLOT_COUNT ||
+        sQuestSlotLayout[pauseCtx->cursorSlot[PAUSE_QUEST]].icon == 0) {
+        pauseCtx->cursorSlot[PAUSE_QUEST] = pauseCtx->cursorPoint[PAUSE_QUEST];
+    }
+
+    if (pauseCtx->pageIndex == PAUSE_QUEST) {
+        if (CVarGetInteger(CVAR_SETTING("DPadOnPause"), 0)) {
+            if (CHECK_BTN_ALL(input->press.button, BTN_DLEFT)) {
+                pauseCtx->stickRelX = -35;
+            } else if (CHECK_BTN_ALL(input->press.button, BTN_DRIGHT)) {
+                pauseCtx->stickRelX = 35;
+            } else if (CHECK_BTN_ALL(input->press.button, BTN_DDOWN)) {
+                pauseCtx->stickRelY = -35;
+            } else if (CHECK_BTN_ALL(input->press.button, BTN_DUP)) {
+                pauseCtx->stickRelY = 35;
+            }
+        }
+        pauseCtx->cursorColorSet = 0;
+
+        if (pauseCtx->cursorSpecialPos == 0) {
+            pauseCtx->nameColorSet = 0;
+
+            if ((pauseCtx->state != 6) || ((pauseCtx->stickRelX == 0) && (pauseCtx->stickRelY == 0))) {
+                slot = pauseCtx->cursorSlot[PAUSE_QUEST];
+            } else {
+                s16 prev = pauseCtx->cursorPoint[PAUSE_QUEST];
+                s16 next = prev;
+                s16 target;
+                bool special = false;
+
+                if (pauseCtx->stickRelX < -30 || pauseCtx->stickRelX > 30) {
+                    target = sQuestNav[prev][(pauseCtx->stickRelX < 0) ? 2 : 3];
+                    if (target == -3) {
+                        KaleidoScope_MoveCursorToSpecialPos(play, PAUSE_CURSOR_PAGE_LEFT);
+                        special = true;
+                    } else if (target == -2) {
+                        KaleidoScope_MoveCursorToSpecialPos(play, PAUSE_CURSOR_PAGE_RIGHT);
+                        special = true;
+                    } else if (target >= 0) {
+                        next = target;
+                    }
+                }
+
+                if (!special && next == prev && (pauseCtx->stickRelY < -30 || pauseCtx->stickRelY > 30)) {
+                    target = sQuestNav[prev][(pauseCtx->stickRelY < 0) ? 1 : 0];
+                    if (target >= 0) {
+                        next = target;
+                    }
+                }
+
+                pauseCtx->cursorPoint[PAUSE_QUEST] = next;
+                if (next != prev) {
+                    KaleidoScope_QuestCursorSfx();
+                }
+
+                slot = pauseCtx->cursorPoint[PAUSE_QUEST];
+                pauseCtx->cursorItem[pauseCtx->pageIndex] = KaleidoScope_QuestSlotCursorItem(slot);
+                pauseCtx->cursorSlot[pauseCtx->pageIndex] = slot;
+            }
+
+            KaleidoScope_SetCursorVtx(pauseCtx, slot * 4, pauseCtx->questVtx);
+        } else {
+            // Cursor on the page arrows: returns to the grid when pressing the opposite direction
+            s16 back = (pauseCtx->cursorSpecialPos == PAUSE_CURSOR_PAGE_LEFT) ? 4 : QUEST_SLOT_HEART_PIECE;
+            bool leaves = (pauseCtx->cursorSpecialPos == PAUSE_CURSOR_PAGE_LEFT) ? (pauseCtx->stickRelX > 30)
+                                                                                 : (pauseCtx->stickRelX < -30);
+
+            if (leaves) {
+                pauseCtx->cursorPoint[PAUSE_QUEST] = back;
+                pauseCtx->nameDisplayTimer = 0;
+                pauseCtx->cursorSpecialPos = 0;
+                slot = back;
+                KaleidoScope_SetCursorVtx(pauseCtx, slot * 4, pauseCtx->questVtx);
+                KaleidoScope_QuestCursorSfx();
+                pauseCtx->cursorItem[pauseCtx->pageIndex] = KaleidoScope_QuestSlotCursorItem(slot);
+                pauseCtx->cursorSlot[pauseCtx->pageIndex] = slot;
+            } else {
+                slot = pauseCtx->cursorSlot[PAUSE_QUEST];
+            }
+        }
+    } else {
+        slot = pauseCtx->cursorSlot[PAUSE_QUEST];
+        KaleidoScope_SetCursorVtx(pauseCtx, slot * 4, pauseCtx->questVtx);
+    }
+
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+    gDPSetCombineLERP(POLY_OPA_DISP++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0, PRIMITIVE,
+                      ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
+
+    // Medallions
+    for (i = 0; i < 6; i++) {
+        if (CHECK_QUEST_ITEM(i)) {
+            gDPPipeSync(POLY_OPA_DISP++);
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+            gDPSetEnvColor(POLY_OPA_DISP++, 0, 0, 0, 0);
+            gSPVertex(POLY_OPA_DISP++, &pauseCtx->questVtx[i * 4], 4, 0);
+            KaleidoScope_DrawQuadTextureRGBA32(gfxCtx, gItemIcons[ITEM_MEDALLION_FOREST + i], 24, 24, 0);
+        }
+    }
+
+    // Spiritual stones
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+    gDPSetEnvColor(POLY_OPA_DISP++, 0, 0, 0, 255);
+
+    for (i = 0; i < 3; i++) {
+        if (CHECK_QUEST_ITEM(18 + i)) {
+            gSPVertex(POLY_OPA_DISP++, &pauseCtx->questVtx[(18 + i) * 4], 4, 0);
+            KaleidoScope_DrawQuadTextureRGBA32(gfxCtx, gItemIcons[ITEM_KOKIRI_EMERALD + i], 24, 24, 0);
+        }
+    }
+
+    // Stone of Agony, Gerudo Card and Gold Skulltula
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+
+    for (i = 0; i < 3; i++) {
+        if (CHECK_QUEST_ITEM(21 + i)) {
+            gSPVertex(POLY_OPA_DISP++, &pauseCtx->questVtx[(21 + i) * 4], 4, 0);
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+            KaleidoScope_DrawQuadTextureRGBA32(gfxCtx, gItemIcons[ITEM_STONE_OF_AGONY + i], 24, 24, 0);
+        }
+    }
+
+    // Color pulse of the Piece of Heart (same animation as the original game)
+    if (sHeartTimer <= 0) {
+        sHeartTimer = 1;
+    }
+    dr = ABS(sHeartR - sHeartPulse[sHeartIdx][0]) / sHeartTimer;
+    dg = ABS(sHeartG - sHeartPulse[sHeartIdx][1]) / sHeartTimer;
+    db = ABS(sHeartB - sHeartPulse[sHeartIdx][2]) / sHeartTimer;
+    da = ABS(sHeartA - sHeartPulse[sHeartIdx][3]) / sHeartTimer;
+    sHeartR += (sHeartR >= sHeartPulse[sHeartIdx][0]) ? -dr : dr;
+    sHeartG += (sHeartG >= sHeartPulse[sHeartIdx][1]) ? -dg : dg;
+    sHeartB += (sHeartB >= sHeartPulse[sHeartIdx][2]) ? -db : db;
+    sHeartA += (sHeartA >= sHeartPulse[sHeartIdx][3]) ? -da : da;
+
+    if (--sHeartTimer == 0) {
+        sHeartR = sHeartPulse[sHeartIdx][0];
+        sHeartG = sHeartPulse[sHeartIdx][1];
+        sHeartB = sHeartPulse[sHeartIdx][2];
+        sHeartA = sHeartPulse[sHeartIdx][3];
+        sHeartTimer = ZREG(24 + sHeartIdx);
+        if (++sHeartIdx >= 4) {
+            sHeartIdx = 0;
+        }
+    }
+
+    if ((gSaveContext.inventory.questItems >> 0x1C) != 0) {
+        gDPPipeSync(POLY_OPA_DISP++);
+        gDPSetCombineLERP(POLY_OPA_DISP++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0,
+                          PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
+
+        if ((pauseCtx->state == 4) || (pauseCtx->state == 0x12)) {
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, sHeartPulse[0][0], sHeartPulse[0][1], sHeartPulse[0][2],
+                            pauseCtx->alpha);
+        } else {
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, sHeartR, sHeartG, sHeartB, sHeartA);
+        }
+
+        gDPSetEnvColor(POLY_OPA_DISP++, 0, 0, 0, 255);
+        gSPVertex(POLY_OPA_DISP++, &pauseCtx->questVtx[QUEST_SLOT_HEART_PIECE * 4], 4, 0);
+
+        POLY_OPA_DISP = KaleidoScope_QuadTextureIA8(
+            POLY_OPA_DISP,
+            gItemIcons[0x79 + (((gSaveContext.inventory.questItems & 0xF0000000) & 0xF0000000) >> 0x1C)], 48, 48, 0);
+    }
+
+    // Gold Skulltula counter (game digits; red on reaching 100)
+    if (CHECK_QUEST_ITEM(QUEST_SKULL_TOKEN)) {
+        gDPPipeSync(POLY_OPA_DISP++);
+        gDPSetCombineLERP(POLY_OPA_DISP++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0,
+                          PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
+        gDPSetEnvColor(POLY_OPA_DISP++, 0, 0, 0, 0);
+
+        digits[0] = digits[1] = 0;
+        digits[2] = gSaveContext.inventory.gsTokens;
+        if (digits[2] < 0) {
+            digits[2] = 0;
+        } else if (digits[2] > 999) {
+            digits[2] = 999;
+        }
+
+        while (digits[2] >= 100) {
+            digits[0]++;
+            digits[2] -= 100;
+        }
+
+        while (digits[2] >= 10) {
+            digits[1]++;
+            digits[2] -= 10;
+        }
+
+        gSPVertex(POLY_OPA_DISP++, &pauseCtx->questVtx[164], 24, 0);
+
+        for (row = 0, i = 0; row < 2; row++) {
+            if (row == 0) {
+                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 0, 0, 0, pauseCtx->alpha);
+            } else if (gSaveContext.inventory.gsTokens == 100) {
+                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 200, 50, 50, pauseCtx->alpha);
+            } else {
+                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, pauseCtx->alpha);
+            }
+
+            shown = 0;
+            for (slot = 0; slot < 3; slot++, i += 4) {
+                if ((slot >= 2) || (digits[slot] != 0) || (shown != 0)) {
+                    gDPLoadTextureBlock(POLY_OPA_DISP++, digitTextures[digits[slot]], G_IM_FMT_I, G_IM_SIZ_8b, 8, 16,
+                                        0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK,
+                                        G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+
+                    gSP1Quadrangle(POLY_OPA_DISP++, i, i + 2, i + 3, i + 1, 0);
+
+                    shown = 1;
+                }
+            }
+        }
+    }
+
+    CLOSE_DISPS(gfxCtx);
+}
+
 void KaleidoScope_DrawQuestStatus(PlayState* play, GraphicsContext* gfxCtx) {
     if (ModLayout_DrawPage(play, SOH_LAYOUT_COLLECTABLES)) {
         return;
@@ -84,6 +499,12 @@ void KaleidoScope_DrawQuestStatus(PlayState* play, GraphicsContext* gfxCtx) {
     s16 pad2;
     s16 phi_s0_2;
     s16 sp208[3];
+
+    // Tabbed menu: the Collection tab uses the new layout (without songs)
+    if (KaleidoScope_IsTabbedQuestPage(pauseCtx)) {
+        KaleidoScope_DrawQuestStatusTabbed(play, gfxCtx);
+        return;
+    }
 
     OPEN_DISPS(gfxCtx);
 
@@ -774,6 +1195,11 @@ void KaleidoScope_DrawQuestStatus(PlayState* play, GraphicsContext* gfxCtx) {
 
         sp208[0] = sp208[1] = 0;
         sp208[2] = gSaveContext.inventory.gsTokens;
+        if (sp208[2] < 0) {
+            sp208[2] = 0;
+        } else if (sp208[2] > 999) {
+            sp208[2] = 999;
+        }
 
         while (sp208[2] >= 100) {
             sp208[0]++;
