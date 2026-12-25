@@ -391,22 +391,6 @@ extern "C" uint32_t TouchHud_RightStick(int8_t* x, int8_t* y) {
     if (result.x != 0 || result.y != 0) { *x = result.x; *y = result.y; }
     return result.buttons;
 }
-// Mobile touch-camera/item queries used by z_camera.c and z_player.c (933
-// libultraship provided these; Unbound's TouchHud owns the touch state here).
-extern "C" bool Ship_Mobile_HasTouchCameraInput(void) {
-    return rightX.load() != 0 || rightY.load() != 0;
-}
-extern "C" void Ship_Mobile_HandleTouchCamera(float* camX, float* camY) {
-    *camX = rightX.load() / 85.0f;
-    *camY = rightY.load() / 85.0f;
-}
-extern "C" bool Ship_Mobile_IsItemButtonHeld(void) {
-    // C-left/C-down/C-right plus D-pad item buttons.
-    return (held.load() & 0xF07) != 0;
-}
-extern "C" bool Ship_Mobile_IsTouchItemButtonPulse(void) {
-    return (pending.load() & 0xF07) != 0;
-}
 extern "C" void TouchHud_Reset() { Reset(); active = false; }
 extern "C" void TouchHud_SetLayout(const float* values, int count, int visible, int useNaviIcon) {
     if (!visible) { active = false; return; }
