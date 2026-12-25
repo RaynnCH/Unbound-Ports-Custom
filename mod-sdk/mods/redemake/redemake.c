@@ -93,7 +93,12 @@ static void OnOpen(PlayState* play) {
     }
 }
 
+void RM_PauseTouchPoll(PlayState* play);
+void RM_PauseTouchPublish(PlayState* play);
+void RM_PauseTouchInit(const SOHModApi* api);
+
 static void OnClose(PlayState* play) {
+    RM_PauseTouchPublish(NULL);
     (void)play;
     if (sFullPages) {
         CVarSetInteger(CVAR_TABBED_933, sSavedTabbed);
@@ -118,6 +123,7 @@ static bool OnUpdate(PlayState* play, Input* input) {
     if (play->pauseCtx.state != 6) {
         return false;
     }
+    RM_PauseTouchPoll(play);
     if (RedemakeJournal_IsOpen()) {
         return false; // Journal nav/B-close runs in its OnKaleidoInput hook
     }
@@ -150,6 +156,7 @@ static bool OnUpdate(PlayState* play, Input* input) {
 }
 
 static void OnDraw(PlayState* play) {
+    RM_PauseTouchPublish(play);
     PauseContext* pauseCtx = &play->pauseCtx;
     u8 alpha = (pauseCtx->alpha > 255) ? 255 : (u8)pauseCtx->alpha;
 
@@ -239,6 +246,7 @@ static void RegisterPause(void) {
     if (!SOH_MOD_API_HAS(sApi, RegisterPauseReplacement)) {
         return;
     }
+    RM_PauseTouchInit(sApi);
     ReDemakeMenu_Place(RM_PAUSE, 0);
     SOHModMenuWidget widget = { sizeof(SOHModMenuWidget) };
     widget.section = RM_SECTION;
@@ -328,6 +336,6 @@ SOH_MOD_EXPORT void ModInit(void) {
     ReDemakeSprint_Init(sApi);
     RegisterPause();
     if (SOH_MOD_API_HAS(sApi, Log)) {
-        sApi->Log("[ReDemake] 2.0.0 mod loaded; settings in the ReDemake menu tab");
+        sApi->Log("[ReDemake] 2.2.0 mod loaded; settings in the ReDemake menu tab");
     }
 }

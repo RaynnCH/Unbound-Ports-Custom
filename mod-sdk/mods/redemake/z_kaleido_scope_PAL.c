@@ -9038,3 +9038,26 @@ bool RM_PauseUpdate(PlayState* play) {
     }
     return false;
 }
+
+/* Touch: run the Map sidebar button under (x, y). False when none is there. */
+bool RM_SidebarTap(PlayState* play, float x, float y) {
+    PauseContext* pauseCtx = &play->pauseCtx;
+    s32 y0 = sMapSidebarView == MAP_SIDEBAR_VIEW_CONFIRM ? MAP_SIDEBAR_BTN_Y0_CONFIRM : MAP_SIDEBAR_BTN_Y0;
+    s32 i;
+
+    if (pauseCtx->state != 6 || pauseCtx->unk_1E4 != 0 || !KaleidoScope_IsTabbedMapPage(pauseCtx) ||
+        x < MAP_SIDEBAR_BTN_X || x >= MAP_SIDEBAR_BTN_X + MAP_SIDEBAR_BTN_W) {
+        return false;
+    }
+    for (i = 0; i < KaleidoScope_MapSidebarButtonCount(); i++) {
+        float top = (float)(y0 + i * MAP_SIDEBAR_BTN_STEP);
+
+        if (y >= top && y < top + MAP_SIDEBAR_BTN_H) {
+            pauseCtx->cursorSpecialPos = PAUSE_CURSOR_PAGE_LEFT;
+            sMapSidebarIndex = i;
+            KaleidoScope_MapSidebarActivate(play);
+            return true;
+        }
+    }
+    return false;
+}

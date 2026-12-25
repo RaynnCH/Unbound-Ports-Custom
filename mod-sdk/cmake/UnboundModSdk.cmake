@@ -47,6 +47,11 @@ if(NOT TARGET unbound_mod_sdk)
         GBI_FLOAT_MTX=1
         CONTROLLERBUTTONS_T=uint32_t
     )
+    # Set when the host library exports ImGui and its headers are available.
+    if(UNBOUND_IMGUI_DIR)
+        target_include_directories(unbound_mod_sdk INTERFACE "${UNBOUND_IMGUI_DIR}")
+        target_compile_definitions(unbound_mod_sdk INTERFACE REDEMAKE_IMGUI=1)
+    endif()
     target_compile_features(unbound_mod_sdk INTERFACE c_std_11 cxx_std_20)
     if(MSVC)
         target_compile_options(unbound_mod_sdk INTERFACE $<$<COMPILE_LANGUAGE:CXX>:/Zc:preprocessor> /permissive- /bigobj)
