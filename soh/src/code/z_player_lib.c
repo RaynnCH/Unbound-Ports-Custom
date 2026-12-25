@@ -16,6 +16,7 @@
 
 #include <stdlib.h>
 #include <libultraship/bridge/consolevariablebridge.h>
+#include "soh/Enhancements/Sprint/Sprint.h"
 
 typedef struct {
     /* 0x00 */ u8 flag;
@@ -1386,6 +1387,8 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
             rot->x += this->headLimbRot.z;
             rot->y -= this->headLimbRot.y;
             rot->z += this->headLimbRot.x;
+            // Sprint / winded / tired: head pitch that goes with the torso lean (positive = down).
+            rot->z += (s16)Sprint_GetHeadPitch(this);
         } else if (limbIndex == PLAYER_LIMB_L_HAND) {
             if (CVarGetInteger(CVAR_COSMETIC("Link.SwordScale.Changed"), 0)) {
                 f32 scale = CVarGetFloat(CVAR_COSMETIC("Link.SwordScale.Value"), 1.0f);
@@ -1408,12 +1411,40 @@ s32 Player_OverrideLimbDrawGameplayCommon(PlayState* play, s32 limbIndex, Gfx** 
             if (this->upperLimbRot.z != 0) {
                 Matrix_RotateZ(this->upperLimbRot.z * (M_PI / 0x8000), MTXMODE_APPLY);
             }
+            // Sprint / winded / tired: lean the torso forward (the upper limb's parent frame is the model frame, +Z is
+            // forward); the breathing heave is part of the lean.
+            {
+                const f32 lean = Sprint_GetTorsoLean(this);
+                if (lean != 0.0f) {
+                    Matrix_RotateX(lean, MTXMODE_APPLY);
+                }
+                // Sprint: torso counter-twist over the stride cycle (shoulders swing against the hips,
+                // remake style). Phase from the run animation itself; pose is 0 outside a sprint/roll.
+                const f32 sprintPose = Sprint_GetPose(this);
+                if (sprintPose != 0.0f && this->skelAnime.animLength > 0.0f) {
+                    const s16 phase = (s16)(this->skelAnime.curFrame / this->skelAnime.animLength * 65536.0f);
+                    Matrix_RotateY(Math_SinS(phase) * sprintPose * SPRINT_TWIST_RAD, MTXMODE_APPLY);
+                }
+            }
+        } else if (limbIndex == PLAYER_LIMB_L_FOREARM || limbIndex == PLAYER_LIMB_R_FOREARM) {
+            // Sprint: bend the elbows (rot->z, negative = more bent; same sign on both arms).
+            rot->z -= (s16)(Sprint_GetPose(this) * SPRINT_ELBOW_BEND);
+        } else if (limbIndex == PLAYER_LIMB_L_SHOULDER) {
+            rot->y -= (s16)(Sprint_GetPose(this) * SPRINT_ELBOW_OUT); // elbow out, away from the body
+            rot->z = Sprint_Widen(rot->z, SPRINT_MEAN_SHOULDER_L_Z, 1.0f + (SPRINT_ARM_SWING - 1.0f) * Sprint_GetPose(this));
+            rot->x = Sprint_Widen(rot->x, SPRINT_MEAN_SHOULDER_L_X, 1.0f + (SPRINT_ARM_SWING - 1.0f) * Sprint_GetPose(this));
+        } else if (limbIndex == PLAYER_LIMB_R_SHOULDER) {
+            rot->y += (s16)(Sprint_GetPose(this) * SPRINT_ELBOW_OUT);
+            rot->z = Sprint_Widen(rot->z, SPRINT_MEAN_SHOULDER_R_Z, 1.0f + (SPRINT_ARM_SWING - 1.0f) * Sprint_GetPose(this));
+            rot->x = Sprint_Widen(rot->x, SPRINT_MEAN_SHOULDER_R_X, 1.0f + (SPRINT_ARM_SWING - 1.0f) * Sprint_GetPose(this));
         } else if (limbIndex == PLAYER_LIMB_L_THIGH) {
             func_8008F87C(play, this, &this->skelAnime, pos, rot, PLAYER_LIMB_L_THIGH, PLAYER_LIMB_L_SHIN,
                           PLAYER_LIMB_L_FOOT);
+            rot->z = Sprint_Widen(rot->z, SPRINT_MEAN_THIGH_L_Z, 1.0f + (SPRINT_STRIDE - 1.0f) * Sprint_GetPose(this));
         } else if (limbIndex == PLAYER_LIMB_R_THIGH) {
             func_8008F87C(play, this, &this->skelAnime, pos, rot, PLAYER_LIMB_R_THIGH, PLAYER_LIMB_R_SHIN,
                           PLAYER_LIMB_R_FOOT);
+            rot->z = Sprint_Widen(rot->z, SPRINT_MEAN_THIGH_R_Z, 1.0f + (SPRINT_STRIDE - 1.0f) * Sprint_GetPose(this));
             return false;
         } else {
             return false;

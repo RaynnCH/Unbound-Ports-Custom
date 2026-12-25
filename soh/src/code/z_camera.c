@@ -10,6 +10,7 @@
 #include "soh/Enhancements/controls/Mouse.h"
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/savestate_serialize.h"
+#include "soh/Enhancements/Sprint/Sprint.h"
 #ifdef __ANDROID__
 extern bool Ship_Mobile_HasTouchCameraInput(void);
 extern void Ship_Mobile_HandleTouchCamera(f32* camX, f32* camY);
@@ -1451,6 +1452,9 @@ s32 SetCameraManual(Camera* camera) {
     return 0;
 }
 
+// SOH [Enhancement] Set by Camera_Parallel1 while aiming in third person so Camera_Free shifts over Link's shoulder
+static s32 sFreeCamShoulderAim = false;
+
 s32 Camera_Free(Camera* camera) {
     Vec3f* eye = &camera->eye;
     Vec3f* at = &camera->at;
@@ -1475,13 +1479,26 @@ s32 Camera_Free(Camera* camera) {
     }
     sFreeLastFrame = curFrame;
 
-    at->x = Camera_LERPCeilF(camera->player->actor.world.pos.x, camera->at.x, 0.5f, 1.0f);
+    // SOH [Enhancement] Third-person aim: move the camera to Link's left (over-the-shoulder), so Link sits on the
+    // right side of the screen and the center of the screen (future reticle) stays clear.
+    f32 shoulderX = 0.0f;
+    f32 shoulderZ = 0.0f;
+    if (sFreeCamShoulderAim) {
+        f32 shoulder =
+            Player_GetHeight(camera->player) * CVarGetFloat(CVAR_ENHANCEMENT("ThirdPersonAimShoulder"), 0.35f);
+
+        // camX is the yaw from `at` to `eye`; Link's left as seen from the camera is perpendicular to it.
+        shoulderX = -Math_CosS(camera->play->camX) * shoulder;
+        shoulderZ = Math_SinS(camera->play->camX) * shoulder;
+    }
+
+    at->x = Camera_LERPCeilF(camera->player->actor.world.pos.x + shoulderX, camera->at.x, 0.5f, 1.0f);
     at->y = Camera_LERPCeilF(camera->player->actor.world.pos.y + (camera->player->rideActor != NULL
                                                                       ? Player_GetHeight(camera->player) / 2
                                                                       : Player_GetHeight(camera->player)) /
                                                                      1.2f,
                              camera->at.y, 0.5f, 1.0f);
-    at->z = Camera_LERPCeilF(camera->player->actor.world.pos.z, camera->at.z, 0.5f, 1.0f);
+    at->z = Camera_LERPCeilF(camera->player->actor.world.pos.z + shoulderZ, camera->at.z, 0.5f, 1.0f);
 
     playerHeight = Player_GetHeight(camera->player);
 
@@ -1550,6 +1567,16 @@ s32 Camera_Free(Camera* camera) {
                          ? para1->distTarget
                          : CVarGetInteger(CVAR_SETTING("FreeLook.MaxCameraDistance"), para1->distTarget);
     f32 speedScaler = CVarGetInteger(CVAR_SETTING("FreeLook.TransitionSpeed"), 25);
+    f32 fovTarget = 65.0f;
+
+    // SOH [Enhancement] Third-person aim: zoom in (closer camera and narrower FOV). The zoom fades in/out smoothly
+    // because camera->dist and camera->fov are interpolated every frame below.
+    if (sFreeCamShoulderAim) {
+        distTarget *= CVarGetFloat(CVAR_ENHANCEMENT("ThirdPersonAimZoom"), 0.6f);
+        speedScaler = CVarGetFloat(CVAR_ENHANCEMENT("ThirdPersonAimTransitionSpeed"), 15.0f);
+        fovTarget = CVarGetFloat(CVAR_ENHANCEMENT("ThirdPersonAimFov"), 60.0f);
+    }
+
     f32 distDiff = ABS(distTarget - camera->dist);
     if (distDiff > 0)
         camera->dist = Camera_LERPCeilF(distTarget, camera->dist, speedScaler / (distDiff + speedScaler), 0.0f);
@@ -1566,7 +1593,7 @@ s32 Camera_Free(Camera* camera) {
         *eye = sp6C.pos;
     }
 
-    camera->fov = Camera_LERPCeilF(65.0f, camera->fov, camera->fovUpdateRate, 1.0f);
+    camera->fov = Camera_LERPCeilF(fovTarget, camera->fov, camera->fovUpdateRate, 1.0f);
     camera->roll = Camera_LERPCeilS(0, camera->roll, 0.5, 0xA);
 
     return 1;
@@ -2163,6 +2190,18 @@ s32 Camera_Parallel1(Camera* camera) {
     f32 pad2;
     f32 playerHeight;
     s32 pad3;
+
+    // SOH [Enhancement] Third-person aim (slingshot / bow): while aiming, behave as the free camera
+    // (right stick / mouse), keeping the camera behind Link instead of locking it to his facing direction.
+    if (CVarGetInteger(CVAR_ENHANCEMENT("ThirdPersonAim"), 1) && camera->player != NULL &&
+        (camera->play->shootingGalleryStatus == 0 || CVarGetInteger(CVAR_ENHANCEMENT("ThirdPersonAimGallery"), 0)) &&
+        (camera->player->stateFlags1 & PLAYER_STATE1_FIRST_PERSON) && camera->player->unk_6AD == 2) {
+        camera->play->manualCamera = true;
+        sFreeCamShoulderAim = true;
+        Camera_Free(camera);
+        sFreeCamShoulderAim = false;
+        return 1;
+    }
 
     playerHeight = Player_GetHeight(camera->player);
     if (RELOAD_PARAMS) {
@@ -7738,6 +7777,10 @@ Vec3s Camera_Update(Camera* camera) {
         View_SetScale(&camera->play->view, 0.79f);
     } else {
         View_SetScale(&camera->play->view, 1.0f);
+    }
+    // SOH [Enhancement] Sprint: slightly wider field of view while sprinting (main camera only)
+    if (camera->thisIdx == CAM_ID_MAIN) {
+        viewFov += Sprint_GetFovBoost();
     }
     camera->play->view.fovy = viewFov;
     GameInteractor_ExecuteOnCameraResolveView(camera, &viewEye, &viewAt, &viewUp);

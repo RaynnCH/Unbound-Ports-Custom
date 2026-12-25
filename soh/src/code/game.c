@@ -11,6 +11,9 @@
 extern MessageTableEntry* sNesMessageEntryTablePtr;
 extern MessageTableEntry* sGerMessageEntryTablePtr;
 extern MessageTableEntry* sFraMessageEntryTablePtr;
+extern MessageTableEntry* sIndMessageEntryTablePtr;
+extern u8 gIndonesianText;
+void OTRMessage_LoadIndonesian(void);
 extern MessageTableEntry* sJpnMessageEntryTablePtr;
 
 SpeedMeter D_801664D0;
@@ -345,6 +348,16 @@ void GameState_Update(GameState* gameState) {
     }
 
     gSaveContext.language = CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG);
+    gIndonesianText = 0;
+    if (gSaveContext.language == LANGUAGE_INDONESIAN_SETTING) {
+        gSaveContext.language = LANGUAGE_ENG;
+        OTRMessage_LoadIndonesian();
+        gIndonesianText = (sIndMessageEntryTablePtr != NULL);
+    }
+
+    if (gSaveContext.language >= LANGUAGE_MAX) {
+        gSaveContext.language = LANGUAGE_ENG;
+    }
 
     if (gSaveContext.language == LANGUAGE_JPN && sJpnMessageEntryTablePtr == NULL) {
         gSaveContext.language = LANGUAGE_ENG;

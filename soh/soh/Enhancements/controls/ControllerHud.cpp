@@ -33,6 +33,7 @@
 #include <string>
 #include <vector>
 
+extern "C" const char* RemakeHud_BindingLabel(int mask, const char* fallback);
 extern "C" {
 #include "z64.h"
 #include "functions.h"
@@ -193,11 +194,20 @@ static std::string LoadArt(const std::string& name, bool plate = false, bool bla
     return "__OTR__" + path;
 }
 
+// Auto HUD: Restoration/WindWaker labels follow the live binding unless
+// the player picked Custom labels or No letters for this HUD.
+static bool AutoLabels(int style) {
+    const int mode = CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0);
+    return CVarGetInteger(CVAR_ENHANCEMENT("HudIconsFollowBinding"), 1) != 0 && mode < 2;
+}
+
 static const char* Art(int style, int slot) {
     static std::map<std::string, std::string> cache;
     const int mode = CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0);
     const bool swap = mode == 1;
-    const bool blank = style == ControllerHud::WindWaker && mode >= 2;
+    // Blank plate when a drawn label replaces the baked letter: Custom
+    // mode, or Auto labels following the binding.
+    const bool blank = style == ControllerHud::WindWaker && (mode >= 2 || AutoLabels(style));
     std::string name;
     if (style == ControllerHud::Restoration) {
         name = slot == 3 ? "restoration-zr.png" : "project-restoration.png";
@@ -277,6 +287,20 @@ static const char* Label(int style, int slot) {
     const int mode = CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0);
     if (mode == 3)
         return "";
+    if (AutoLabels(style)) {
+        // Slot -> action: 0 B, 1 C-Left, 2 C-Down, 3 C-Right, 9 A.
+        static char label[24];
+        const int mask = slot == 9 ? BTN_A
+                         : slot == 0 ? BTN_B
+                         : slot == 1 ? BTN_CLEFT
+                         : slot == 2 ? BTN_CDOWN
+                         : slot == 3 ? BTN_CRIGHT
+                                     : 0;
+        if (mask == 0)
+            return "";
+        snprintf(label, sizeof(label), "%s", RemakeHud_BindingLabel(mask, ""));
+        return label;
+    }
     if (mode == 2) {
         const int custom = CVarGetInteger(LabelKey(slot).c_str(), 0);
         if (custom == 1)
@@ -419,7 +443,7 @@ extern "C" void ControllerHud_DrawMagicFill(PlayState* play, int x, int y, int w
 }
 
 static void DrawLabel(PlayState* play, int style, int slot, int alpha) {
-    if (style == ControllerHud::WindWaker && CVarGetInteger(kWindLabels, 0) != 2)
+    if (style == ControllerHud::WindWaker && CVarGetInteger(kWindLabels, 0) != 2 && !AutoLabels(style))
         return;
     const bool occupied = slot == 9 || (slot < 4 && gSaveContext.equips.buttonItems[slot] < 0xF0);
     if (style == ControllerHud::WindWaker && !occupied && CVarGetInteger(kLabels, 0) < 2)
@@ -479,6 +503,8 @@ extern "C" const char* ControllerHud_SlotLabel(int slot) {
     }
     return names[slot];
 }
+extern "C" int RemakeControls_DpadEquipsActive(void);
+extern "C" int HudRemake_HideAB(void);
 
 extern "C" int ControllerHud_DpadEquipsEnabled() {
     const int style = CVarGetInteger(kStyle, ControllerHud::Original);
@@ -582,8 +608,10 @@ extern "C" void ControllerHud_DrawButtons(PlayState* play) {
         return;
     const auto& interface = play->interfaceCtx;
     const int alpha[] = { interface.bAlpha, interface.cLeftAlpha, interface.cDownAlpha, interface.cRightAlpha };
-    for (int slot = 0; slot < 4; ++slot)
+    for (int slot = 0; slot < 4; ++slot) {
+        if (slot == 0 && HudRemake_HideAB()) continue;
         DrawPlate(play, style, slot, alpha[slot]);
+    }
 }
 
 static void DrawActionLabel(PlayState* play, void* texture, int slot, int alpha) {
@@ -617,10 +645,14 @@ static void DrawActionLabel(PlayState* play, void* texture, int slot, int alpha)
 }
 
 extern "C" void ControllerHud_DrawAction(PlayState* play, void* texture) {
+    if (HudRemake_HideAB())
+        return;
     DrawActionLabel(play, texture, 9, play->interfaceCtx.aAlpha);
 }
 
 extern "C" void ControllerHud_DrawBAction(PlayState* play, void* texture) {
+    if (HudRemake_HideAB())
+        return;
     DrawActionLabel(play, texture, 0, play->interfaceCtx.bAlpha);
 }
 
@@ -967,8 +999,12 @@ void DrawControllerHudOptions() {
         ImGui::TextWrapped("D-pad up: ocarina. Right: Navi / Look / C-up note. Left/down: assignable items. "
                            "Saved up/right items return with the Original HUD. Pause navigation is unchanged.");
     }
-    if (!preset)
+    if (!preset && CVarGetInteger(CVAR_ENHANCEMENT("HudIconsFollowBinding"), 1) == 0)
         ImGui::TextWrapped("Saved controller mappings are active. HUD letters may differ from the buttons in your input settings.");
+    if (CVarGetInteger(CVAR_ENHANCEMENT("HudIconsFollowBinding"), 1) != 0 &&
+        CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0) < 2)
+        ImGui::TextWrapped("Auto HUD is on: these labels follow your live controller binding. "
+                           "Custom / No letters above override that.");
     if (CVarGetInteger(style == ControllerHud::WindWaker ? kWindLabels : kLabels, 0) == 2)
         ImGui::TextWrapped("Custom button labels are display-only; configure custom assignments in Controller Settings.");
 #if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))

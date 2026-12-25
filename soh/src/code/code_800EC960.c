@@ -7,6 +7,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/Enhancements/savestate_serialize.h"
 #include <libultraship/bridge/consolevariablebridge.h>
+#include "soh/Enhancements/MicOcarina/MicOcarina.h"
 
 // TODO: can these macros be shared between files? code_800F9280 seems to use
 // versions without any casts...
@@ -1295,6 +1296,8 @@ static u32 sOcarinaInputButtonPrev;
 static s32 sOcarinaInputButtonPress;
 static s32 D_8016BA1C;
 static u8 sCurOcarinaSongWithoutMusicStaff[8];
+// SoH: true when the most recent ocarina note came from the microphone
+static u8 sLastNoteFromMic = 0;
 static u8 sOcarinaWithoutMusicStaffPos;
 static u8 sOcarinaHasStartedSong;
 u8 sFirstOcarinaSongIndex;
@@ -1305,6 +1308,16 @@ static u16 sMusicStaffPos[OCARINA_SONG_MAX];
 static u16 sMusicStaffCurHeldLength[OCARINA_SONG_MAX];
 static u16 sMusicStaffExpectedLength[OCARINA_SONG_MAX];
 static u8 sMusicStaffExpectedPitch[OCARINA_SONG_MAX];
+// Song menu performance: the selected learned song is fed to the normal
+// song checker note by note, so recognition, the staff, "You played" and
+// every scene trigger behave exactly as if the notes were played by hand.
+static s8 sMenuPerformSong = -1;
+static u8 sMenuPerformNotePos = 0;
+static u8 sMenuPerformNoteCount = 0;
+static u8 sMenuPerformSounded = 0;
+static u32 sMenuPerformNextTask = 0;
+static u32 sMenuPerformGapTask = 0;
+static u16 sMenuPerformAvailFlags = 0;
 static OcarinaNote sScarecrowsLongSongSecondNote;
 static u8 sIsMalonSinging;    // decomp: debug only
 static f32 sMalonSingingDist; // decomp: debug only
@@ -1778,6 +1791,124 @@ void AudioOcarina_CheckSongsWithMusicStaff(void) {
 }
 
 /**
+ * SoH: distance (insertions, deletions and substitutions) between two short note sequences.
+ */
+static int AudioOcarina_NoteEditDistance(const u8* a, int na, const u8* b, int nb) {
+    int prev[9];
+    int cur[9];
+    int i;
+    int j;
+
+    if (na > 8 || nb > 8) {
+        return 99;
+    }
+    for (j = 0; j <= nb; j++) {
+        prev[j] = j;
+    }
+    for (i = 1; i <= na; i++) {
+        cur[0] = i;
+        for (j = 1; j <= nb; j++) {
+            int best = prev[j - 1] + ((a[i - 1] == b[j - 1]) ? 0 : 1);
+            if (prev[j] + 1 < best) {
+                best = prev[j] + 1;
+            }
+            if (cur[j - 1] + 1 < best) {
+                best = cur[j - 1] + 1;
+            }
+            cur[j] = best;
+        }
+        for (j = 0; j <= nb; j++) {
+            prev[j] = cur[j];
+        }
+    }
+    return prev[nb];
+}
+
+/**
+ * SoH: microphone leniency. Called after an exact song match failed. Compares the last notes played with each
+ * available song and accepts the closest one if it is within the allowed number of wrong, missing or extra notes.
+ * Only songs with 5+ notes take part (short songs would be confused too easily), the last note played must be
+ * the song's last note, and the best match must be unique (a tie between two songs recognizes nothing).
+ */
+static void AudioOcarina_TryLenientSongMatch(void) {
+    int leniency = CVarGetInteger(CVAR_SETTING("CustomOcarina.MicLeniency"), 1);
+    int bestSong = -1;
+    int bestDist = 99;
+    int tie = 0;
+    int i;
+    int j;
+    int len;
+
+    if (leniency <= 0) {
+        return;
+    }
+    if (leniency > 2) {
+        leniency = 2;
+    }
+
+    for (i = sFirstOcarinaSongIndex; i < sLastOcarinaSongIndex; i++) {
+        u8 song[8];
+        int n = gOcarinaSongButtons[i].numButtons;
+        int allowed;
+        int songBest = 99;
+        int valid = 1;
+
+        if (i == OCARINA_SONG_SCARECROW_SPAWN || !(sAvailOcarinaSongFlags & (u16)(1 << i)) || n < 5 || n > 8) {
+            continue;
+        }
+        for (j = 0; j < n; j++) {
+            if (gOcarinaSongButtons[i].buttonsIndex[j] >= 5) {
+                valid = 0;
+                break;
+            }
+            song[j] = sButtonToPitchMap[gOcarinaSongButtons[i].buttonsIndex[j]];
+        }
+        if (!valid) {
+            continue;
+        }
+        // The last note played has to be the last note of the song
+        if (sOcarinaWithoutMusicStaffPos < 1 ||
+            sCurOcarinaSongWithoutMusicStaff[sOcarinaWithoutMusicStaffPos - 1] != song[n - 1]) {
+            continue;
+        }
+
+        allowed = n / 3; // 5 -> 1, 6..8 -> 2
+        if (allowed > leniency) {
+            allowed = leniency;
+        }
+
+        for (len = n - allowed; len <= n + allowed && len <= sOcarinaWithoutMusicStaffPos; len++) {
+            int d;
+            if (len < 1) {
+                continue;
+            }
+            d = AudioOcarina_NoteEditDistance(&sCurOcarinaSongWithoutMusicStaff[sOcarinaWithoutMusicStaffPos - len],
+                                              len, song, n);
+            if (d < songBest) {
+                songBest = d;
+            }
+        }
+        if (songBest > allowed) {
+            continue;
+        }
+
+        if (songBest < bestDist) {
+            bestDist = songBest;
+            bestSong = i;
+            tie = 0;
+        } else if (songBest == bestDist) {
+            tie = 1;
+        }
+    }
+
+    if (bestSong >= 0 && !tie) {
+        sPlayedOcarinaSongIndexPlusOne = bestSong + 1;
+        sIsOcarinaInputEnabled = false;
+        sOcarinaFlags = 0;
+    }
+}
+
+/**
  * Checks for ocarina songs from user input with no music staff prompt.
  * Includes ocarina actions such as free play, no warp
  */
@@ -1849,6 +1980,11 @@ void AudioOcarina_CheckSongsWithoutMusicStaff(void) {
                     }
                 }
             }
+
+            // SoH: no exact match, so let the microphone ocarina forgive a wrong, missing or extra note
+            if (sOcarinaFlags != 0 && sLastNoteFromMic && CVarGetInteger(CVAR_SETTING("CustomOcarina.Microphone"), 0)) {
+                AudioOcarina_TryLenientSongMatch();
+            }
         }
     }
 }
@@ -1909,6 +2045,63 @@ void AudioOcarina_PlayControllerInput(u8 unused) {
             sCurOcarinaButtonIndex = OCARINA_BTN_C_UP;
         }
 
+        // SoH: true when the current note came from the microphone (used to mute the in-game ocarina sound)
+        bool micNoteActive = false;
+
+        // SoH: Microphone ocarina (hum/sing/play a real instrument)
+        if (CVarGetInteger(CVAR_SETTING("CustomOcarina.Microphone"), 0)) {
+            MicOcarina_SetTolerant(CVarGetInteger(CVAR_SETTING("CustomOcarina.MicTolerant"), 0));
+            MicOcarina_SetOptions(CVarGetInteger(CVAR_SETTING("CustomOcarina.MicNoiseGate"), 35),
+                                  CVarGetInteger(CVAR_SETTING("CustomOcarina.MicStability"), 1));
+            MicOcarina_Poll(CVarGetInteger(CVAR_SETTING("CustomOcarina.MicOctave"), 0),
+                            CVarGetInteger(CVAR_SETTING("CustomOcarina.MicSensitivity"), 45),
+                            CVarGetInteger(CVAR_SETTING("CustomOcarina.MicTuning"), 0));
+            // Practice mode still listens and drives the staff glow, but
+            // never enters a note, so calibration cannot trigger a song.
+            if (sCurOcarinaPitch == OCARINA_PITCH_NONE &&
+                !CVarGetInteger(CVAR_SETTING("CustomOcarina.MicPractice"), 0)) {
+                switch (MicOcarina_GetNote()) {
+                    case 0:
+                        if (GameInteractor_Should(VB_HAVE_OCARINA_NOTE_D4, true)) {
+                            sCurOcarinaPitch = OCARINA_PITCH_D4;
+                            sCurOcarinaButtonIndex = OCARINA_BTN_A;
+                        }
+                        break;
+                    case 1:
+                        if (GameInteractor_Should(VB_HAVE_OCARINA_NOTE_F4, true)) {
+                            sCurOcarinaPitch = OCARINA_PITCH_F4;
+                            sCurOcarinaButtonIndex = OCARINA_BTN_C_DOWN;
+                        }
+                        break;
+                    case 2:
+                        if (GameInteractor_Should(VB_HAVE_OCARINA_NOTE_A4, true)) {
+                            sCurOcarinaPitch = OCARINA_PITCH_A4;
+                            sCurOcarinaButtonIndex = OCARINA_BTN_C_RIGHT;
+                        }
+                        break;
+                    case 3:
+                        if (GameInteractor_Should(VB_HAVE_OCARINA_NOTE_B4, true)) {
+                            sCurOcarinaPitch = OCARINA_PITCH_B4;
+                            sCurOcarinaButtonIndex = OCARINA_BTN_C_LEFT;
+                        }
+                        break;
+                    case 4:
+                        if (GameInteractor_Should(VB_HAVE_OCARINA_NOTE_D5, true)) {
+                            sCurOcarinaPitch = OCARINA_PITCH_D5;
+                            sCurOcarinaButtonIndex = OCARINA_BTN_C_UP;
+                        }
+                        break;
+                    default:
+                        break;
+                }
+                if (sCurOcarinaPitch != OCARINA_PITCH_NONE) {
+                    micNoteActive = true;
+                }
+            }
+        }
+
+        sLastNoteFromMic = micNoteActive ? 1 : 0;
+
         // SoH
         u32 noteSharpBtnMap;
         if (customControls) {
@@ -1959,8 +2152,11 @@ void AudioOcarina_PlayControllerInput(u8 unused) {
             Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
             // Sets pitch to io port 5
             Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, sCurOcarinaPitch);
-            Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sCurOcarinaBendFreq, &sRelativeOcarinaVolume,
-                                 &gSfxDefaultReverb);
+            // SoH: with "Mute In-Game Ocarina" the notes played on the real instrument are not echoed by the game
+            if (!(micNoteActive && CVarGetInteger(CVAR_SETTING("CustomOcarina.MicMute"), 1))) {
+                Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sCurOcarinaBendFreq,
+                                     &sRelativeOcarinaVolume, &gSfxDefaultReverb);
+            }
         } else if ((sPrevOcarinaPitch != OCARINA_PITCH_NONE) && (sCurOcarinaPitch == OCARINA_PITCH_NONE)) {
             // Stops ocarina sound when transitioning from playing to not playing a note
             Audio_StopSfxById(NA_SE_OC_OCARINA);
@@ -1977,6 +2173,189 @@ void AudioOcarina_PlayControllerInput(u8 unused) {
  */
 void AudioOcarina_EnableInput(u8 inputEnabled) {
     sIsOcarinaInputEnabled = inputEnabled;
+}
+
+/**
+ * Ocarina song menu: true while the ocarina is in use (free play, song teaching, etc).
+ */
+void AudioOcarina_ForcePlaySong(s8 songId) {
+    if (sOcarinaFlags == 0 || songId < 0 || songId >= OCARINA_SONG_MAX) {
+        return;
+    }
+    sPlayedOcarinaSongIndexPlusOne = songId + 1;
+    sIsOcarinaInputEnabled = false;
+    sOcarinaFlags = 0;
+}
+
+u8 AudioOcarina_IsActive(void) {
+    return sOcarinaFlags != 0;
+}
+
+/**
+ * Ocarina song menu: lets the menu save and restore the input state while it is open.
+ */
+u8 AudioOcarina_IsInputEnabled(void) {
+    return sIsOcarinaInputEnabled;
+}
+
+static void AudioOcarina_MenuResetChecker(void) {
+    u8 i;
+    sOcarinaHasStartedSong = false;
+    sStaffOcarinaPlayingPos = 0;
+    sOcarinaWithoutMusicStaffPos = 0;
+    sMusicStaffPrevPitch = OCARINA_PITCH_NONE;
+    sAvailOcarinaSongFlags = sMenuPerformAvailFlags;
+    for (i = 0; i < OCARINA_SONG_MAX; i++) {
+        sMusicStaffPos[i] = 0;
+        sMusicStaffCurHeldLength[i] = 0;
+        sMusicStaffExpectedLength[i] = 0;
+        sMusicStaffExpectedPitch[i] = 0;
+    }
+}
+
+// Starts performing a learned song from the song menu. Returns 0 without
+// touching anything when the current ocarina context cannot accept that
+// song (teaching, recording, a check for a different song, ...), so the
+// menu can never force a song through a prompt that asked for another one.
+u8 AudioOcarina_MenuPerformSong(s8 songId) {
+    u8 i;
+    u8 count = 0;
+    if (sOcarinaFlags == 0 || sOcarinaInstrumentId == OCARINA_INSTRUMENT_OFF || songId < 0 ||
+        songId >= OCARINA_SONG_SCARECROW_SPAWN || sMenuPerformSong >= 0 || sPlaybackState != 0 ||
+        sRecordingState != OCARINA_RECORD_OFF) {
+        return 0;
+    }
+    if (!(sAvailOcarinaSongFlags & (u16)(1 << songId))) {
+        return 0;
+    }
+    for (i = 0; i < 20 && sOcarinaSongNotes[songId][i].length != 0; i++) {
+        if (sOcarinaSongNotes[songId][i].pitch != OCARINA_PITCH_NONE) {
+            count++;
+        }
+    }
+    if (count == 0) {
+        return 0;
+    }
+    sMenuPerformAvailFlags = sAvailOcarinaSongFlags;
+    AudioOcarina_MenuResetChecker();
+    sMenuPerformSong = songId;
+    sMenuPerformNotePos = 0;
+    sMenuPerformNoteCount = count;
+    sMenuPerformSounded = 0;
+    sMenuPerformNextTask = gAudioContext.totalTaskCnt;
+    sMenuPerformGapTask = 0;
+    sIsOcarinaInputEnabled = false; // controller, touch notes and mic pause
+    sOcarinaInputButtonCur = 0;
+    sOcarinaInputButtonPress = 0;
+    sLastNoteFromMic = 0;
+    sCurOcarinaPitch = OCARINA_PITCH_NONE;
+    sPrevOcarinaPitch = OCARINA_PITCH_NONE;
+    sCurOcarinaBendIndex = 0;
+    sCurOcarinaBendFreq = 1.0f;
+    sCurOcarinaVibrato = 0;
+    return 1;
+}
+
+// Safe cancel: no partial song is left in the checker, so manual playing
+// (or picking another song) starts from a clean staff.
+void AudioOcarina_MenuCancelPerform(void) {
+    if (sMenuPerformSong < 0) {
+        return;
+    }
+    sMenuPerformSong = -1;
+    sMenuPerformNotePos = 0;
+    sMenuPerformNoteCount = 0;
+    sCurOcarinaPitch = OCARINA_PITCH_NONE;
+    sCurOcarinaButtonIndex = OCARINA_BTN_INVALID;
+    Audio_StopSfxById(NA_SE_OC_OCARINA);
+    if (sOcarinaFlags != 0) {
+        AudioOcarina_MenuResetChecker();
+    }
+}
+
+// 1 while performing; fills the song and how many notes have sounded.
+u8 AudioOcarina_MenuPerformState(s8* songId, u8* notePos, u8* noteCount) {
+    if (sMenuPerformSong < 0 || sOcarinaInstrumentId == OCARINA_INSTRUMENT_OFF) {
+        return 0;
+    }
+    if (songId != NULL) {
+        *songId = sMenuPerformSong;
+    }
+    if (notePos != NULL) {
+        *notePos = sMenuPerformSounded;
+    }
+    if (noteCount != NULL) {
+        *noteCount = sMenuPerformNoteCount;
+    }
+    return 1;
+}
+
+// One performance step, run before the song checker each audio update.
+// Note lengths come from the song table at a slightly brisker tempo than
+// the demonstration playback; a short gap separates repeated pitches.
+static void AudioOcarina_MenuPerformUpdate(void) {
+    OcarinaNote* note;
+    u32 now;
+    u32 hold;
+    if (sMenuPerformSong < 0) {
+        return;
+    }
+    now = gAudioContext.totalTaskCnt;
+    sOcarinaInputButtonCur = 0;
+    sOcarinaInputButtonPress = 0;
+    sLastNoteFromMic = 0;
+    if (sMenuPerformGapTask != 0 && (s32)(now - sMenuPerformGapTask) >= 0 &&
+        sCurOcarinaPitch != OCARINA_PITCH_NONE) {
+        sCurOcarinaPitch = OCARINA_PITCH_NONE;
+        Audio_StopSfxById(NA_SE_OC_OCARINA);
+    }
+    if ((s32)(now - sMenuPerformNextTask) < 0) {
+        return;
+    }
+    // Skip rests in the table; they only stretch the previous interval.
+    while (sMenuPerformNotePos < 20) {
+        note = &sOcarinaSongNotes[sMenuPerformSong][sMenuPerformNotePos];
+        if (note->length == 0) {
+            break;
+        }
+        sMenuPerformNotePos++;
+        if (note->pitch != OCARINA_PITCH_NONE) {
+            hold = (note->length * 11) / 20;
+            if (hold < 9) {
+                hold = 9;
+            }
+            if (hold > 42) {
+                hold = 42;
+            }
+            sCurOcarinaPitch = note->pitch;
+            sCurOcarinaButtonIndex = sPitchToButtonMap[note->pitch & 0x3F];
+            sCurOcarinaVolume = note->volume;
+            sRelativeOcarinaVolume = note->volume / 127.0f;
+            sCurOcarinaBendIndex = 0;
+            sCurOcarinaBendFreq = 1.0f;
+            Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD07, sOcarinaInstrumentId - 1);
+            Audio_QueueCmdS8(0x6 << 24 | SEQ_PLAYER_SFX << 16 | 0xD05, sCurOcarinaPitch);
+            Audio_PlaySfxGeneral(NA_SE_OC_OCARINA, &gSfxDefaultPos, 4, &sCurOcarinaBendFreq,
+                                 &sRelativeOcarinaVolume, &gSfxDefaultReverb);
+            GameInteractor_ExecuteOnOcarinaNote(sCurOcarinaPitch, sCurOcarinaBendFreq, sOcarinaInstrumentId);
+            sMenuPerformSounded++;
+            sMenuPerformNextTask = now + hold;
+            sMenuPerformGapTask = now + hold - (hold / 3 > 3 ? hold / 3 : 3);
+            return;
+        }
+    }
+    // Every note has sounded. Recognition normally already cleared the
+    // flags at the last note; if it somehow did not, cancel cleanly
+    // instead of leaving input locked.
+    sMenuPerformSong = -1;
+    sMenuPerformNotePos = 0;
+    sMenuPerformNoteCount = 0;
+    sCurOcarinaPitch = OCARINA_PITCH_NONE;
+    Audio_StopSfxById(NA_SE_OC_OCARINA);
+    if (sOcarinaFlags != 0) {
+        AudioOcarina_MenuResetChecker();
+        sIsOcarinaInputEnabled = true;
+    }
 }
 
 /**
@@ -2011,6 +2390,9 @@ void AudioOcarina_SetInstrument(u8 ocarinaInstrumentId) {
         Audio_SetSfxBanksMute(0);
         sPlaybackState = 0;
         sPlaybackStaffPos = 0;
+        sMenuPerformSong = -1;
+        sMenuPerformNotePos = 0;
+        sMenuPerformNoteCount = 0;
         sIsOcarinaInputEnabled = false;
         sOcarinaFlags = 0;
         // return to full volume for players 0 and 3 (background bgm) after ocarina is finished
@@ -2465,6 +2847,7 @@ void AudioOcarina_Update(void) {
         if ((sPlaybackState == 0) && (sIsOcarinaInputEnabled == true)) {
             AudioOcarina_PlayControllerInput(false);
         }
+        AudioOcarina_MenuPerformUpdate();
         if (sOcarinaFlags != 0) {
             if (sOcarinaFlags & 0x4000) {
                 AudioOcarina_CheckSongsWithoutMusicStaff();

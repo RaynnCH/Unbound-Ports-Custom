@@ -907,6 +907,8 @@ void TitleCard_InitBossName(PlayState* play, TitleCardContext* titleCtx, void* t
     titleCtx->delayTimer = 0;
 }
 
+int MapRemake_LocationNameOn(void);
+
 static const char* TitleCard_GetVanillaPlaceName(s32 sceneNum) {
     const char* texture;
     switch (sceneNum) {
@@ -1120,6 +1122,13 @@ static const char* TitleCard_GetVanillaPlaceName(s32 sceneNum) {
 
 void TitleCard_InitPlaceName(PlayState* play, TitleCardContext* titleCtx, void* texture, s32 x, s32 y, s32 width,
                              s32 height, s32 delay) {
+    if (MapRemake_LocationNameOn()) {
+        // The cinematic location name (RemakeControlsOverlay) replaces the vanilla place title card.
+        titleCtx->texture = NULL;
+        titleCtx->durationTimer = 0;
+        titleCtx->delayTimer = 0;
+        return;
+    }
     const char* customTexture = SceneDB_GetTitleCardTexture(play->sceneNum);
     if (customTexture != NULL && strcmp(customTexture, "none") == 0) {
         titleCtx->texture = NULL;

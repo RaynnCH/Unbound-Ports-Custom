@@ -623,6 +623,8 @@ static s16 TouchMinimapShift(PlayState* play) {
     const bool dungeon = play->sceneNum >= SCENE_DEKU_TREE && play->sceneNum <= SCENE_ICE_CAVERN;
     return TouchHud_MinimapShift(dungeon ? R_DGN_MINIMAP_X : R_OW_MINIMAP_X);
 }
+int MapRemake_MinimapOn(void);
+int MapRemake_MinimapAlpha(int baseAlpha);
 
 void Minimap_DrawCompassIcons(PlayState* play) {
     s32 pad;
@@ -635,6 +637,13 @@ void Minimap_DrawCompassIcons(PlayState* play) {
     Color_RGB8 currentPositionColor = { 200, 255, 0 };
     if (CVarGetInteger(CVAR_COSMETIC("HUD.MinimapPosition.Changed"), 0)) {
         currentPositionColor = CVarGetColor24(CVAR_COSMETIC("HUD.MinimapPosition.Value"), currentPositionColor);
+    }
+    if (MapRemake_MinimapOn()) {
+        // Map Remake: Link's compass triangle is gold (matching the frame
+        // and north marker), the entrance arrow a soft coral. Turning the
+        // minimap toggle off restores the cosmetic colours above.
+        currentPositionColor = (Color_RGB8){ 232, 192, 96 };
+        lastEntranceColor = (Color_RGB8){ 255, 128, 96 };
     }
     const bool swapCorners = TouchHud_SwapCorners();
     s16 X_Margins_Minimap = 0;
@@ -731,7 +740,7 @@ void Minimap_DrawCompassIcons(PlayState* play) {
         gSPMatrix(OVERLAY_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
         gDPSetPrimColor(OVERLAY_DISP++, 0, 0xFF, currentPositionColor.r, currentPositionColor.g, currentPositionColor.b,
-                        255);
+                        MapRemake_MinimapAlpha(255));
         gSPDisplayList(OVERLAY_DISP++, gCompassArrowDL);
 
         // Player map entry (red arrow)
@@ -782,7 +791,8 @@ void Minimap_DrawCompassIcons(PlayState* play) {
                        MTXMODE_APPLY);
         gSPMatrix(OVERLAY_DISP++, MATRIX_NEWMTX(play->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
-        gDPSetPrimColor(OVERLAY_DISP++, 0, 0xFF, lastEntranceColor.r, lastEntranceColor.g, lastEntranceColor.b, 255);
+        gDPSetPrimColor(OVERLAY_DISP++, 0, 0xFF, lastEntranceColor.r, lastEntranceColor.g, lastEntranceColor.b,
+                        MapRemake_MinimapAlpha(255));
         gSPDisplayList(OVERLAY_DISP++, gCompassArrowDL);
     }
 
@@ -793,6 +803,7 @@ void Minimap_DrawCompassIcons(PlayState* play) {
     }
 }
 
+int RemakeControls_IsEnabled(void);
 void Minimap_Draw(PlayState* play) {
     s32 pad[2];
     const int handleInput = !DualScreen_MirrorHud();
@@ -847,7 +858,7 @@ void Minimap_Draw(PlayState* play) {
 
                     if (CHECK_DUNGEON_ITEM(DUNGEON_MAP, mapIndex)) {
                         gDPSetPrimColor(OVERLAY_DISP++, 0, 0, minimapColor.r, minimapColor.g, minimapColor.b,
-                                        interfaceCtx->minimapAlpha);
+                                        MapRemake_MinimapAlpha(interfaceCtx->minimapAlpha));
 
                         u8 mirrorMode =
                             CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"), 0) ? G_TX_MIRROR : G_TX_NOMIRROR;
@@ -900,7 +911,7 @@ void Minimap_Draw(PlayState* play) {
                     }
                 }
 
-                if ((touchMapPressed || (enableMapToggle && CHECK_BTN_ALL(play->state.input[0].press.button, BTN_L))) && !Play_InCsMode(play)) {
+                if ((touchMapPressed || CHECK_BTN_ALL(play->state.input[0].press.button, 0x02000000 /* BTN_CUSTOM_MAP */) || (enableMapToggle && !RemakeControls_IsEnabled() && CHECK_BTN_ALL(play->state.input[0].press.button, BTN_L))) && !Play_InCsMode(play)) {
                     osSyncPrintf("Game_play_demo_mode_check=%d\n", Play_InCsMode(play));
                     // clang-format off
                     if (!R_MINIMAP_DISABLED) { Audio_PlaySfxGeneral(NA_SE_SY_CAMERA_ZOOM_UP, &gSfxDefaultPos, 4,
@@ -937,7 +948,7 @@ void Minimap_Draw(PlayState* play) {
 
                     gDPSetCombineMode(OVERLAY_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
                     gDPSetPrimColor(OVERLAY_DISP++, 0, 0, minimapColor.r, minimapColor.g, minimapColor.b,
-                                    interfaceCtx->minimapAlpha);
+                                    MapRemake_MinimapAlpha(interfaceCtx->minimapAlpha));
 
                     u8 mirrorMode = CVarGetInteger(CVAR_ENHANCEMENT("MirroredWorld"), 0) ? G_TX_MIRROR : G_TX_NOMIRROR;
                     gDPLoadTextureBlock_4b(OVERLAY_DISP++, interfaceCtx->mapSegmentName[0], G_IM_FMT_IA,
@@ -984,7 +995,7 @@ void Minimap_Draw(PlayState* play) {
                                             sValue, 0, 1 << 10, 1 << 10);
 
                     gDPSetPrimColor(OVERLAY_DISP++, 0, 0, minimapColor.r, minimapColor.g, minimapColor.b,
-                                    interfaceCtx->minimapAlpha);
+                                    MapRemake_MinimapAlpha(interfaceCtx->minimapAlpha));
 
                     s16 iconSize = 8;
 
@@ -1095,7 +1106,7 @@ void Minimap_Draw(PlayState* play) {
                     Minimap_DrawCompassIcons(play); // Draw icons for the player spawn and current position
                 }
 
-                if ((touchMapPressed || (enableMapToggle && CHECK_BTN_ALL(play->state.input[0].press.button, BTN_L))) && !Play_InCsMode(play)) {
+                if ((touchMapPressed || CHECK_BTN_ALL(play->state.input[0].press.button, 0x02000000 /* BTN_CUSTOM_MAP */) || (enableMapToggle && !RemakeControls_IsEnabled() && CHECK_BTN_ALL(play->state.input[0].press.button, BTN_L))) && !Play_InCsMode(play)) {
                     // clang-format off
                     if (!R_MINIMAP_DISABLED) { Audio_PlaySfxGeneral(NA_SE_SY_CAMERA_ZOOM_UP, &gSfxDefaultPos, 4,
                                                                       &gSfxDefaultFreqAndVolScale, &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb); }

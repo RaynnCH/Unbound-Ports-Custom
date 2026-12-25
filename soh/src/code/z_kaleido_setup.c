@@ -110,6 +110,12 @@ void KaleidoSetup_Init(PlayState* play) {
     pauseCtx->cursorItem[PAUSE_MAP] = VREG(30) + 3;
     pauseCtx->cursorItem[PAUSE_QUEST] = PAUSE_ITEM_NONE;
     pauseCtx->cursorItem[PAUSE_EQUIP] = ITEM_SWORD_KOKIRI;
+    // Segments are filled in on pause open (state 3); do not inherit stale pointers.
+    pauseCtx->namedItem = PAUSE_ITEM_NONE;
+    pauseCtx->nameSegment = NULL;
+    pauseCtx->playerSegment = NULL;
+    pauseCtx->iconItemSegment = NULL;
+    pauseCtx->iconItem24Segment = NULL;
 
     pauseCtx->cursorSlot[PAUSE_ITEM] = 0;
     pauseCtx->cursorSlot[PAUSE_MAP] = VREG(30) + 3;

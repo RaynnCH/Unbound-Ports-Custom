@@ -21,6 +21,11 @@
 #include "soh/z_message_OTR.h"
 #include "soh/Enhancements/savestate_serialize.h"
 
+// Controller icon style (RemakeControlsOverlay.cpp): draws the symbol of an N64 button, returns 1 when handled
+int RemakeHud_Icon(int kind, int x, int y, int size, int alpha);
+// HUD Remake parchment staff replaces the vanilla staff / "You played" box.
+int HudRemake_HideVanillaOcarina(int msgMode);
+
 // #region SOH [NTSC] - Allows custom messages to work on japanese
 static bool sDisplayNextMessageAsEnglish = false;
 static u8 sLastLanguage = LANGUAGE_ENG;
@@ -54,6 +59,8 @@ static u16 sOcarinaSongBitFlags = 0; // ocarina bit flags
 MessageTableEntry* sNesMessageEntryTablePtr = NULL;
 MessageTableEntry* sGerMessageEntryTablePtr = NULL;
 MessageTableEntry* sFraMessageEntryTablePtr = NULL;
+MessageTableEntry* sIndMessageEntryTablePtr = NULL;
+u8 gIndonesianText = 0;
 MessageTableEntry* sJpnMessageEntryTablePtr = NULL;
 MessageTableEntry* sStaffMessageEntryTablePtr = NULL;
 
@@ -359,6 +366,10 @@ void Message_FindMessage(PlayState* play, u16 textId) {
         messageTableEntry = sGerMessageEntryTablePtr;
     else if (gSaveContext.language == LANGUAGE_FRA)
         messageTableEntry = sFraMessageEntryTablePtr;
+
+    // Indonesian runs as LANGUAGE_ENG with a different table
+    if (gIndonesianText && gSaveContext.language == LANGUAGE_ENG && sIndMessageEntryTablePtr != NULL)
+        messageTableEntry = sIndMessageEntryTablePtr;
 
     // If PAL languages are not present in the OTR file, default to English
     if (messageTableEntry == NULL)
@@ -969,6 +980,9 @@ void Message_HandleOcarina(PlayState* play) {
 
 // Taken from decomped N64 1.0 z_message https://decomp.me/scratch/462bn
 void Message_DrawTextJPN(PlayState* play, Gfx** gfxP) {
+    if (HudRemake_HideVanillaOcarina(play->msgCtx.msgMode)) {
+        return; // parchment staff shows this instead; timers run in the switch
+    }
     MessageContext* msgCtx = &play->msgCtx;
     Font* font = &play->msgCtx.font;
     u16 character;
@@ -1302,6 +1316,9 @@ void Message_DrawTextJPN(PlayState* play, Gfx** gfxP) {
  * been scrolled to so far.
  */
 void Message_DrawText(PlayState* play, Gfx** gfxP) {
+    if (HudRemake_HideVanillaOcarina(play->msgCtx.msgMode)) {
+        return; // parchment staff shows this instead; timers run in the switch
+    }
     MessageContext* msgCtx = &play->msgCtx;
     u16 lookAheadCharacter;
     u8 character;
@@ -1613,6 +1630,12 @@ void Message_DrawText(PlayState* play, Gfx** gfxP) {
                     Audio_PlaySfxGeneral(0, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
                                          &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
                 }
+                // Controller icon style: button glyphs ([A] [B] [C] [L] [R] [Z] [C-Up] [C-Down] [C-Left] [C-Right])
+                if (character >= 0x9F && character <= 0xA8 &&
+                    RemakeHud_Icon(character - 0x9F, msgCtx->textPosX, msgCtx->textPosY,
+                                   (int)((R_TEXT_CHAR_SCALE / 100.0f) * 16.0f), msgCtx->textColorAlpha)) {
+                    // drawn by the overlay
+                } else
                 Message_DrawTextChar(play, &font->charTexBuf[charTexIdx], &gfx);
                 charTexIdx += FONT_CHAR_TEX_SIZE;
 
@@ -3210,6 +3233,8 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
         ACTOR_OCEFF_WIPE,  ACTOR_OCEFF_STORM, ACTOR_OCEFF_WIPE4,
     };
     static s16 sOcarinaEffectActorParams[] = { 0x0000, 0x0000, 0x0000, 0x0000, 0x0001, 0x0000, 0x0000 };
+    // Controller icon style: icon kind of each ocarina note (A, C-Down, C-Right, C-Left, C-Up), see RemakeHud_Icon
+    static const int sOcarinaNoteKinds[] = { 0, 7, 9, 8, 6 };
     static void* sOcarinaNoteTextures[] = {
         gOcarinaBtnIconATex,     gOcarinaBtnIconCDownTex, gOcarinaBtnIconCRightTex,
         gOcarinaBtnIconCLeftTex, gOcarinaBtnIconCUpTex,
@@ -4270,7 +4295,8 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
         }
 
         if (msgCtx->msgMode >= MSGMODE_OCARINA_PLAYING && msgCtx->msgMode < MSGMODE_TEXT_AWAIT_NEXT &&
-            msgCtx->ocarinaAction != OCARINA_ACTION_FREE_PLAY && msgCtx->ocarinaAction != OCARINA_ACTION_CHECK_NOWARP) {
+            msgCtx->ocarinaAction != OCARINA_ACTION_FREE_PLAY && msgCtx->ocarinaAction != OCARINA_ACTION_CHECK_NOWARP &&
+            !HudRemake_HideVanillaOcarina(msgCtx->msgMode)) {
             Gfx_SetupDL_39Ptr(&gfx);
 
             gDPSetCombineLERP(gfx++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0, PRIMITIVE,
@@ -4284,6 +4310,10 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                     gDPSetPrimColor(gfx++, 0, 0, 150, 150, 150, 150);
                     gDPSetEnvColor(gfx++, 10, 10, 10, 0);
 
+                    if (RemakeHud_Icon(0x200 + sOcarinaNoteKinds[gOcarinaSongButtons[g].buttonsIndex[i]], notePosX,
+                                       R_OCARINA_NOTES_YPOS(gOcarinaSongButtons[g].buttonsIndex[i]), 16, 150)) {
+                        continue;
+                    }
                     gDPLoadTextureBlock(gfx++, sOcarinaNoteTextures[gOcarinaSongButtons[g].buttonsIndex[i]],
                                         G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0, G_TX_NOMIRROR | G_TX_WRAP,
                                         G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
@@ -4335,6 +4365,11 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                         gDPSetEnvColor(gfx++, sOcarinaNoteCBtnEnv.r, sOcarinaNoteCBtnEnv.g, sOcarinaNoteCBtnEnv.b, 0);
                     }
 
+                    if (RemakeHud_Icon(0x200 + sOcarinaNoteKinds[sOcarinaButtonIndexBuf[i]], notePosX,
+                                       R_OCARINA_NOTES_YPOS(sOcarinaButtonIndexBuf[i]), 16,
+                                       sOcarinaNotesAlphaValues[i])) {
+                        continue;
+                    }
                     gDPLoadTextureBlock(gfx++, sOcarinaNoteTextures[sOcarinaButtonIndexBuf[i]], G_IM_FMT_IA,
                                         G_IM_SIZ_8b, 16, 16, 0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP,
                                         G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
@@ -4427,7 +4462,17 @@ void Message_Draw(PlayState* play) {
     if (!GameInteractor_NoUIActive()) {
         gSPDisplayList(OVERLAY_DISP++, plusOne);
     }
-    Message_DrawMain(play, &plusOne);
+    {
+        // TabbedRemake/Tabbed pause draw their own save panel; the blue Better Save
+        // Menu textbox would cover it and its Yes/No cannot be tapped.
+        extern bool KaleidoScope_TabbedRemakeEnabled(void);
+        extern bool KaleidoScope_TabbedSavePanelActive(PlayState* play);
+
+        if (!(play->pauseCtx.state == 7 &&
+              (KaleidoScope_TabbedRemakeEnabled() || KaleidoScope_TabbedSavePanelActive(play)))) {
+            Message_DrawMain(play, &plusOne);
+        }
+    }
     gSPEndDisplayList(plusOne++);
     Graph_BranchDlist(polyOpaP, plusOne);
     POLY_OPA_DISP = plusOne;
