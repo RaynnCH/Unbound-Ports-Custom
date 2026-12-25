@@ -536,6 +536,10 @@ extern "C" int ControllerHud_OcarinaSlot() {
 extern "C" int ControllerHud_MirrorItem(int slot) {
     return VisualStyle() == ControllerHud::Restoration && slot == 6;
 }
+extern "C" int ControllerHud_ThemedStyle() {
+    const int style = CVarGetInteger(kStyle, ControllerHud::Original);
+    return style == ControllerHud::Restoration || style == ControllerHud::WindWaker;
+}
 
 extern "C" uint16_t ControllerHud_AssignableDpadButtons() {
     if (ItemStyle() == ControllerHud::WindWaker)
