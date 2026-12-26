@@ -3,6 +3,7 @@
 // same as OcarinaSongMenu.
 #include "RemakeControls.h"
 #include "soh/Enhancements/controls/TouchHud.h"
+#include "soh/Enhancements/controls/RemakeInputRouter.h"
 #include "soh/Enhancements/controls/TouchHudBindings.h"
 #include "soh/Enhancements/MicOcarina/MicOcarina.h"
 
@@ -1507,7 +1508,7 @@ void DrawHudRemakeLayout() {
         if (msgMode == MSGMODE_TEXT_AWAIT_INPUT || msgMode == MSGMODE_TEXT_AWAIT_NEXT) {
             DrawPromptPill(dl, dialogPrompt, BTN_A, "Next", H, alpha);
         } else if (gPlayState->interfaceCtx.unk_1FC == DO_ACTION_RETURN) {
-            DrawPromptPill(dl, dialogPrompt, BTN_B, "Return", H, alpha);
+            DrawPromptPill(dl, dialogPrompt, RemakeInputRouter_BackMask(), "Return", H, alpha);
         } else if (gPlayState->interfaceCtx.unk_1F0 == DO_ACTION_RETURN) {
             DrawPromptPill(dl, dialogPrompt, BTN_A, "Return", H, alpha);
         }
@@ -2452,7 +2453,7 @@ void RemakeControlsOverlay_Draw() {
         const char* label = modeNames[sortByType ? 1 : 0];
         char hintBuf[64]; char useKey[16], cancelKey[16];
         snprintf(useKey, sizeof(useKey), "%s", BindingLabel(BTN_CUP, ButtonFamily(), "ZR"));
-        snprintf(cancelKey, sizeof(cancelKey), "%s", BindingLabel(BTN_B, ButtonFamily(), "B"));
+        snprintf(cancelKey, sizeof(cancelKey), "%s", BindingLabel(RemakeInputRouter_BackMask(), ButtonFamily(), "B"));
         snprintf(hintBuf, sizeof(hintBuf), "%s Use | %s Cancel | Sort", useKey, cancelKey);
         const char* hint = hintBuf;
         const float fs = H * 0.028f;

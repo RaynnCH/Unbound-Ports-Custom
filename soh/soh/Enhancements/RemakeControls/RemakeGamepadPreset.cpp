@@ -64,6 +64,12 @@ bool Apply() {
 #ifdef CVAR_PREFIX_CONTROLLERS
     CVarSetInteger(CVAR_PREFIX_CONTROLLERS ".Port1.HasConfig", 1);
 #endif
+    // Marker for the UI/gameplay input router: only set here, and the router
+    // still verifies the live X->BTN_B / B->BTN_L / A->BTN_A bindings.
+    CVarSetInteger(CVAR_SETTING("RemakeGamepadLayout.Active"), 1);
+    // The WW/PR Controller HUD preset remaps SDL buttons itself and would
+    // overwrite this layout in ControllerHud_MapButtons; turn it off.
+    CVarSetInteger(CVAR_SETTING("ControllerHud.PresetBindings"), 0);
     CVarSetInteger(CVAR_SETTING("FreeLook.Enabled"), 1);
     CVarSetInteger(CVAR_SETTING("Controls.RightStickAim"), 1);
     for (CONTROLLERBUTTONS_T bitmask : kClearOnly) {
@@ -92,7 +98,8 @@ extern "C" void RemakeGamepadPreset_Draw() {
     static double messageUntil = 0.0;
     static bool failed = false;
     ImGui::TextWrapped("Sets the gamepad bindings of port 1 to the layout used by Modern Item Switching (Xbox button "
-                       "names) and lets the right stick move the camera.");
+                       "names) and lets the right stick move the camera. X attack (gameplay), A OK, B Back in "
+                       "menus / put away in gameplay.");
     if (ImGui::Button("Apply Remake Gamepad Layout")) ImGui::OpenPopup("Apply Remake Gamepad Layout##Confirm");
     if (ImGui::BeginPopupModal("Apply Remake Gamepad Layout##Confirm", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextUnformatted(
@@ -101,7 +108,7 @@ extern "C" void RemakeGamepadPreset_Draw() {
             "keyboard bindings are not changed. Same layout as the original ReDemake.\n\n"
             "  LT (ZL)  ->  Z (target)\n  RT (ZR)  ->  C-Up (use the focused item)\n"
             "  LB (L)  ->  C-Left (item carousel / previous item)\n  RB (R)  ->  C-Right (item carousel / next item)\n"
-            "  X  ->  B (attack)\n  Y  ->  C-Down (jump)\n  A  ->  A (actions)\n  B  ->  L (put away)\n"
+            "  X  ->  B (attack, gameplay only)\n  Y  ->  C-Down (jump)\n  A  ->  A (OK / actions)\n  B  ->  L (Back in menus / put away in gameplay)\n"
             "  Menu (Start)  ->  Start\n  L3 (LS click)  ->  Show Ocarina Songs\n\n"
             "While the carousel is open, D-Pad left / right also pick the previous / next item.\n"
             "To undo, use Set Defaults in the controller editor.");
@@ -161,6 +168,11 @@ int LiveSdlButtonFor(CONTROLLERBUTTONS_T bitmask) {
     return -1;
 }
 
+} // namespace
+extern "C" int RemakeGamepadPreset_LiveSdlButtonFor(int bitmask) {
+    return LiveSdlButtonFor(static_cast<CONTROLLERBUTTONS_T>(bitmask));
+}
+namespace {
 bool ApplyOcarina() {
     const auto context = Ship::Context::GetRawInstance();
     if (!context || !context->GetControlDeck()) return false;

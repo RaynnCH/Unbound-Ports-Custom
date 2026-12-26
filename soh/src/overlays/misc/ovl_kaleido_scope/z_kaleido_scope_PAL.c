@@ -41,6 +41,7 @@ int RemakeHud_Style(void);
 int RemakeHud_IconsActive(void);
 int RemakeHud_Icon(int kind, int x, int y, int size, int alpha);
 const char* RemakeHud_BindingLabel(int mask, const char* fallback);
+int RemakeInputRouter_BackMask(void);
 int RemakeHud_BindingConflictSummary(char* buf, int bufSize);
 int RemakeControls_SortByType(void);
 int RemakeControls_ToggleSortByType(void);
@@ -5233,7 +5234,7 @@ static void KaleidoScope_DrawFooterHints(PlayState* play) {
                                   KaleidoScope_PauseInkG(), KaleidoScope_PauseInkB(), alpha);
         }
         snprintf(labelA, sizeof(labelA), "%s", RemakeHud_BindingLabel(BTN_A, "A"));
-        snprintf(labelB, sizeof(labelB), "%s", RemakeHud_BindingLabel(BTN_B, "B"));
+        snprintf(labelB, sizeof(labelB), "%s", RemakeHud_BindingLabel(RemakeInputRouter_BackMask(), "B"));
         while (scA > 42 && KaleidoScope_FontWidthQ(labelA, -1, scA) > 10 * 4) scA -= 6;
         while (scB > 42 && KaleidoScope_FontWidthQ(labelB, -1, scB) > 10 * 4) scB -= 6;
         hintW = KaleidoScope_FontWidthQ(labelA, -1, scA);

@@ -802,10 +802,17 @@ void SohInputEditorWindow::DrawStickSection(uint8_t port, uint8_t stick, int32_t
 
 void SohInputEditorWindow::UpdateBitmaskToMappingIds(uint8_t port) {
     // todo: do we need this now that ControllerButton exists?
-
-    for (auto [bitmask, button] :
-         Ship::Context::GetRawInstance()->GetControlDeck()->GetControllerByPort(port)->GetAllButtons()) {
+    // Guard every link: on touch-only devices the port controller (or a
+    // custom button entry) can be null, and opening Settings > Controls
+    // used to segfault here (#55).
+    const auto context = Ship::Context::GetRawInstance();
+    if (!context || !context->GetControlDeck()) return;
+    auto controller = context->GetControlDeck()->GetControllerByPort(port);
+    if (!controller) return;
+    for (auto [bitmask, button] : controller->GetAllButtons()) {
+        if (!button) continue;
         for (auto [id, mapping] : button->GetAllButtonMappings()) {
+            if (!mapping) continue;
             // using a vector here instead of a set because i want newly added mappings
             // to go to the end of the list instead of autosorting
             if (std::find(mBitmaskToMappingIds[port][bitmask].begin(), mBitmaskToMappingIds[port][bitmask].end(), id) ==
@@ -818,13 +825,15 @@ void SohInputEditorWindow::UpdateBitmaskToMappingIds(uint8_t port) {
 
 void SohInputEditorWindow::UpdateStickDirectionToMappingIds(uint8_t port) {
     // todo: do we need this?
+    const auto context = Ship::Context::GetRawInstance();
+    if (!context || !context->GetControlDeck()) return;
+    auto controller = context->GetControlDeck()->GetControllerByPort(port);
+    if (!controller) return;
     for (auto stick :
-         { std::make_pair<uint8_t, std::shared_ptr<Ship::ControllerStick>>(
-               Ship::LEFT,
-               Ship::Context::GetRawInstance()->GetControlDeck()->GetControllerByPort(port)->GetLeftStick()),
-           std::make_pair<uint8_t, std::shared_ptr<Ship::ControllerStick>>(
-               Ship::RIGHT,
-               Ship::Context::GetRawInstance()->GetControlDeck()->GetControllerByPort(port)->GetRightStick()) }) {
+         { std::make_pair<uint8_t, std::shared_ptr<Ship::ControllerStick>>(Ship::LEFT, controller->GetLeftStick()),
+           std::make_pair<uint8_t, std::shared_ptr<Ship::ControllerStick>>(Ship::RIGHT,
+                                                                             controller->GetRightStick()) }) {
+        if (!stick.second) continue;
         for (auto direction : { Ship::LEFT, Ship::RIGHT, Ship::UP, Ship::DOWN }) {
             for (auto [id, mapping] : stick.second->GetAllAxisDirectionMappingByDirection(direction)) {
                 // using a vector here instead of a set because i want newly added mappings

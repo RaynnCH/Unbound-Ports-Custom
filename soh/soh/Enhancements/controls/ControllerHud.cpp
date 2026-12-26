@@ -914,8 +914,12 @@ extern "C" uint32_t ControllerHud_MapButtons(uint32_t buttons) {
                         mapped |= ControllerHud::Shoulder(true, true);
                 }
             }
-            for (const auto& [mask, button] : deck->GetControllerByPort(0)->GetAllButtons()) {
+            auto portController = deck->GetControllerByPort(0);
+            if (portController)
+            for (const auto& [mask, button] : portController->GetAllButtons()) {
+                if (!button) continue;
                 for (const auto& [id, mapping] : button->GetAllButtonMappings()) {
+                    if (!mapping) continue;
                     const auto axis = std::dynamic_pointer_cast<Ship::SDLAxisDirectionToButtonMapping>(mapping);
                     const auto digital = std::dynamic_pointer_cast<Ship::SDLButtonToButtonMapping>(mapping);
                     if (mapping->GetPhysicalDeviceType() != Ship::SDLGamepad ||

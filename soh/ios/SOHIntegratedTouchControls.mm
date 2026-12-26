@@ -377,8 +377,8 @@ UIFont* TouchFont(CGFloat size) {
 static SOHIntegratedTouchOverlay* integrated;
 int SOHiOS_IntegratedTouchStyle() { return requestedStyle.load(); }
 void SOHiOS_ConfigureIntegratedTouch(int style,float scale,float opacity,int left,int right,int transparent) {
-    requestedStyle=std::clamp(style,0,3);
-    Config config{std::clamp(style,0,3),std::clamp(scale,.75f,1.5f),std::clamp(opacity,.15f,1.f),left!=0,right!=0,transparent!=0};
+    requestedStyle=std::clamp(style,0,4);
+    Config config{std::clamp(style,0,4),std::clamp(scale,.75f,1.5f),std::clamp(opacity,.15f,1.f),left!=0,right!=0,transparent!=0};
     dispatch_async(dispatch_get_main_queue(),^{current=config;[integrated configure:config];SOHiOS_RefreshOverlay();});
 }
 void SOHiOS_ApplyIntegratedTouch(void* target,int enabled,int menuVisible) {

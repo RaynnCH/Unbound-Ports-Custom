@@ -6,6 +6,7 @@
 #include "soh/Enhancements/game-interactor/GameInteractor.h"
 #include "soh/Enhancements/controls/TouchHud.h"
 #include "soh/Enhancements/controls/ControllerHud.h"
+#include "soh/Enhancements/controls/RemakeInputRouter.h"
 #include "soh/Enhancements/controls/Mouse.h"
 #include "soh/OTRGlobals.h"
 #include "soh/ResourceManagerHelpers.h"
@@ -236,6 +237,8 @@ void PadMgr_ProcessInputs(PadMgr* padMgr) {
                     input->cur.button |= TouchHud_Buttons();
                     TouchHud_Stick(&input->cur.stick_x, &input->cur.stick_y);
                     input->cur.button |= TouchHud_RightStick(&input->cur.right_stick_x, &input->cur.right_stick_y);
+                    // ReDemake layout: B = Back in UI, X = attack in gameplay.
+                    input->cur.button = RemakeInputRouter_Route(input->cur.button);
                 }
 
                 if (GameInteractor_DisableZTargetingActive()) {

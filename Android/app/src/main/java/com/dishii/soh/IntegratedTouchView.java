@@ -336,13 +336,16 @@ final class IntegratedTouchView extends View {
     private void drawChrome(Canvas canvas) {
         // Colours match each layout's face buttons in layoutControls().
         int okColor = mode == 1 ? 0xff346bcc : mode == 3 ? 0xff426e54 : 0xff22707b;
-        int backColor = mode == 4 ? 0xff537397 : mode == 1 ? 0xff38a05f
+        // ReDemake: Back is the physical B button, so the pill is the red B
+        // icon (not the blue-grey X attack slot).
+        int backColor = mode == 1 ? 0xff38a05f
                 : mode == 3 ? 0xff85535b : 0xffa13d42;
         // Icons follow the touch slot carrying the A/B action (button swap
         // included), in the HUD glyph family; static identity as fallback.
         drawChromeButton(canvas, chromeOk, chromeIcon(TouchBindings.ACTION_A, "A"), "OK", okColor,
                 chromeAction == 2);
-        drawChromeButton(canvas, chromeBack, chromeIcon(TouchBindings.SWORD_B, mode == 4 ? "X" : "B"), "Back",
+        drawChromeButton(canvas, chromeBack,
+                chromeIcon(mode == 4 ? TouchBindings.EXTRA_L : TouchBindings.SWORD_B, "B"), "Back",
                 backColor, chromeAction == 1);
     }
     private String chromeIcon(int action, String fallback) {

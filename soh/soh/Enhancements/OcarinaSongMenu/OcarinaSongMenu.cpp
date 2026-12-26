@@ -16,6 +16,7 @@
 #include "soh/OTRGlobals.h"
 #include "soh/Enhancements/MicOcarina/MicOcarina.h"
 #include "soh/Enhancements/controls/TouchHud.h"
+#include "soh/Enhancements/controls/RemakeInputRouter.h"
 #include "soh/cvar_prefixes.h"
 #include "textures/parameter_static/parameter_static.h"
 
@@ -618,7 +619,7 @@ void DrawMenu() {
     char foot[224];
     char aLabel[16], bLabel[16], songsLabel[16];
     snprintf(aLabel, sizeof(aLabel), "%s", RemakeHud_BindingLabel(BTN_A, "A"));
-    snprintf(bLabel, sizeof(bLabel), "%s", RemakeHud_BindingLabel(BTN_B, "B"));
+    snprintf(bLabel, sizeof(bLabel), "%s", RemakeHud_BindingLabel(RemakeInputRouter_BackMask(), "B"));
     snprintf(songsLabel, sizeof(songsLabel), "%s",
              RemakeHud_BindingLabel(BTN_CUSTOM_SHOW_OCARINA_SONGS, "L3"));
     if (performing) {
