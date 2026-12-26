@@ -38,9 +38,9 @@
 
     <!-- Audio recording support -->
     <!-- if you want to capture audio, uncomment this. -->
-    <!-- <uses-feature
+    <uses-feature
         android:name="android.hardware.microphone"
-        android:required="false" /> -->
+        android:required="false" />
 
     <!-- Allow downloading to the external storage on Android 5.1 and older -->
     <!-- <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="22" /> -->

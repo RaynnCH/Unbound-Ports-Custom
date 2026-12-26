@@ -5,6 +5,7 @@
 #include "TouchHudBindings.h"
 #include "TouchOcarina.h"
 #include "soh/Enhancements/RemakeControls/RemakeControls.h"
+#include "RemakeInputRouter.h"
 #include "TouchRightStick.h"
 #include "soh/cvar_prefixes.h"
 #include "soh/ShipInit.hpp"
@@ -330,7 +331,7 @@ extern "C" int TouchMenu_BackPressed() {
             return 1;
         }
         if (OcarinaPlaying()) {
-            pending.fetch_or(0x4000); // one-frame B press
+            pending.fetch_or((uint32_t)RemakeInputRouter_BackMask()); // router turns physical B into the exit pulse
             return 1;
         }
     }

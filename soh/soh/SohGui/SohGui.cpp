@@ -101,7 +101,7 @@ class MicOcarinaOverlayWindow final : public Ship::GuiWindow {
         }
         const bool micEnabled = CVarGetInteger(CVAR_SETTING("CustomOcarina.Microphone"), 0) != 0;
         const bool showStreaks = CVarGetInteger(CVAR_SETTING("CustomOcarina.MicVisual"), 0) != 0;
-        const bool showStatus = CVarGetInteger(CVAR_SETTING("CustomOcarina.MicHideStatus"), 0) == 0;
+        const bool showStatus = false; // Android system mic indicator only, no custom pill
         if (showStreaks || showStatus) {
             MicOcarinaOverlay_Draw(micEnabled, showStreaks, showStatus);
         }

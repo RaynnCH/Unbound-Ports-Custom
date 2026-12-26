@@ -220,6 +220,12 @@ extern "C" uint32_t RemakeInputRouter_Route(uint32_t buttons) {
 
     // Physical B press edge (BTN_L carrier, not latched from a transition).
     const bool backPressed = (cur & BTN_L) != 0 && (prevButtons & BTN_L) == 0;
+    if (ocarina && OcarinaSongMenu_IsOpen()) {
+        // B closes the song menu only (the menu reads the raw carrier);
+        // it must not also put the ocarina away in the same press.
+        cur &= ~(BTN_B | BTN_L);
+        return cur;
+    }
     if (ocarina) {
         // X (BTN_B carrier) is attack-only and must not put the ocarina
         // away; physical B does, as a one-frame BTN_B pulse (the same exit

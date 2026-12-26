@@ -485,7 +485,7 @@ void DrawOpenHint() {
     char songsLabel[16], backLabel[16];
     snprintf(songsLabel, sizeof(songsLabel), "%s",
              RemakeHud_BindingLabel(BTN_CUSTOM_SHOW_OCARINA_SONGS, "L3"));
-    snprintf(backLabel, sizeof(backLabel), "%s", RemakeHud_BindingLabel(BTN_B, "B"));
+    snprintf(backLabel, sizeof(backLabel), "%s", RemakeHud_BindingLabel(RemakeInputRouter_BackMask(), "B"));
     snprintf(textBuf, sizeof(textBuf), "Songs %s  |  Back %s",
              songsLabel, backLabel);
     const char* text = textBuf;
@@ -770,9 +770,10 @@ void OcarinaSongMenuWindow::DrawElement() {
             return;
         } else {
             OpenMenu();
+            return; // opening press must not fall through to nav/perform/close
         }
     }
-    if (sOpen && (pressed & BTN_B)) {
+    if (sOpen && (pressed & RemakeInputRouter_BackMask())) {
         CloseMenu(); // B cancels any performance and exits, no song required
         return;
     }

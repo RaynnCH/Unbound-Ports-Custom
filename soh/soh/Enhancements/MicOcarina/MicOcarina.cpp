@@ -411,11 +411,8 @@ bool AndroidMicPermissionReady() {
     static bool sGranted = false;
     static bool sRequested = false; // ask at most once per session
     const Uint32 now = SDL_GetTicks();
-    if (sGranted) {
-        return true;
-    }
     if (sLastCheck != 0 && now - sLastCheck < 1000) {
-        return false;
+        return sGranted;
     }
     sLastCheck = now;
     JNIEnv* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
