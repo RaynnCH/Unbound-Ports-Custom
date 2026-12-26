@@ -131,6 +131,8 @@ void FileChoose_DrawImageRGBA32(GraphicsContext* gfxCtx, s16 centerX, s16 center
 static void FileChoose_DrawImageRGBA32Scaled(GraphicsContext* gfxCtx, s16 centerX, s16 centerY, const char* source,
                                              u32 width, u32 height, s32 dstWidth, s32 dstHeight) {
     OPEN_DISPS(gfxCtx);
+    // Point sampling keeps the scaled quest logo crisp instead of bilinear-blurred.
+    gDPSetTextureFilter(POLY_OPA_DISP++, G_TF_POINT);
     gDPSetTileCustom(POLY_OPA_DISP++, G_IM_FMT_RGBA, G_IM_SIZ_32b, width, height, 0, G_TX_NOMIRROR | G_TX_CLAMP,
                      G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
     gDPSetTextureImage(POLY_OPA_DISP++, G_IM_FMT_RGBA, G_IM_SIZ_32b, width, source);
@@ -2104,7 +2106,18 @@ static void FileChoose_DrawQuestLogoInCard(FileChooseContext* this) {
     s8 quest = this->questType[this->buttonIndex];
     const char* shield = gTitleZeldaShieldLogoTex;
     const char* subtitle = NULL;
+    // Brown/gold card interior drawn under the logo so no vanilla blue
+    // shows around it; the logo blends into the gold-glass panel.
     OPEN_DISPS(this->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gSPDisplayList(POLY_OPA_DISP++, sScreenFillSetupDL);
+    for (s32 strip = 0; strip < 8; strip++) {
+        s32 y0 = 54 + strip * 15;
+        gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 34 + strip * 4, 26 + strip * 3, 14 + strip * 2, 255);
+        gDPFillRectangle(POLY_OPA_DISP++, 78, y0, 241, y0 + 14);
+    }
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
     gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
     CLOSE_DISPS(this->state.gfxCtx);
     if (quest >= QUEST_MOD) {
@@ -4451,13 +4464,13 @@ static void FileChoose_DrawQuestPanel(FileChooseContext* this, s32 a) {
         FileChoose_Fill(this, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1 + 2, FS_QUEST_CARD_Y1, 236, 200,
                         116, glow);
     }
-    FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 18, 22, 34,
-                    a * 48 / 255);
     FileChoose_Border(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 190, 156, 80, a);
+    // Thin white border framing the logo image itself.
+    FileChoose_Border(this, 100, 56, 220, 168, 248, 244, 232, a * 225 / 255);
     if (total > 1) {
         for (i = 0; i < total; i++) {
             s32 cx = 160 + (i * 14) - ((total - 1) * 7);
-            FileChoose_Fill(this, cx - 3, FS_QUEST_CARD_Y1 - 14, cx + 3, FS_QUEST_CARD_Y1 - 8,
+            FileChoose_Fill(this, cx - 3, FS_QUEST_CARD_Y1 + 4, cx + 3, FS_QUEST_CARD_Y1 + 10,
                             i == position ? 255 : 110, i == position ? 214 : 116, i == position ? 130 : 90, a);
         }
     }
