@@ -1680,25 +1680,56 @@ void SohInputEditorWindow::DrawLinkTab() {
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.0f, 0.0f, 0.0f, 1.0f));
 
 
-        if (ImGui::CollapsingHeader("Buttons", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
-            DrawButtonLine("A", portIndex, BTN_A, CHIP_COLOR_N64_BLUE);
-            DrawButtonLine("B", portIndex, BTN_B, CHIP_COLOR_N64_GREEN);
-            DrawButtonLine("Start", portIndex, BTN_START, CHIP_COLOR_N64_RED);
-            DrawButtonLine("L", portIndex, BTN_L);
-            DrawButtonLine("R", portIndex, BTN_R);
-            DrawButtonLine("Z", portIndex, BTN_Z);
-            DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_UP).c_str(), portIndex, BTN_CUP,
-                           CHIP_COLOR_N64_YELLOW);
-            DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_DOWN).c_str(), portIndex, BTN_CDOWN,
-                           CHIP_COLOR_N64_YELLOW);
-            DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_LEFT).c_str(), portIndex, BTN_CLEFT,
-                           CHIP_COLOR_N64_YELLOW);
-            DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_RIGHT).c_str(), portIndex, BTN_CRIGHT,
-                           CHIP_COLOR_N64_YELLOW);
+        const bool modern = CVarGetInteger(CVAR_SETTING("Controls.Profile"), 3) == 0;
+        if (ImGui::CollapsingHeader(modern ? "Basic Controls" : "Buttons", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (modern) {
+                DrawButtonLine("Interact / Roll / Sprint (hold) / OK", portIndex, BTN_A);
+                DrawButtonLine("Attack / Equip", portIndex, BTN_B);
+                DrawButtonLine("Back / Put Away / Dodge", portIndex, BTN_L);
+                DrawButtonLine("Jump / Sort", portIndex, BTN_CDOWN);
+                DrawButtonLine("Lock-On / Shield (auto)", portIndex, BTN_Z);
+                DrawButtonLine("Shield (manual) / Next Tab", portIndex, BTN_R);
+                DrawButtonLine("Main Item / Aim (hold) / Assign", portIndex, BTN_CUP);
+                DrawButtonLine("Quick-Switch / Previous Tab", portIndex, BTN_CLEFT);
+                DrawButtonLine("Pause (tap) / Debug Menu (hold)", portIndex, BTN_START);
+                DrawButtonLine("Map (tap) / Journal (hold)", portIndex, BTN_CUSTOM_MAP);
+                DrawButtonLine("Navi / First Person", portIndex, BTN_CUSTOM_MODIFIER1);
+                DrawButtonLine("Ocarina Songs", portIndex, BTN_CUSTOM_SHOW_OCARINA_SONGS);
+            } else {
+                DrawButtonLine("A", portIndex, BTN_A, CHIP_COLOR_N64_BLUE);
+                DrawButtonLine("B", portIndex, BTN_B, CHIP_COLOR_N64_GREEN);
+                DrawButtonLine("Start", portIndex, BTN_START, CHIP_COLOR_N64_RED);
+                DrawButtonLine("L", portIndex, BTN_L);
+                DrawButtonLine("R", portIndex, BTN_R);
+                DrawButtonLine("Z", portIndex, BTN_Z);
+                DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_UP).c_str(), portIndex, BTN_CUP,
+                               CHIP_COLOR_N64_YELLOW);
+                DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_DOWN).c_str(), portIndex, BTN_CDOWN,
+                               CHIP_COLOR_N64_YELLOW);
+                DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_LEFT).c_str(), portIndex, BTN_CLEFT,
+                               CHIP_COLOR_N64_YELLOW);
+                DrawButtonLine(StringHelper::Sprintf("C %s", ICON_FA_ARROW_RIGHT).c_str(), portIndex, BTN_CRIGHT,
+                               CHIP_COLOR_N64_YELLOW);
+            }
+        }
+        if (modern && ImGui::CollapsingHeader("Special Actions")) {
+            ImGui::TextWrapped("Side Jump: Lock-On + sideways + Dodge/Jump. Backflip: Lock-On + back + Dodge/Jump. "
+                               "Vertical Swing: forward + Attack. Thrust: Lock-On + forward + Attack. "
+                               "Jump Attack: Lock-On + forward + Jump/Attack. Spin Attack: hold Attack. "
+                               "Climb Jump: while climbing, direction + Jump.");
+        }
+        if (modern && ImGui::CollapsingHeader("Epona Controls")) {
+            ImGui::TextWrapped("Mount/Dismount: Interact. Move: left stick. Accelerate: Interact while riding. "
+                               "Jump obstacle: ride toward it. Attack: Attack. Lock-On: Lock-On.");
+        }
+        if (modern && ImGui::CollapsingHeader("Menu Controls")) {
+            ImGui::TextWrapped("Pause: Pause tap. Map: Map tap. Journal: Map hold. Debug/Settings: Pause hold. "
+                               "Confirm: OK. Back: Back. Switch Tabs: Quick-Switch / Shield buttons. "
+                               "Equip/Assign: Attack. Sort/Detail: Jump. Zoom Map: Main Item / Jump.");
         }
 
-        if (ImGui::CollapsingHeader("D-Pad", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
-            DrawButtonLine(StringHelper::Sprintf("D %s", ICON_FA_ARROW_UP).c_str(), portIndex, BTN_DUP);
+        if (ImGui::CollapsingHeader(modern ? "Item Slots (D-Pad)" : "D-Pad", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
+            DrawButtonLine(modern ? "Main Item (D-Up)" : StringHelper::Sprintf("D %s", ICON_FA_ARROW_UP).c_str(), portIndex, BTN_DUP);
             DrawButtonLine(StringHelper::Sprintf("D %s", ICON_FA_ARROW_DOWN).c_str(), portIndex, BTN_DDOWN);
             DrawButtonLine(StringHelper::Sprintf("D %s", ICON_FA_ARROW_LEFT).c_str(), portIndex, BTN_DLEFT);
             DrawButtonLine(StringHelper::Sprintf("D %s", ICON_FA_ARROW_RIGHT).c_str(), portIndex, BTN_DRIGHT);
