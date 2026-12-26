@@ -1001,6 +1001,10 @@ void FileChoose_StartOptionsNES(GameState* thisx) {
 
 static u8 sSelectedSetting;
 
+int FileChoose_OptionsSelectedSettingNES(void) {
+    return sSelectedSetting;
+}
+
 void FileChoose_UpdateOptionsMenuNES(GameState* thisx) {
     FileChooseContext* this = (FileChooseContext*)thisx;
     // SramContext* sramCtx = &this->sramCtx;

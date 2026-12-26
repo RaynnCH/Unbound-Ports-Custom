@@ -871,8 +871,13 @@ final class IntegratedTouchView extends View {
             // Mode 4's B button holds the Put Away key (no item slot): letter it
             // like a face button, not like a small footer label.
             boolean faceLetter = (c.slot >= 0 || c.mask == 0x01000000 || (mode==4 && c.key.equals("l"))) && c.label.length() == 1;
-            paint.setTextAlign(hasContent ? Paint.Align.RIGHT : Paint.Align.CENTER);
-            paint.setTextSize((faceLetter ? (hasContent ? 13 : c.key.equals("a") && (mode==2||mode==4) ? 31 : 24)*buttonScale : 13)*unit);
+            // Item slots keep a small corner letter over the item icon, but
+            // the A button's content is the action text across its middle:
+            // its letter stays readable, centred under that text instead of
+            // shrinking onto the circle edge.
+            boolean aAction = hasContent && c.key.equals("a");
+            paint.setTextAlign(hasContent && !aAction ? Paint.Align.RIGHT : Paint.Align.CENTER);
+            paint.setTextSize((faceLetter ? (aAction ? 18 : hasContent ? 13 : c.key.equals("a") && (mode==2||mode==4) ? 31 : 24)*buttonScale : 13)*unit);
             if(c.stick>=0&&!editing) {
                 float knobX = c.cx+c.dx*c.bounds.width()*.34f;
                 float knobY = c.cy+c.dy*c.bounds.height()*.34f;
@@ -902,8 +907,8 @@ final class IntegratedTouchView extends View {
                 canvas.drawText(glyph,c.bounds.centerX(),c.bounds.centerY()-(paint.ascent()+paint.descent())/2,paint);
                 paint.setTypeface(letters);
             } else if (!(hasContent && c.key.equals("fairy"))) {
-                float y=hasContent?c.bounds.bottom-6*unit*buttonScale-paint.descent():c.bounds.centerY()-(paint.ascent()+paint.descent())/2;
-                float x=hasContent?c.bounds.right-6*unit*buttonScale:c.bounds.centerX();
+                float y=hasContent?c.bounds.bottom-(aAction?9:6)*unit*buttonScale-paint.descent():c.bounds.centerY()-(paint.ascent()+paint.descent())/2;
+                float x=hasContent && !aAction?c.bounds.right-6*unit*buttonScale:c.bounds.centerX();
                 canvas.drawText(glyphLabel(c) + (editing&&!visible?" (off)":""),x,y,paint);
             }
         }

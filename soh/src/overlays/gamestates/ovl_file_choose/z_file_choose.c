@@ -41,6 +41,9 @@ void RemakeHud_BeginFrame(void);
 
 static bool FileChoose_RemakeMode(FileChooseContext* this);
 static bool FileChoose_Interactive(FileChooseContext* this);
+// Selected options row (FS_SETTING_*), one static per nameset file.
+int FileChoose_OptionsSelectedSettingPAL(void);
+int FileChoose_OptionsSelectedSettingNES(void);
 
 #define MIN_QUEST (ResourceMgr_GameHasOriginal() ? QUEST_NORMAL : QUEST_MASTER)
 // SOH [Unbound] mod quest i is quest QUEST_MOD + i
@@ -2521,8 +2524,9 @@ void FileChoose_ConfigModeDraw(GameState* thisx) {
         }
     }
 
-    // draw options menu
-    if ((this->configMode >= CM_MAIN_TO_OPTIONS) && (this->configMode <= CM_OPTIONS_TO_MAIN)) {
+    // draw options menu (the remake overlay replaces it in remake mode)
+    if ((this->configMode >= CM_MAIN_TO_OPTIONS) && (this->configMode <= CM_OPTIONS_TO_MAIN) &&
+        !FileChoose_RemakeMode(this)) {
         gDPPipeSync(POLY_OPA_DISP++);
         gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
         gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, this->windowColor[0], this->windowColor[1], this->windowColor[2],
@@ -3114,8 +3118,8 @@ static bool FileChoose_Interactive(FileChooseContext* this) {
     }
 }
 
-// Modes the remake panel owns. Name entry, quest, options, boss-rush and
-// settings menus keep their vanilla window.
+// Modes the remake panel owns. Name entry, quest, boss-rush and settings
+// menus keep their vanilla window; options gets the gold-glass panel.
 static bool FileChoose_RemakeMode(FileChooseContext* this) {
     if (CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) == 0 && !TouchMenu_Enabled()) {
         return false;
@@ -3158,6 +3162,10 @@ static bool FileChoose_RemakeMode(FileChooseContext* this) {
         case CM_ERASE_ANIM_2:
         case CM_ERASE_ANIM_3:
         case CM_EXIT_ERASE_TO_MAIN:
+        case CM_MAIN_TO_OPTIONS:
+        case CM_OPTIONS_MENU:
+        case CM_START_OPTIONS:
+        case CM_OPTIONS_TO_MAIN:
             return true;
         default:
             return false;
@@ -3181,14 +3189,14 @@ enum {
 
 #define FS_PANEL_X0 36
 #define FS_PANEL_X1 284
-#define FS_PANEL_Y0 20
+#define FS_PANEL_Y0 14
 #define FS_PANEL_Y1 200
 #define FS_CARD_X0 48
 #define FS_CARD_X1 272
-#define FS_CARD_Y0 44
+#define FS_CARD_Y0 48
 #define FS_CARD_H 34
 #define FS_CARD_STEP 38
-#define FS_PILL_Y 160
+#define FS_PILL_Y 164
 #define FS_PILL_H 22
 
 static s32 sFsMenuFile = -1; // long-press menu target, -1 closed
@@ -3766,6 +3774,61 @@ static const char* FileChoose_WarningText(FileChooseContext* this) {
     }
 }
 
+// One real heart icon (the vanilla IA8 heart texture, prim/env tinted like
+// FileChoose_DrawFileInfo), scaled into the card row. width < size draws
+// only the left part of the texture, for the half heart.
+static void FileChoose_DrawHeart(FileChooseContext* this, s32 x, s32 y, s32 size, s32 width, bool defense,
+                                 bool filled, s32 a) {
+    Color_RGB8 prim;
+    Color_RGB8 env;
+    if (a <= 2 || width <= 0) {
+        return;
+    }
+    if (defense) {
+        prim = (Color_RGB8){ HEARTS_DD_PRIM_R, HEARTS_DD_PRIM_G, HEARTS_DD_PRIM_B };
+        env = (Color_RGB8){ HEARTS_DD_ENV_R, HEARTS_DD_ENV_G, HEARTS_DD_ENV_B };
+        if (CVarGetInteger(CVAR_COSMETIC("Consumable.DDHearts.Changed"), 0)) {
+            env = CVarGetColor24(CVAR_COSMETIC("Consumable.DDHearts.Value"), env);
+        }
+        if (CVarGetInteger(CVAR_COSMETIC("Consumable.DDHeartBorder.Changed"), 0)) {
+            prim = CVarGetColor24(CVAR_COSMETIC("Consumable.DDHeartBorder.Value"), prim);
+        }
+    } else {
+        prim = (Color_RGB8){ HEARTS_PRIM_R, HEARTS_PRIM_G, HEARTS_PRIM_B };
+        env = (Color_RGB8){ HEARTS_ENV_R, HEARTS_ENV_G, HEARTS_ENV_B };
+        if (CVarGetInteger(CVAR_COSMETIC("Consumable.Hearts.Changed"), 0)) {
+            prim = CVarGetColor24(CVAR_COSMETIC("Consumable.Hearts.Value"), prim);
+        }
+        if (CVarGetInteger(CVAR_COSMETIC("Consumable.HeartBorder.Changed"), 0)) {
+            env = CVarGetColor24(CVAR_COSMETIC("Consumable.HeartBorder.Value"), env);
+        }
+    }
+    if (!filled) {
+        // Empty container: same silhouette, dimmed towards the card glass.
+        prim.r = (u8)(prim.r / 4 + 28);
+        prim.g = (u8)(prim.g / 4 + 18);
+        prim.b = (u8)(prim.b / 4 + 22);
+        env.r = (u8)(env.r / 2 + 34);
+        env.g = (u8)(env.g / 2 + 30);
+        env.b = (u8)(env.b / 2 + 36);
+    }
+    OPEN_DISPS(this->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCombineLERP(POLY_OPA_DISP++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0,
+                      PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
+    gDPSetTextureFilter(POLY_OPA_DISP++, G_TF_BILERP);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, prim.r, prim.g, prim.b, a > 255 ? 255 : a);
+    gDPSetEnvColor(POLY_OPA_DISP++, env.r, env.g, env.b, 255);
+    gDPLoadTextureBlock(POLY_OPA_DISP++, sHeartTextures[defense ? 1 : 0], G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0,
+                        G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK,
+                        G_TX_NOLOD, G_TX_NOLOD);
+    gSPWideTextureRectangle(POLY_OPA_DISP++, x << 2, y << 2, (x + width) << 2, (y + size) << 2, G_TX_RENDERTILE,
+                            0, 0, (16 << 10) / size, (16 << 10) / size);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE); // back to fills
+    CLOSE_DISPS(this->state.gfxCtx);
+}
+
 static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedHit) {
     s32 x0, y0, x1, y1;
     s32 a = FileChoose_RemakeAlpha(this, FS_HIT_FILE_0 + file);
@@ -3836,13 +3899,15 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
         }
         for (i = 0; i < capacity; i++) {
             s32 hx = x0 + 8 + i * 7;
-            s32 hy = y0 + 16;
-            FileChoose_Border(this, hx, hy, hx + 6, hy + 6, meta->defense != 0 ? 140 : 190,
-                              meta->defense != 0 ? 220 : 90, meta->defense != 0 ? 255 : 90, a);
+            s32 hy = y0 + 15;
+            bool defense = meta->defense != 0;
             if (i < full) {
-                FileChoose_Fill(this, hx + 1, hy + 1, hx + 5, hy + 5, 230, 60, 70, a);
+                FileChoose_DrawHeart(this, hx, hy, 7, 7, defense, true, a);
             } else if (i == full && half) {
-                FileChoose_Fill(this, hx + 1, hy + 1, hx + 3, hy + 5, 230, 60, 70, a);
+                FileChoose_DrawHeart(this, hx, hy, 7, 7, defense, false, a);
+                FileChoose_DrawHeart(this, hx, hy, 7, 3, defense, true, a);
+            } else {
+                FileChoose_DrawHeart(this, hx, hy, 7, 7, defense, false, a);
             }
         }
         snprintf(line, sizeof(line), "%s %d   %s %d   %s %d", FileChoose_Str("Deaths", "Kematian"), meta->deaths,
@@ -3880,6 +3945,98 @@ static void FileChoose_DrawPill(FileChooseContext* this, s32 id, const char* lab
         FileChoose_Border(this, x0, y0, x1, y1, 150, 124, 64, a);
         FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 5, 0.8f, 245, 238, 220, a);
     }
+}
+
+static bool FileChoose_OptionsMode(FileChooseContext* this) {
+    return this->menuMode == FS_MENU_MODE_CONFIG && this->configMode >= CM_MAIN_TO_OPTIONS &&
+           this->configMode <= CM_OPTIONS_TO_MAIN;
+}
+
+// Gold-glass options panel replacing the vanilla N64 window. Rows mirror the
+// vanilla screen (sound, Z-targeting, brightness check, language); labels
+// follow Settings > General > Language, and the language value is that same
+// setting, Indonesian included, never the save language alone.
+static void FileChoose_DrawOptionsPanel(FileChooseContext* this, s32 a) {
+    static const char* soundValues[4] = { "Stereo", "Mono", "Headset", "Surround" };
+    const char* targetValues[2];
+    const char* languageValue;
+    s32 selected;
+    s32 row;
+    s32 i;
+    targetValues[0] = FileChoose_Str("Switch", "Ganti");
+    targetValues[1] = FileChoose_Str("Hold", "Tahan");
+    switch (CVarGetInteger(CVAR_SETTING("Languages"), 0)) {
+        case LANGUAGE_GER:
+            languageValue = "Deutsch";
+            break;
+        case LANGUAGE_FRA:
+            languageValue = "Francais";
+            break;
+        case LANGUAGE_JPN:
+            languageValue = "Japanese";
+            break;
+        case LANGUAGE_INDONESIAN_SETTING:
+            languageValue = "Indonesia";
+            break;
+        default:
+            languageValue = "English";
+            break;
+    }
+    selected = (ResourceMgr_GetGameRegion(0) == GAME_REGION_PAL && gSaveContext.language != LANGUAGE_JPN)
+                   ? FileChoose_OptionsSelectedSettingPAL()
+                   : FileChoose_OptionsSelectedSettingNES();
+
+    for (row = 0; row < 4; row++) {
+        s32 y0 = FS_CARD_Y0 + row * 34;
+        s32 y1 = y0 + 30;
+        bool isSelected = row == selected;
+        const char* label = row == 0   ? FileChoose_Str("Sound", "Suara")
+                            : row == 1 ? FileChoose_Str("Z-Targeting", "Bidik Z")
+                            : row == 2 ? FileChoose_Str("Language", "Bahasa")
+                                       : FileChoose_Str("Brightness", "Kecerahan");
+        if (isSelected) {
+            s32 ring = 120 + this->highlightColor[3] * 135 / 200;
+            FileChoose_Fill(this, FS_CARD_X0 - 2, y0 - 2, FS_CARD_X1 + 2, y1 + 2, 236, 200, 116, a * ring / 255);
+        }
+        FileChoose_Fill(this, FS_CARD_X0, y0, FS_CARD_X1, y1, isSelected ? 46 : 22, isSelected ? 40 : 26,
+                        isSelected ? 30 : 36, a * 215 / 255);
+        FileChoose_Border(this, FS_CARD_X0, y0, FS_CARD_X1, y1, 150, 124, 64, a);
+        FileChoose_Fill(this, FS_CARD_X0 + 1, y0 + 1, FS_CARD_X1 - 1, y0 + 2, 255, 246, 220, a * 70 / 255);
+        FileChoose_Text(this, label, FS_CARD_X0 + 8, y0 + 4, 0.8f, 236, 200, 116, a);
+        if (row == 0) {
+            s32 x = FS_CARD_X0 + 62;
+            for (i = 0; i < 4; i++) {
+                bool current = gSaveContext.audioSetting == i;
+                FileChoose_Text(this, soundValues[i], x, y0 + 15, 0.65f, current ? 255 : 150,
+                                current ? 226 : 155, current ? 150 : 165, a);
+                x += FileChoose_TextWidth(soundValues[i], 0.65f) + 10;
+            }
+        } else if (row == 1) {
+            s32 x = FS_CARD_X0 + 62;
+            for (i = 0; i < 2; i++) {
+                bool current = gSaveContext.zTargetSetting == i;
+                FileChoose_Text(this, targetValues[i], x, y0 + 15, 0.65f, current ? 255 : 150,
+                                current ? 226 : 155, current ? 150 : 165, a);
+                x += FileChoose_TextWidth(targetValues[i], 0.65f) + 12;
+            }
+        } else if (row == 2) {
+            FileChoose_Text(this, languageValue, FS_CARD_X0 + 62, y0 + 15, 0.65f, 255, 226, 150, a);
+            FileChoose_Text(this, FileChoose_Str("(Settings > General)", "(Pengaturan > Umum)"),
+                            FS_CARD_X0 + 62 + FileChoose_TextWidth(languageValue, 0.65f) + 10, y0 + 15, 0.6f, 150,
+                            155, 165, a);
+        } else {
+            // Brightness check: dark-to-bright bars, as on the vanilla screen.
+            for (i = 0; i < 6; i++) {
+                s32 shade = 24 + i * 42;
+                FileChoose_Fill(this, FS_CARD_X0 + 62 + i * 26, y0 + 14, FS_CARD_X0 + 86 + i * 26, y0 + 24, shade,
+                                shade, shade, a);
+            }
+        }
+    }
+    FileChoose_TextCentered(this,
+                            FileChoose_Str("Left/Right: change  |  B: save & back",
+                                           "Kiri/Kanan: ubah  |  B: simpan & kembali"),
+                            160, FS_PANEL_Y1 - 11, 0.65f, 170, 175, 185, a * 200 / 255);
 }
 
 static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
@@ -3932,18 +4089,42 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
                       a * 160 / 255);
     FileChoose_Fill(this, FS_PANEL_X0 + 3, FS_PANEL_Y0 + 3, FS_PANEL_X1 - 3, FS_PANEL_Y0 + 4, 255, 246, 220,
                     a * 60 / 255);
-    FileChoose_Triforce(this, 160, FS_PANEL_Y0 + 5, 5, a);
-    FileChoose_TextCentered(this, FileChoose_TitleText(this), 160, FS_PANEL_Y0 + 18, 0.9f, 245, 238, 220, a);
+    FileChoose_Triforce(this, 160, FS_PANEL_Y0 + 4, 5, a);
+    // Title sits between the emblem and the first card (glyph quad is about
+    // 12px at this scale); it used to run under the card and read clipped.
+    FileChoose_TextCentered(this,
+                            FileChoose_OptionsMode(this) ? FileChoose_Str("Options", "Opsi")
+                                                         : FileChoose_TitleText(this),
+                            160, FS_PANEL_Y0 + 16, 0.9f, 245, 238, 220, a);
 
+    if (FileChoose_OptionsMode(this)) {
+        FileChoose_DrawOptionsPanel(this, a);
+        return;
+    }
     selectedHit = FileChoose_SelectedHit(this);
     for (i = 0; i < 3; i++) {
         FileChoose_DrawCard(this, i, selectedHit);
     }
-    FileChoose_DrawPill(this, FS_HIT_COPY, FileChoose_Str("Copy", "Salin"), selectedHit);
-    FileChoose_DrawPill(this, FS_HIT_ERASE, FileChoose_Str("Erase", "Hapus"), selectedHit);
-    FileChoose_DrawPill(this, FS_HIT_OPTIONS, FileChoose_Str("Options", "Opsi"), selectedHit);
-    FileChoose_DrawPill(this, FS_HIT_YES, FileChoose_Str("Yes", "Ya"), selectedHit);
-    FileChoose_DrawPill(this, FS_HIT_QUIT, FileChoose_Str("Quit", "Keluar"), selectedHit);
+    // One pill row at a time: Yes/Quit share the Copy/Erase/Options row, so
+    // a residual confirm alpha used to leave a cursor-like artifact over the
+    // Options pill on the main menu (and vice versa in confirm states).
+    if (this->menuMode == FS_MENU_MODE_SELECT ||
+        (this->configMode >= CM_SETUP_COPY_CONFIRM_1 && this->configMode <= CM_COPY_RETURN_MAIN) ||
+        (this->configMode >= CM_SETUP_ERASE_CONFIRM_1 && this->configMode <= CM_EXIT_ERASE_TO_MAIN)) {
+        FileChoose_DrawPill(this, FS_HIT_YES, FileChoose_Str("Yes", "Ya"), selectedHit);
+        FileChoose_DrawPill(this, FS_HIT_QUIT, FileChoose_Str("Quit", "Keluar"), selectedHit);
+    } else if (this->configMode == CM_SELECT_COPY_SOURCE || this->configMode == CM_SELECT_COPY_DEST ||
+               this->configMode == CM_ERASE_SELECT) {
+        FileChoose_DrawPill(this, FS_HIT_QUIT, FileChoose_Str("Quit", "Keluar"), selectedHit);
+    } else {
+        FileChoose_DrawPill(this, FS_HIT_COPY, FileChoose_Str("Copy", "Salin"), selectedHit);
+        FileChoose_DrawPill(this, FS_HIT_ERASE, FileChoose_Str("Erase", "Hapus"), selectedHit);
+        FileChoose_DrawPill(this, FS_HIT_OPTIONS, FileChoose_Str("Options", "Opsi"), selectedHit);
+        // Quit fades in over this row while a picker is being set up.
+        if (this->configMode != CM_MAIN_MENU) {
+            FileChoose_DrawPill(this, FS_HIT_QUIT, FileChoose_Str("Quit", "Keluar"), selectedHit);
+        }
+    }
 
     if (sFsMenuFile >= 0) {
         s32 mx0, my0, mx1, my1;

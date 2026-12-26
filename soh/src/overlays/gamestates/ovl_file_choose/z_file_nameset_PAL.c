@@ -694,6 +694,13 @@ void FileChoose_StartOptions(GameState* thisx) {
 
 static u8 sSelectedSetting;
 s8 sLastOptionButtonIndex = -1;
+// Settings-language value pending persistence (may be Indonesian, which the
+// save language cannot hold); -1 when unchanged this frame.
+static s32 sPendingLanguageSetting = -1;
+
+int FileChoose_OptionsSelectedSettingPAL(void) {
+    return sSelectedSetting;
+}
 
 /**
  * Update the cursor and appropriate settings for the options menu.
@@ -742,12 +749,21 @@ void FileChoose_UpdateOptionsMenu(GameState* thisx) {
                 gSaveContext.audioSetting = FS_AUDIO_SURROUND;
             }
         } else if (sSelectedSetting == FS_SETTING_LANGUAGE) {
-            gSaveContext.language--;
-
-            if (gSaveContext.language > 0xF0) {
-                gSaveContext.language = LANGUAGE_FRA;
+            // Cycle the Settings > General language, Indonesian included:
+            // writing only the save language here used to clobber it.
+            static const s32 order[4] = { LANGUAGE_ENG, LANGUAGE_GER, LANGUAGE_FRA,
+                                          LANGUAGE_INDONESIAN_SETTING };
+            s32 current = CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG);
+            s32 index = 0;
+            s32 i;
+            for (i = 0; i < 4; i++) {
+                if (order[i] == current) {
+                    index = i;
+                }
             }
-
+            sPendingLanguageSetting = order[(index + 3) % 4];
+            gSaveContext.language =
+                sPendingLanguageSetting == LANGUAGE_INDONESIAN_SETTING ? LANGUAGE_ENG : sPendingLanguageSetting;
             languageChanged = 1;
         } else {
             gSaveContext.zTargetSetting ^= 1;
@@ -763,12 +779,19 @@ void FileChoose_UpdateOptionsMenu(GameState* thisx) {
                 gSaveContext.audioSetting = FS_AUDIO_STEREO;
             }
         } else if (sSelectedSetting == FS_SETTING_LANGUAGE) {
-            gSaveContext.language++;
-
-            if (gSaveContext.language > LANGUAGE_FRA) {
-                gSaveContext.language = LANGUAGE_ENG;
+            static const s32 order[4] = { LANGUAGE_ENG, LANGUAGE_GER, LANGUAGE_FRA,
+                                          LANGUAGE_INDONESIAN_SETTING };
+            s32 current = CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG);
+            s32 index = 0;
+            s32 i;
+            for (i = 0; i < 4; i++) {
+                if (order[i] == current) {
+                    index = i;
+                }
             }
-
+            sPendingLanguageSetting = order[(index + 1) % 4];
+            gSaveContext.language =
+                sPendingLanguageSetting == LANGUAGE_INDONESIAN_SETTING ? LANGUAGE_ENG : sPendingLanguageSetting;
             languageChanged = 1;
         } else {
             gSaveContext.zTargetSetting ^= 1;
@@ -777,7 +800,9 @@ void FileChoose_UpdateOptionsMenu(GameState* thisx) {
 
     // Persist the new language so it is not overridden on the next frame
     if (languageChanged) {
-        CVarSetInteger(CVAR_SETTING("Languages"), gSaveContext.language);
+        CVarSetInteger(CVAR_SETTING("Languages"),
+                       sPendingLanguageSetting >= 0 ? sPendingLanguageSetting : gSaveContext.language);
+        sPendingLanguageSetting = -1;
         GameInteractor_ExecuteOnSetGameLanguage();
     }
 

@@ -5162,6 +5162,9 @@ static void KaleidoScope_DrawFooterBadge(PlayState* play, s32 cx, s32 cy, u8 r, 
 static s16 sMapSidebarView; // defined with the map sidebar below (0 = main view)
 static void KaleidoScope_DrawFooterHints(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
+    if (TouchMenu_Enabled()) {
+        return; // touch pills replace this footer; never stack both chromes
+    }
     u8 alpha = (pauseCtx->alpha > 255) ? 255 : (u8)pauseCtx->alpha;
     s32 rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
     s32 leftEdge = OTRGetRectDimensionFromLeftEdge(0);
@@ -7647,9 +7650,13 @@ void KaleidoScope_Draw(PlayState* play) {
             KaleidoScope_DrawTabBar(play);
             if (!TouchMenu_PauseActive()) {
                 KaleidoScope_DrawTabBarRupees(play);
-
-                // OK/Back kanan-bawah di semua halaman (gamepad); sentuh
-                // memakai chrome Java bentuk sama, jadi tidak dobel.
+            }
+            // One chrome only, as on file select: while native touch menus
+            // are enabled the Java OK/Back pills own the bottom-right, so
+            // the in-game footer (Marker/Save hints and the bottom-left
+            // binding-conflict line) stays hidden in every pause state,
+            // not just state 6. Gamepad-only keeps the footer.
+            if (!TouchMenu_Enabled()) {
                 KaleidoScope_DrawFooterHints(play);
             }
         }

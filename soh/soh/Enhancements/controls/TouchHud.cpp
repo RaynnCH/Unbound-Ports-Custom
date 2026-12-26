@@ -183,10 +183,13 @@ void Init() {
         // only suppresses the pills, never the menu touch routing.
         // Bit 22 stays clear: the pause has no own Back/OK bar, so the
         // Java chrome pills remain the Back/OK affordance.
-        // Bit 17: Modern Item Switching is on, so the C carriers mean
+        // Bit 30: Modern Item Switching is on, so the C carriers mean
         // prev / jump / next and the touch overlay draws those glyphs.
+        // This used to be bit 17, which is also the drawn-content bit for
+        // slot 9 (the A button): the A touch label was permanently shrunk
+        // to the circle edge and its base made transparent.
         if (RemakeControls_IsEnabled()) {
-            next |= 1 << 17;
+            next |= 1 << 30;
         }
         // Hide Vanilla A/B is a HUD/UI option only: it suppresses the
         // vanilla A/B circles and sword icon in the game HUD, never the
