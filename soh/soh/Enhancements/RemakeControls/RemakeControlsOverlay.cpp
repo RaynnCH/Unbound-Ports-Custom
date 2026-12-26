@@ -620,6 +620,7 @@ void DrawNaviIcon() {
 namespace {
 void DrawHudButtons();
 void DrawQueuedIcons();
+void DrawFileSelectHd();
 
 // Maps HUD units (320x240, x = 160 is the screen center) to screen pixels. The HUD is drawn over the game viewport,
 // which is not always the whole window (it can be a bit shorter), so the real viewport height gives the scale.
@@ -2117,6 +2118,7 @@ void RemakeControlsOverlay_Draw() {
     DrawNaviIcon();
     DrawHudButtons();
     DrawQueuedIcons();
+    DrawFileSelectHd();
     const ImGuiIO& io = ImGui::GetIO();
     const float dt = fminf(io.DeltaTime, 0.1f);
 
@@ -3140,6 +3142,128 @@ extern "C" int RemakeHud_IconsActive(void) {
 // menu). Auto on: live binding, "?" when unbound. Auto off: static
 // preset. The returned pointer may be a shared buffer: copy it at once.
 struct BindingConflictLine { char text[96]; };
+
+// --- File select HD layer ----------------------------------------------------
+// The remake file select is queued as vector primitives in 320x240 units and
+// rasterized here at the real window resolution (ImGui draw list), so text,
+// logo, mode artwork and portraits stay sharp on HD screens instead of the
+// N64 font texture scaled up. Game code only queues; drawing is GUI-pass.
+namespace {
+struct FsPrim {
+    int kind; // 0 rect, 1 border, 2 text, 3 triangle, 4 circle fill, 5 circle border, 6 line
+    float x0, y0, x1, y1, x2, y2, radius, size;
+    int r, g, b, a, align;
+    char text[96];
+};
+std::mutex sFsMutex;
+std::vector<FsPrim> sFsBack;
+std::vector<FsPrim> sFsFront;
+std::chrono::steady_clock::time_point sFsPublished;
+bool sFsActive = false;
+void FsPush(const FsPrim& prim) {
+    std::lock_guard<std::mutex> lock(sFsMutex);
+    if (sFsBack.size() < 4096) {
+        sFsBack.push_back(prim);
+    }
+}
+} // namespace
+
+extern "C" void RemakeFs_Begin(void) {
+    std::lock_guard<std::mutex> lock(sFsMutex);
+    sFsBack.clear();
+    sFsActive = true;
+}
+extern "C" void RemakeFs_Rect(float x0, float y0, float x1, float y1, float radius, int r, int g, int b, int a) {
+    if (a > 2 && x1 > x0 && y1 > y0) FsPush({ 0, x0, y0, x1, y1, 0, 0, radius, 0, r, g, b, a, 0, {} });
+}
+extern "C" void RemakeFs_Border(float x0, float y0, float x1, float y1, float radius, int r, int g, int b, int a) {
+    if (a > 2 && x1 > x0 && y1 > y0) FsPush({ 1, x0, y0, x1, y1, 0, 0, radius, 0, r, g, b, a, 0, {} });
+}
+extern "C" void RemakeFs_Tri(float x0, float y0, float x1, float y1, float x2, float y2, int r, int g, int b, int a) {
+    if (a > 2) FsPush({ 3, x0, y0, x1, y1, x2, y2, 0, 0, r, g, b, a, 0, {} });
+}
+extern "C" void RemakeFs_Circle(float cx, float cy, float radius, int filled, int r, int g, int b, int a) {
+    if (a > 2 && radius > 0) FsPush({ filled ? 4 : 5, cx, cy, 0, 0, 0, 0, radius, 0, r, g, b, a, 0, {} });
+}
+extern "C" void RemakeFs_Line(float x0, float y0, float x1, float y1, float width, int r, int g, int b, int a) {
+    if (a > 2) FsPush({ 6, x0, y0, x1, y1, 0, 0, width, 0, r, g, b, a, 0, {} });
+}
+extern "C" void RemakeFs_Text(const char* text, float x, float y, float height, int align, int r, int g, int b, int a) {
+    if (text == nullptr || a <= 2) return;
+    FsPrim prim = { 2, x, y, 0, 0, 0, 0, 0, height, r, g, b, a, align, {} };
+    snprintf(prim.text, sizeof(prim.text), "%s", text);
+    FsPush(prim);
+}
+extern "C" float RemakeFs_TextWidth(const char* text, float height) {
+    if (text == nullptr || ImGui::GetCurrentContext() == nullptr) return 0.0f;
+    ImFont* font = ImGui::GetFont();
+    if (font == nullptr || ImGui::GetFontSize() <= 0) return 0.0f;
+    const float unit = GetHudMap().unit;
+    if (unit <= 0) return 0.0f;
+    return ImGui::CalcTextSize(text).x * (height * unit) / ImGui::GetFontSize() / unit;
+}
+namespace {
+void PublishFileSelectHd() {
+    std::lock_guard<std::mutex> lock(sFsMutex);
+    if (sFsActive) {
+        sFsFront.swap(sFsBack);
+        sFsBack.clear();
+        sFsPublished = std::chrono::steady_clock::now();
+        sFsActive = false;
+    }
+}
+void DrawFileSelectHd() {
+    std::vector<FsPrim> prims;
+    {
+        std::lock_guard<std::mutex> lock(sFsMutex);
+        if (std::chrono::steady_clock::now() - sFsPublished > std::chrono::milliseconds(150)) return;
+        prims = sFsFront;
+    }
+    if (prims.empty() || sMenuOpen) return;
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    if (vp == nullptr || vp->Size.y <= 1.0f) return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const HudMap map = GetHudMap();
+    const float unit = map.unit;
+    for (const FsPrim& p : prims) {
+        const ImU32 col = IM_COL32(p.r, p.g, p.b, p.a > 255 ? 255 : p.a);
+        switch (p.kind) {
+            case 0:
+                dl->AddRectFilled(map.At(p.x0, p.y0), map.At(p.x1, p.y1), col, p.radius * unit);
+                break;
+            case 1:
+                dl->AddRect(map.At(p.x0, p.y0), map.At(p.x1, p.y1), col, p.radius * unit, 0,
+                            fmaxf(1.0f, unit * 0.55f));
+                break;
+            case 2: {
+                ImFont* font = ImGui::GetFont();
+                const float fs = p.size * unit;
+                float w = ImGui::CalcTextSize(p.text).x * fs / ImGui::GetFontSize();
+                ImVec2 pos = map.At(p.x0, p.y0);
+                if (p.align == 1) pos.x -= w * 0.5f;
+                else if (p.align == 2) pos.x -= w;
+                dl->AddText(font, fs, ImVec2(pos.x + unit * 0.35f, pos.y + unit * 0.35f),
+                            IM_COL32(0, 0, 0, p.a > 200 ? 200 : p.a), p.text);
+                dl->AddText(font, fs, pos, col, p.text);
+                break;
+            }
+            case 3:
+                dl->AddTriangleFilled(map.At(p.x0, p.y0), map.At(p.x1, p.y1), map.At(p.x2, p.y2), col);
+                break;
+            case 4:
+                dl->AddCircleFilled(map.At(p.x0, p.y0), p.radius * unit, col, 32);
+                break;
+            case 5:
+                dl->AddCircle(map.At(p.x0, p.y0), p.radius * unit, col, 32, fmaxf(1.0f, unit * 0.6f));
+                break;
+            case 6:
+                dl->AddLine(map.At(p.x0, p.y0), map.At(p.x1, p.y1), col, fmaxf(1.0f, p.radius * unit));
+                break;
+        }
+    }
+}
+} // namespace
+
 int CollectBindingConflicts(BindingConflictLine* conflicts, int maxConflicts);
 extern "C" const char* RemakeHud_BindingLabel(int mask, const char* fallback) {
     return BindingLabel(mask, ButtonFamily(), fallback);
@@ -3314,11 +3438,13 @@ extern "C" int RemakeHud_Text(const char* text, int x, int y, int height, int al
     return 1;
 }
 
+namespace { void PublishFileSelectHd(); }
 extern "C" void RemakeHud_BeginFrame(void) {
     std::lock_guard<std::mutex> lock(sIconMutex);
     sIconFront.swap(sIconBack);
     sIconBack.clear();
     sIconPublished = std::chrono::steady_clock::now();
+    PublishFileSelectHd();
 }
 
 int CollectBindingConflicts(BindingConflictLine* conflicts, int maxConflicts) {

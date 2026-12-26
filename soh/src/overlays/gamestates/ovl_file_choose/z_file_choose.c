@@ -37,6 +37,16 @@ int RemakeHud_IconsActive(void);
 int RemakeHud_Icon(int kind, int x, int y, int size, int alpha);
 int RemakeHud_Text(const char* text, int x, int y, int height, int alpha, int r, int g, int b);
 void RemakeHud_BeginFrame(void);
+// HD vector layer (RemakeControlsOverlay.cpp): queued in 320x240 units,
+// rasterized at the real window resolution.
+void RemakeFs_Begin(void);
+void RemakeFs_Rect(float x0, float y0, float x1, float y1, float radius, int r, int g, int b, int a);
+void RemakeFs_Border(float x0, float y0, float x1, float y1, float radius, int r, int g, int b, int a);
+void RemakeFs_Tri(float x0, float y0, float x1, float y1, float x2, float y2, int r, int g, int b, int a);
+void RemakeFs_Circle(float cx, float cy, float radius, int filled, int r, int g, int b, int a);
+void RemakeFs_Line(float x0, float y0, float x1, float y1, float width, int r, int g, int b, int a);
+void RemakeFs_Text(const char* text, float x, float y, float height, int align, int r, int g, int b, int a);
+float RemakeFs_TextWidth(const char* text, float height);
 #include "soh/Enhancements/controls/TouchHud.h"
 
 static bool FileChoose_RemakeMode(FileChooseContext* this);
@@ -3221,13 +3231,13 @@ enum {
 #define FS_SUB_OPTIONS 100
 #define FS_PANEL_X0 36
 #define FS_PANEL_X1 284
-#define FS_PANEL_Y0 14
+#define FS_PANEL_Y0 6
 #define FS_PANEL_Y1 204
 #define FS_CARD_X0 48
 #define FS_CARD_X1 272
-#define FS_CARD_Y0 46
-#define FS_CARD_H 36
-#define FS_CARD_STEP 40
+#define FS_CARD_Y0 62
+#define FS_CARD_H 32
+#define FS_CARD_STEP 36
 #define FS_PILL_Y 168
 #define FS_PILL_H 22
 
@@ -3884,13 +3894,20 @@ static void FileChoose_TouchUpdate(FileChooseContext* this) {
 // --- draw --------------------------------------------------------------------
 
 static void FileChoose_Fill(FileChooseContext* this, s32 x0, s32 y0, s32 x1, s32 y1, s32 r, s32 g, s32 b, s32 a) {
-    if (a <= 2 || x1 <= x0 || y1 <= y0) {
-        return;
-    }
-    OPEN_DISPS(this->state.gfxCtx);
-    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, r, g, b, a > 255 ? 255 : a);
-    gDPFillWideRectangle(POLY_OPA_DISP++, x0, y0, x1, y1);
-    CLOSE_DISPS(this->state.gfxCtx);
+    (void)this;
+    RemakeFs_Rect((f32)x0, (f32)y0, (f32)x1, (f32)y1, 0.0f, r, g, b, a);
+}
+
+static void FileChoose_RRect(FileChooseContext* this, s32 x0, s32 y0, s32 x1, s32 y1, f32 radius, s32 r, s32 g,
+                             s32 b, s32 a) {
+    (void)this;
+    RemakeFs_Rect((f32)x0, (f32)y0, (f32)x1, (f32)y1, radius, r, g, b, a);
+}
+
+static void FileChoose_RBorder(FileChooseContext* this, s32 x0, s32 y0, s32 x1, s32 y1, f32 radius, s32 r, s32 g,
+                               s32 b, s32 a) {
+    (void)this;
+    RemakeFs_Border((f32)x0, (f32)y0, (f32)x1, (f32)y1, radius, r, g, b, a);
 }
 
 static void FileChoose_Border(FileChooseContext* this, s32 x0, s32 y0, s32 x1, s32 y1, s32 r, s32 g, s32 b, s32 a) {
@@ -3901,38 +3918,23 @@ static void FileChoose_Border(FileChooseContext* this, s32 x0, s32 y0, s32 x1, s
 }
 
 static void FileChoose_Triforce(FileChooseContext* this, s32 cx, s32 top, s32 size, s32 a) {
-    s32 row;
-    for (row = 0; row < size; row++) {
-        s32 half = row / 2 + 1;
-        FileChoose_Fill(this, cx - half, top + row, cx + half, top + row + 1, 236, 200, 116, a);
-        FileChoose_Fill(this, cx - size - half, top + size + row, cx - size + half, top + size + row + 1, 236, 200,
-                        116, a);
-        FileChoose_Fill(this, cx + size - half, top + size + row, cx + size + half, top + size + row + 1, 236, 200,
-                        116, a);
-    }
+    (void)this;
+    RemakeFs_Tri(cx, top, cx - size, top + 2 * size, cx + size, top + 2 * size, 236, 200, 116, a);
+    RemakeFs_Tri(cx - 2 * size, top + 2 * size, cx - 3 * size, top + 4 * size, cx - size, top + 4 * size, 236, 200,
+                 116, a);
+    RemakeFs_Tri(cx + 2 * size, top + 2 * size, cx + size, top + 4 * size, cx + 3 * size, top + 4 * size, 236, 200,
+                 116, a);
 }
 
 static s32 FileChoose_TextWidth(const char* text, f32 scale) {
-    return (s32)(FileChoose_GetTextLineWidth(text) * scale);
+    f32 w = RemakeFs_TextWidth(text, 11.0f * scale);
+    return w > 0.0f ? (s32)w : (s32)(FileChoose_GetTextLineWidth(text) * scale);
 }
 
 static void FileChoose_Text(FileChooseContext* this, const char* text, s32 x, s32 y, f32 scale, s32 r, s32 g, s32 b,
                             s32 a) {
-    if (a <= 2) {
-        return;
-    }
-    // The overlay fills run under G_CC_PRIMITIVE; Interface_DrawTextLine does
-    // not set a combiner, so glyph quads would render as solid blocks.
-    // Modulate the font texel for the text, then restore primitive for fills.
-    OPEN_DISPS(this->state.gfxCtx);
-    gDPPipeSync(POLY_OPA_DISP++);
-    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-    CLOSE_DISPS(this->state.gfxCtx);
-    Interface_DrawTextLine(this->state.gfxCtx, (char*)text, x, y, r, g, b, a > 255 ? 255 : a, scale, true);
-    OPEN_DISPS(this->state.gfxCtx);
-    gDPPipeSync(POLY_OPA_DISP++);
-    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
-    CLOSE_DISPS(this->state.gfxCtx);
+    (void)this;
+    RemakeFs_Text(text, (f32)x, (f32)y, 11.0f * scale, 0, r, g, b, a);
 }
 
 static void FileChoose_TextCentered(FileChooseContext* this, const char* text, s32 cx, s32 y, f32 scale, s32 r,
@@ -4094,54 +4096,28 @@ static const char* FileChoose_WarningText(FileChooseContext* this) {
 // only the left part of the texture, for the half heart.
 static void FileChoose_DrawHeart(FileChooseContext* this, s32 x, s32 y, s32 size, s32 width, bool defense,
                                  bool filled, s32 a) {
-    Color_RGB8 prim;
-    Color_RGB8 env;
+    s32 r, g, b;
+    (void)this;
     if (a <= 2 || width <= 0) {
         return;
     }
-    if (defense) {
-        prim = (Color_RGB8){ HEARTS_DD_PRIM_R, HEARTS_DD_PRIM_G, HEARTS_DD_PRIM_B };
-        env = (Color_RGB8){ HEARTS_DD_ENV_R, HEARTS_DD_ENV_G, HEARTS_DD_ENV_B };
-        if (CVarGetInteger(CVAR_COSMETIC("Consumable.DDHearts.Changed"), 0)) {
-            env = CVarGetColor24(CVAR_COSMETIC("Consumable.DDHearts.Value"), env);
-        }
-        if (CVarGetInteger(CVAR_COSMETIC("Consumable.DDHeartBorder.Changed"), 0)) {
-            prim = CVarGetColor24(CVAR_COSMETIC("Consumable.DDHeartBorder.Value"), prim);
-        }
-    } else {
-        prim = (Color_RGB8){ HEARTS_PRIM_R, HEARTS_PRIM_G, HEARTS_PRIM_B };
-        env = (Color_RGB8){ HEARTS_ENV_R, HEARTS_ENV_G, HEARTS_ENV_B };
-        if (CVarGetInteger(CVAR_COSMETIC("Consumable.Hearts.Changed"), 0)) {
-            prim = CVarGetColor24(CVAR_COSMETIC("Consumable.Hearts.Value"), prim);
-        }
-        if (CVarGetInteger(CVAR_COSMETIC("Consumable.HeartBorder.Changed"), 0)) {
-            env = CVarGetColor24(CVAR_COSMETIC("Consumable.HeartBorder.Value"), env);
-        }
-    }
     if (!filled) {
-        // Empty container: same silhouette, dimmed towards the card glass.
-        prim.r = (u8)(prim.r / 4 + 28);
-        prim.g = (u8)(prim.g / 4 + 18);
-        prim.b = (u8)(prim.b / 4 + 22);
-        env.r = (u8)(env.r / 2 + 34);
-        env.g = (u8)(env.g / 2 + 30);
-        env.b = (u8)(env.b / 2 + 36);
+        r = 74; g = 62; b = 70;
+    } else if (defense) {
+        r = 255; g = 255; b = 255;
+    } else {
+        r = 235; g = 48; b = 64;
     }
-    OPEN_DISPS(this->state.gfxCtx);
-    gDPPipeSync(POLY_OPA_DISP++);
-    gDPSetCombineLERP(POLY_OPA_DISP++, PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0,
-                      PRIMITIVE, ENVIRONMENT, TEXEL0, ENVIRONMENT, TEXEL0, 0, PRIMITIVE, 0);
-    gDPSetTextureFilter(POLY_OPA_DISP++, G_TF_BILERP);
-    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, prim.r, prim.g, prim.b, a > 255 ? 255 : a);
-    gDPSetEnvColor(POLY_OPA_DISP++, env.r, env.g, env.b, 255);
-    gDPLoadTextureBlock(POLY_OPA_DISP++, sHeartTextures[defense ? 1 : 0], G_IM_FMT_IA, G_IM_SIZ_8b, 16, 16, 0,
-                        G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK,
-                        G_TX_NOLOD, G_TX_NOLOD);
-    gSPWideTextureRectangle(POLY_OPA_DISP++, x << 2, y << 2, (x + width) << 2, (y + size) << 2, G_TX_RENDERTILE,
-                            0, 0, (16 << 10) / size, (16 << 10) / size);
-    gDPPipeSync(POLY_OPA_DISP++);
-    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE); // back to fills
-    CLOSE_DISPS(this->state.gfxCtx);
+    // Half heart: clip by drawing only the left lobe + left half of the point.
+    RemakeFs_Circle(x + size * 0.28f, y + size * 0.34f, size * 0.30f, 1, r, g, b, a);
+    if (width >= size) {
+        RemakeFs_Circle(x + size * 0.72f, y + size * 0.34f, size * 0.30f, 1, r, g, b, a);
+        RemakeFs_Tri(x + size * 0.06f, y + size * 0.42f, x + size * 0.94f, y + size * 0.42f, x + size * 0.5f,
+                     y + size, r, g, b, a);
+    } else {
+        RemakeFs_Tri(x + size * 0.06f, y + size * 0.42f, x + size * 0.5f, y + size * 0.42f, x + size * 0.5f,
+                     y + size, r, g, b, a);
+    }
 }
 
 static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedHit) {
@@ -4160,23 +4136,41 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
         s32 ring = 120 + this->highlightColor[3] * 135 / 200;
         FileChoose_Fill(this, x0 - 2, y0 - 2, x1 + 2, y1 + 2, 236, 200, 116, a * ring / 255);
     }
-    FileChoose_Fill(this, x0, y0, x1, y1, selected ? 46 : 22, selected ? 40 : 26, selected ? 30 : 36,
-                    a * 215 / 255);
-    FileChoose_Border(this, x0, y0, x1, y1, 150, 124, 64, a);
+    FileChoose_RRect(this, x0, y0, x1, y1, 5.0f, selected ? 46 : 22, selected ? 40 : 26, selected ? 30 : 36,
+                     a * 232 / 255);
+    FileChoose_RBorder(this, x0, y0, x1, y1, 5.0f, 190, 156, 80, a);
+    // Portrait medallion: child/adult Link silhouette from the save age,
+    // Triforce for an empty slot. Vector shapes in the HD layer.
+    {
+        s32 cx = x0 + 17;
+        s32 cy = y0 + 16;
+        bool adult = meta->valid && meta->hasLocationInfo && meta->linkAge != 1;
+        RemakeFs_Circle(cx, cy, 13.0f, 1, meta->valid ? 34 : 30, meta->valid ? 74 : 34, meta->valid ? 44 : 44, a);
+        RemakeFs_Circle(cx, cy, 13.0f, 0, 236, 200, 116, a);
+        if (!meta->valid) {
+            FileChoose_Triforce(this, cx, cy - 7, 4, a * 200 / 255);
+        } else {
+            s32 hat = adult ? 8 : 6;
+            RemakeFs_Tri(cx, cy - 12, cx - hat, cy - 2, cx + hat, cy - 2, 58, 140, 70, a); // hat
+            RemakeFs_Circle(cx, cy + 1, adult ? 5.0f : 6.0f, 1, 246, 214, 170, a);          // face
+            RemakeFs_Tri(cx - 8, cy + 12, cx + 8, cy + 12, cx, cy + 4, 58, 140, 70, a);      // tunic
+            RemakeFs_Line(cx + 7, cy - 10, cx + 11, cy + 8, 1.2f, 200, 210, 225, a);         // sword
+        }
+    }
     FileChoose_Fill(this, x0 + 1, y0 + 1, x1 - 1, y0 + 2, 255, 246, 220, a * 70 / 255); // glass sheen
 
     snprintf(line, sizeof(line), "%s %d", FileChoose_Str("File", "Berkas"), file + 1);
-    FileChoose_Text(this, line, x0 + 8, y0 + 2, 0.95f, 255, 214, 130, a);
+    FileChoose_Text(this, line, x0 + 36, y0 + 1, 0.95f, 255, 214, 130, a);
     if (!meta->valid) {
         FileChoose_Text(this, FileChoose_Str("Empty - double-tap to create", "Kosong - ketuk 2x untuk buat"),
-                        x0 + 58, y0 + 3, 0.85f, 215, 222, 235, a);
+                        x0 + 86, y0 + 2, 0.85f, 215, 222, 235, a);
         return;
     }
     {
         char name[16];
         const char* quest = NULL;
         FileChoose_DecodeName(meta, name, sizeof(name));
-        FileChoose_Text(this, name[0] != '\0' ? name : "Link", x0 + 58, y0 + 2, 1.0f, 255, 248, 230, a);
+        FileChoose_Text(this, name[0] != '\0' ? name : "Link", x0 + 86, y0 + 1, 1.0f, 255, 248, 230, a);
         switch (meta->quest) {
             case QUEST_RANDOMIZER:
                 quest = "RAND";
@@ -4198,7 +4192,7 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
             FileChoose_Text(this, quest, x1 - 8 - FileChoose_TextWidth(quest, 0.85f), y0 + 3, 0.85f, 255, 214, 130, a);
         }
         if (!FileChoose_IsSaveCompatible(meta)) {
-            FileChoose_Text(this, FileChoose_Str("Incompatible", "Tidak kompatibel"), x0 + 8, y0 + 17, 0.85f, 255, 150,
+            FileChoose_Text(this, FileChoose_Str("Incompatible", "Tidak kompatibel"), x0 + 36, y0 + 16, 0.85f, 255, 150,
                             140, a);
             return;
         }
@@ -4213,8 +4207,8 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
             capacity = 20;
         }
         for (i = 0; i < capacity; i++) {
-            s32 hx = x0 + 8 + i * 7;
-            s32 hy = y0 + 16;
+            s32 hx = x0 + 36 + i * 7;
+            s32 hy = y0 + 14;
             bool defense = meta->defense != 0;
             if (i < full) {
                 FileChoose_DrawHeart(this, hx, hy, 7, 7, defense, true, a);
@@ -4227,7 +4221,7 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
         }
         snprintf(line, sizeof(line), "%s %d   %s %d   %s %d", FileChoose_Str("Deaths", "Kematian"), meta->deaths,
                  "Rupees", meta->rupees, FileChoose_Str("Tokens", "Token"), meta->gsTokens);
-        FileChoose_Text(this, line, x0 + 8, y0 + 25, 0.8f, 232, 238, 248, a);
+        FileChoose_Text(this, line, x0 + 36, y0 + 22, 0.8f, 232, 238, 248, a);
     }
     // Location / age / clock only when the save really carries them, on the
     // same bottom line right-aligned so it can never run over the stats.
@@ -4239,8 +4233,8 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
             snprintf(line, sizeof(line), "%.16s | %s | %02d:%02d", scene,
                      meta->linkAge == 1 ? FileChoose_Str("Child", "Anak") : FileChoose_Str("Adult", "Dewasa"), hour,
                      minute);
-            if (x1 - 8 - FileChoose_TextWidth(line, 0.8f) > x0 + 150) {
-                FileChoose_Text(this, line, x1 - 8 - FileChoose_TextWidth(line, 0.8f), y0 + 25, 0.8f, 195, 220,
+            if (x1 - 8 - FileChoose_TextWidth(line, 0.8f) > x0 + 168) {
+                FileChoose_Text(this, line, x1 - 8 - FileChoose_TextWidth(line, 0.8f), y0 + 22, 0.8f, 195, 220,
                                 235, a);
             }
         }
@@ -4256,12 +4250,12 @@ static void FileChoose_DrawPill(FileChooseContext* this, s32 id, const char* lab
     }
     if (selected) {
         s32 ring = 120 + this->highlightColor[3] * 135 / 200;
-        FileChoose_Fill(this, x0 - 2, y0 - 2, x1 + 2, y1 + 2, 236, 200, 116, a * ring / 255);
-        FileChoose_Fill(this, x0, y0, x1, y1, 204, 152, 64, a);
+        FileChoose_RRect(this, x0 - 2, y0 - 2, x1 + 2, y1 + 2, 8.0f, 236, 200, 116, a * ring / 255);
+        FileChoose_RRect(this, x0, y0, x1, y1, 8.0f, 204, 152, 64, a);
         FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 4, 0.95f, 30, 24, 12, a);
     } else {
-        FileChoose_Fill(this, x0, y0, x1, y1, 22, 26, 36, a * 215 / 255);
-        FileChoose_Border(this, x0, y0, x1, y1, 150, 124, 64, a);
+        FileChoose_RRect(this, x0, y0, x1, y1, 8.0f, 22, 26, 36, a * 232 / 255);
+        FileChoose_RBorder(this, x0, y0, x1, y1, 8.0f, 190, 156, 80, a);
         FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 4, 0.95f, 255, 248, 230, a);
     }
 }
@@ -4395,10 +4389,48 @@ static void FileChoose_DrawQuestPanel(FileChooseContext* this, s32 a) {
     FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 18, 22, 34,
                     a * 245 / 255);
     FileChoose_Border(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 190, 156, 80, a);
-    FileChoose_Triforce(this, 160, FS_QUEST_CARD_Y0 + 12, 9, a);
-    FileChoose_TextCentered(this, "THE LEGEND OF ZELDA", 160, FS_QUEST_CARD_Y0 + 44, 0.8f, 215, 222, 235, a);
-    FileChoose_TextCentered(this, name, 160, FS_QUEST_CARD_Y0 + 58, 1.15f, 255, 248, 230, a);
-    FileChoose_TextCentered(this, desc, 160, FS_QUEST_CARD_Y0 + 78, 0.75f, 220, 228, 240, a);
+    // Mode artwork: vector scene per quest (sky bands, mountains, emblem),
+    // drawn in the HD layer; mod quests keep their own logo below.
+    {
+        s32 skyR = 30, skyG = 70, skyB = 110;
+        s32 band;
+        if (quest == QUEST_MASTER) { skyR = 44; skyG = 30; skyB = 84; }
+        else if (quest == QUEST_RANDOMIZER) { skyR = 24; skyG = 62; skyB = 120; }
+        else if (quest == QUEST_BOSSRUSH) { skyR = 96; skyG = 32; skyB = 36; }
+        else if (quest == QUEST_SPEEDRUN || quest == QUEST_SPEEDRUN_MASTER) { skyR = 110; skyG = 74; skyB = 28; }
+        else if (quest == QUEST_NORMAL) { skyR = 36; skyG = 96; skyB = 72; }
+        for (band = 0; band < 6; band++) {
+            FileChoose_Fill(this, FS_QUEST_CARD_X0 + 2, FS_QUEST_CARD_Y0 + 2 + band * 8, FS_QUEST_CARD_X1 - 2,
+                            FS_QUEST_CARD_Y0 + 10 + band * 8, skyR + band * 6, skyG + band * 6, skyB + band * 4, a);
+        }
+        // Mountains + ground
+        RemakeFs_Tri(FS_QUEST_CARD_X0 + 2, FS_QUEST_CARD_Y0 + 50, FS_QUEST_CARD_X0 + 52, FS_QUEST_CARD_Y0 + 18,
+                     FS_QUEST_CARD_X0 + 96, FS_QUEST_CARD_Y0 + 50, 12, 24, 30, a);
+        RemakeFs_Tri(FS_QUEST_CARD_X1 - 96, FS_QUEST_CARD_Y0 + 50, FS_QUEST_CARD_X1 - 46, FS_QUEST_CARD_Y0 + 14,
+                     FS_QUEST_CARD_X1 - 2, FS_QUEST_CARD_Y0 + 50, 9, 18, 26, a);
+        if (quest == QUEST_MASTER) { // moon
+            RemakeFs_Circle(196, FS_QUEST_CARD_Y0 + 16, 8.0f, 1, 240, 238, 220, a);
+            RemakeFs_Circle(200, FS_QUEST_CARD_Y0 + 13, 7.0f, 1, skyR + 12, skyG + 12, skyB + 8, a);
+        } else if (quest == QUEST_BOSSRUSH) { // boss eyes
+            RemakeFs_Circle(150, FS_QUEST_CARD_Y0 + 20, 4.0f, 1, 255, 70, 60, a);
+            RemakeFs_Circle(170, FS_QUEST_CARD_Y0 + 20, 4.0f, 1, 255, 70, 60, a);
+        } else if (quest == QUEST_SPEEDRUN || quest == QUEST_SPEEDRUN_MASTER) { // hourglass
+            RemakeFs_Tri(148, FS_QUEST_CARD_Y0 + 8, 172, FS_QUEST_CARD_Y0 + 8, 160, FS_QUEST_CARD_Y0 + 24, 255, 214,
+                         130, a);
+            RemakeFs_Tri(148, FS_QUEST_CARD_Y0 + 40, 172, FS_QUEST_CARD_Y0 + 40, 160, FS_QUEST_CARD_Y0 + 24, 255, 214,
+                         130, a);
+        } else if (quest == QUEST_RANDOMIZER) { // scattered triforces
+            FileChoose_Triforce(this, 118, FS_QUEST_CARD_Y0 + 10, 4, a);
+            FileChoose_Triforce(this, 202, FS_QUEST_CARD_Y0 + 22, 3, a);
+            FileChoose_Triforce(this, 160, FS_QUEST_CARD_Y0 + 6, 5, a);
+        } else { // original / mod: sun
+            RemakeFs_Circle(196, FS_QUEST_CARD_Y0 + 16, 8.0f, 1, 255, 222, 130, a);
+        }
+    }
+    FileChoose_Triforce(this, 160, FS_QUEST_CARD_Y0 + 30, 5, a);
+    FileChoose_TextCentered(this, "THE LEGEND OF ZELDA", 160, FS_QUEST_CARD_Y0 + 52, 0.75f, 215, 222, 235, a);
+    FileChoose_TextCentered(this, name, 160, FS_QUEST_CARD_Y0 + 62, 1.15f, 255, 248, 230, a);
+    FileChoose_TextCentered(this, desc, 160, FS_QUEST_CARD_Y0 + 80, 0.75f, 220, 228, 240, a);
     if (total > 1) {
         s32 i;
         for (i = 0; i < total; i++) {
@@ -4502,6 +4534,7 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
     if (a <= 2) {
         return;
     }
+    RemakeFs_Begin();
     OPEN_DISPS(this->state.gfxCtx);
     Gfx_SetupDL_39Opa(this->state.gfxCtx);
     gDPPipeSync(POLY_OPA_DISP++);
@@ -4529,22 +4562,28 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
     FileChoose_Triforce(this, right - 14, 6, 4, a);
 
     // Glass panel with gold trim.
-    FileChoose_Fill(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 14, 18, 28, a * 242 / 255);
-    FileChoose_Border(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 190, 156, 80, a);
+    FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 14, 18, 28, a * 242 / 255);
+    FileChoose_RBorder(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 190, 156, 80, a);
     FileChoose_Border(this, FS_PANEL_X0 + 2, FS_PANEL_Y0 + 2, FS_PANEL_X1 - 2, FS_PANEL_Y1 - 2, 110, 92, 48,
                       a * 160 / 255);
     FileChoose_Fill(this, FS_PANEL_X0 + 3, FS_PANEL_Y0 + 3, FS_PANEL_X1 - 3, FS_PANEL_Y0 + 4, 255, 246, 220,
                     a * 60 / 255);
-    FileChoose_Triforce(this, 160, FS_PANEL_Y0 + 4, 5, a);
-    // Title sits between the emblem and the first card (glyph quad is about
-    // 12px at this scale); it used to run under the card and read clipped.
-    FileChoose_TextCentered(
-        this,
-        FileChoose_OptionsMode(this)  ? FileChoose_Str("Options", "Opsi")
-        : FileChoose_QuestMode(this)  ? FileChoose_Str("Choose a mode", "Pilih mode")
-        : FileChoose_NameMode(this)   ? FileChoose_Str("Enter a name", "Masukkan nama")
-                                      : FileChoose_TitleText(this),
-        160, FS_PANEL_Y0 + 16, 1.0f, 255, 248, 230, a);
+    if (!FileChoose_OptionsMode(this) && !FileChoose_QuestMode(this) && !FileChoose_NameMode(this)) {
+        // Logo header (HD vector text): Triforce, series, title, then the
+        // screen title small above the first card.
+        FileChoose_Triforce(this, 160, FS_PANEL_Y0 + 4, 4, a);
+        FileChoose_TextCentered(this, "THE LEGEND OF ZELDA", 160, FS_PANEL_Y0 + 22, 0.62f, 215, 222, 235, a);
+        FileChoose_TextCentered(this, "OCARINA OF TIME", 160, FS_PANEL_Y0 + 30, 1.25f, 255, 214, 130, a);
+        FileChoose_TextCentered(this, FileChoose_TitleText(this), 160, FS_PANEL_Y0 + 46, 0.8f, 255, 248, 230, a);
+    } else {
+        FileChoose_Triforce(this, 160, FS_PANEL_Y0 + 4, 4, a);
+        FileChoose_TextCentered(
+            this,
+            FileChoose_OptionsMode(this) ? FileChoose_Str("Options", "Opsi")
+            : FileChoose_QuestMode(this) ? FileChoose_Str("Choose a mode", "Pilih mode")
+                                         : FileChoose_Str("Enter a name", "Masukkan nama"),
+            160, FS_PANEL_Y0 + 22, 1.0f, 255, 248, 230, a);
+    }
 
     if (FileChoose_OptionsMode(this)) {
         FileChoose_DrawOptionsPanel(this, a);
