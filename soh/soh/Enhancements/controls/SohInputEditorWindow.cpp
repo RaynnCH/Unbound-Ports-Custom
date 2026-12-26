@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <ship/controller/controldeck/ControlDeck.h>
 #include <ship/utils/StringHelper.h>
 #include <fast/Fast3dWindow.h>
@@ -237,7 +238,10 @@ void SohInputEditorWindow::GetButtonColorsForDeviceType(Ship::PhysicalDeviceType
 void SohInputEditorWindow::DrawInputChip(const char* buttonName, ImVec4 color = CHIP_COLOR_N64_GREY) {
     ImGui::BeginDisabled();
     ImGui::PushStyleColor(ImGuiCol_Button, color);
-    ImGui::Button(buttonName, ImVec2(SCALE_IMGUI_SIZE(50.0f), 0));
+    // Wide enough for modern action names (Interact / Roll / Sprint...),
+    // never truncated; short N64 labels keep the old chip width.
+    const float chipW = std::max(SCALE_IMGUI_SIZE(50.0f), ImGui::CalcTextSize(buttonName).x + SCALE_IMGUI_SIZE(16.0f));
+    ImGui::Button(buttonName, ImVec2(chipW, 0));
     ImGui::PopStyleColor();
     ImGui::EndDisabled();
 }
@@ -475,7 +479,8 @@ void SohInputEditorWindow::DrawButtonLine(const char* buttonName, uint8_t port, 
     ImGui::NewLine();
     ImGui::SameLine(SCALE_IMGUI_SIZE(32.0f));
     DrawInputChip(buttonName, color);
-    ImGui::SameLine(SCALE_IMGUI_SIZE(86.0f));
+    const float chipW = std::max(SCALE_IMGUI_SIZE(50.0f), ImGui::CalcTextSize(buttonName).x + SCALE_IMGUI_SIZE(16.0f));
+    ImGui::SameLine(SCALE_IMGUI_SIZE(32.0f) + chipW + SCALE_IMGUI_SIZE(6.0f));
     for (auto id : mBitmaskToMappingIds[port][bitmask]) {
         DrawButtonLineEditMappingButton(port, bitmask, id);
     }
@@ -1713,19 +1718,25 @@ void SohInputEditorWindow::DrawLinkTab() {
             }
         }
         if (modern && ImGui::CollapsingHeader("Special Actions")) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
             ImGui::TextWrapped("Side Jump: Lock-On + sideways + Dodge/Jump. Backflip: Lock-On + back + Dodge/Jump. "
                                "Vertical Swing: forward + Attack. Thrust: Lock-On + forward + Attack. "
                                "Jump Attack: Lock-On + forward + Jump/Attack. Spin Attack: hold Attack. "
                                "Climb Jump: while climbing, direction + Jump.");
+            ImGui::PopTextWrapPos();
         }
         if (modern && ImGui::CollapsingHeader("Epona Controls")) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
             ImGui::TextWrapped("Mount/Dismount: Interact. Move: left stick. Accelerate: Interact while riding. "
                                "Jump obstacle: ride toward it. Attack: Attack. Lock-On: Lock-On.");
+            ImGui::PopTextWrapPos();
         }
         if (modern && ImGui::CollapsingHeader("Menu Controls")) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
             ImGui::TextWrapped("Pause: Pause tap. Map: Map tap. Journal: Map hold. Debug/Settings: Pause hold. "
                                "Confirm: OK. Back: Back. Switch Tabs: Quick-Switch / Shield buttons. "
                                "Equip/Assign: Attack. Sort/Detail: Jump. Zoom Map: Main Item / Jump.");
+            ImGui::PopTextWrapPos();
         }
 
         if (ImGui::CollapsingHeader(modern ? "Item Slots (D-Pad)" : "D-Pad", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
