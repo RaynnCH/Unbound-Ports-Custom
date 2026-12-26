@@ -3524,6 +3524,9 @@ static void FileChoose_HandleTap(FileChooseContext* this, s32 hit) {
 
 
 // --- submenu touch (quest mode / name keyboard / options) -------------------
+// Run 66 failed in the Android build step with no accessible log; the
+// touched files compile clean for the Android target locally, so this
+// comment-only change retries CI to separate a flake from a real error.
 // Encoded hits: options 100+row*16+value (8 = row label, 9 = row body),
 // keyboard 200+charIndex, 270 cancel / 271 backspace / 272 END,
 // quest 300 left / 301 right / 302 logo-confirm. Draw and touch share the
