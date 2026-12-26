@@ -37,8 +37,10 @@ int RemakeHud_IconsActive(void);
 int RemakeHud_Icon(int kind, int x, int y, int size, int alpha);
 int RemakeHud_Text(const char* text, int x, int y, int height, int alpha, int r, int g, int b);
 void RemakeHud_BeginFrame(void);
-int RemakeInputRouter_BackMask(void);
 #include "soh/Enhancements/controls/TouchHud.h"
+
+static bool FileChoose_RemakeMode(FileChooseContext* this);
+static bool FileChoose_Interactive(FileChooseContext* this);
 
 #define MIN_QUEST (ResourceMgr_GameHasOriginal() ? QUEST_NORMAL : QUEST_MASTER)
 // SOH [Unbound] mod quest i is quest QUEST_MOD + i
@@ -2446,7 +2448,8 @@ void FileChoose_ConfigModeDraw(GameState* thisx) {
 
     if (this->configMode != CM_NAME_ENTRY && this->configMode != CM_START_NAME_ENTRY &&
         this->configMode != CM_QUEST_MENU && this->configMode != CM_NAME_ENTRY_TO_QUEST_MENU &&
-        this->configMode != CM_SETTINGS_MENU && this->configMode != CM_NAME_ENTRY_TO_SETTINGS_MENU) {
+        this->configMode != CM_SETTINGS_MENU && this->configMode != CM_NAME_ENTRY_TO_SETTINGS_MENU &&
+        !FileChoose_RemakeMode(this)) {
         gDPPipeSync(POLY_OPA_DISP++);
         gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
         gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, this->windowColor[0], this->windowColor[1], this->windowColor[2],
@@ -2962,26 +2965,28 @@ void FileChoose_SelectModeDraw(GameState* thisx) {
     FileChoose_SetWindowVtx(&this->state);
     FileChoose_SetWindowContentVtx(&this->state);
 
-    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
-    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, this->windowColor[0], this->windowColor[1], this->windowColor[2],
-                    this->windowAlpha);
-    gDPSetEnvColor(POLY_OPA_DISP++, 0, 0, 0, 0);
+    if (!FileChoose_RemakeMode(this)) {
+        gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+        gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, this->windowColor[0], this->windowColor[1], this->windowColor[2],
+                        this->windowAlpha);
+        gDPSetEnvColor(POLY_OPA_DISP++, 0, 0, 0, 0);
 
-    Matrix_Translate(0.0f, 0.0f, -93.6f, MTXMODE_NEW);
-    Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
-    Matrix_RotateX(this->windowRot / 100.0f, MTXMODE_APPLY);
-    gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(this->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
+        Matrix_Translate(0.0f, 0.0f, -93.6f, MTXMODE_NEW);
+        Matrix_Scale(0.78f, 0.78f, 0.78f, MTXMODE_APPLY);
+        Matrix_RotateX(this->windowRot / 100.0f, MTXMODE_APPLY);
+        gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(this->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
-    gSPVertex(POLY_OPA_DISP++, &this->windowVtx[0], 32, 0);
-    gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow1DL);
+        gSPVertex(POLY_OPA_DISP++, &this->windowVtx[0], 32, 0);
+        gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow1DL);
 
-    gSPVertex(POLY_OPA_DISP++, &this->windowVtx[32], 32, 0);
-    gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow2DL);
+        gSPVertex(POLY_OPA_DISP++, &this->windowVtx[32], 32, 0);
+        gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow2DL);
 
-    gSPVertex(POLY_OPA_DISP++, &this->windowVtx[64], 16, 0);
-    gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow3DL);
+        gSPVertex(POLY_OPA_DISP++, &this->windowVtx[64], 16, 0);
+        gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow3DL);
 
-    FileChoose_DrawWindowContents(&this->state);
+        FileChoose_DrawWindowContents(&this->state);
+    }
     gDPPipeSync(POLY_OPA_DISP++);
     FileChoose_SetView(this, 0.0f, 0.0f, 64.0f);
 
@@ -3059,82 +3064,897 @@ void FileChoose_DrawRandoSaveVersionWarning(GameState* thisx) {
 }
 
 
-// Native touch on the load screen: tap a File/Copy/Erase/Options/Yes/Quit
-// row (down+up in the same band) or use the Back/OK chrome pills. Bands are
-// normalized screen fractions matching the drawn panel; the choice is fed
-// through the same BTN_A/BTN_B press the gamepad path uses.
-static void FileChoose_TouchUpdate(FileChooseContext* this) {
-    static float downX = -1.0f, downY = -1.0f;
+// ---- ReDemake load / file select -------------------------------------------
+// Glass-and-gold panel over the skybox: file cards (real save meta only),
+// Copy/Erase/Options pills, tap to select, double-tap to open, long-press a
+// file for its Copy/Erase menu. Draw and touch share one rect function; each
+// row's Y is anchored to the live buttonYOffsets the vanilla animations move,
+// scaled into the card layout, so a rect can never drift from what is drawn
+// (the old fixed bands put Yes/Quit under the Copy/Erase rows). Indonesian
+// follows Settings > General > Language, the same source as the Journal.
+
+#define FS_IK_BACK 11 // RemakeControlsOverlay IconKind IK_BACK (physical B, never LB)
+
+const char* FileSelect_SceneNameForEntrance(int entranceIndex);
+
+static bool FileChoose_Indonesian(void) {
+    return CVarGetInteger(CVAR_SETTING("Languages"), 0) == LANGUAGE_INDONESIAN_SETTING;
+}
+
+static const char* FileChoose_Str(const char* en, const char* id) {
+    return FileChoose_Indonesian() ? id : en;
+}
+
+// States that accept taps and the Back/OK chrome. Everything else (fade,
+// setup and animation modes) is display-only: chrome hidden, taps dropped.
+static bool FileChoose_Interactive(FileChooseContext* this) {
+    if (this->menuMode == FS_MENU_MODE_SELECT) {
+        return this->selectMode == SM_CONFIRM_FILE;
+    }
+    if (this->menuMode != FS_MENU_MODE_CONFIG) {
+        return false;
+    }
+    switch (this->configMode) {
+        case CM_MAIN_MENU:
+        case CM_SELECT_COPY_SOURCE:
+        case CM_SELECT_COPY_DEST:
+        case CM_COPY_CONFIRM:
+        case CM_ERASE_SELECT:
+        case CM_ERASE_CONFIRM:
+        // Sub-menus keep Back/OK chrome (A/B are their native verbs); taps
+        // simply hit nothing there until those screens get their own zones.
+        case CM_QUEST_MENU:
+        case CM_NAME_ENTRY:
+        case CM_OPTIONS_MENU:
+        case CM_BOSS_RUSH_MENU:
+        case CM_SETTINGS_MENU:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// Modes the remake panel owns. Name entry, quest, options, boss-rush and
+// settings menus keep their vanilla window.
+static bool FileChoose_RemakeMode(FileChooseContext* this) {
+    if (CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) == 0 && !TouchMenu_Enabled()) {
+        return false;
+    }
+    if (this->menuMode == FS_MENU_MODE_SELECT) {
+        return true;
+    }
+    if (this->menuMode != FS_MENU_MODE_CONFIG) {
+        return false;
+    }
+    switch (this->configMode) {
+        case CM_FADE_IN_START:
+        case CM_FADE_IN_END:
+        case CM_MAIN_MENU:
+        case CM_SETUP_COPY_SOURCE:
+        case CM_SELECT_COPY_SOURCE:
+        case CM_SETUP_COPY_DEST_1:
+        case CM_SETUP_COPY_DEST_2:
+        case CM_SELECT_COPY_DEST:
+        case CM_EXIT_TO_COPY_SOURCE_1:
+        case CM_EXIT_TO_COPY_SOURCE_2:
+        case CM_SETUP_COPY_CONFIRM_1:
+        case CM_SETUP_COPY_CONFIRM_2:
+        case CM_COPY_CONFIRM:
+        case CM_RETURN_TO_COPY_DEST:
+        case CM_COPY_ANIM_1:
+        case CM_COPY_ANIM_2:
+        case CM_COPY_ANIM_3:
+        case CM_COPY_ANIM_4:
+        case CM_COPY_ANIM_5:
+        case CM_COPY_RETURN_MAIN:
+        case CM_SETUP_ERASE_SELECT:
+        case CM_ERASE_SELECT:
+        case CM_SETUP_ERASE_CONFIRM_1:
+        case CM_SETUP_ERASE_CONFIRM_2:
+        case CM_ERASE_CONFIRM:
+        case CM_EXIT_TO_ERASE_SELECT_1:
+        case CM_EXIT_TO_ERASE_SELECT_2:
+        case CM_ERASE_ANIM_1:
+        case CM_ERASE_ANIM_2:
+        case CM_ERASE_ANIM_3:
+        case CM_EXIT_ERASE_TO_MAIN:
+            return true;
+        default:
+            return false;
+    }
+}
+
+enum {
+    FS_HIT_NONE = -1,
+    FS_HIT_FILE_0,
+    FS_HIT_FILE_1,
+    FS_HIT_FILE_2,
+    FS_HIT_COPY,
+    FS_HIT_ERASE,
+    FS_HIT_OPTIONS,
+    FS_HIT_YES,
+    FS_HIT_QUIT,
+    FS_HIT_MENU_COPY,
+    FS_HIT_MENU_ERASE,
+    FS_HIT_COUNT
+};
+
+#define FS_PANEL_X0 36
+#define FS_PANEL_X1 284
+#define FS_PANEL_Y0 20
+#define FS_PANEL_Y1 200
+#define FS_CARD_X0 48
+#define FS_CARD_X1 272
+#define FS_CARD_Y0 44
+#define FS_CARD_H 34
+#define FS_CARD_STEP 38
+#define FS_PILL_Y 160
+#define FS_PILL_H 22
+
+static s32 sFsMenuFile = -1; // long-press menu target, -1 closed
+
+// Live row motion, scaled into the card layout and clamped so animation
+// offsets (picker -48, select +32, copy-dest -64..+32) slide rows without
+// pushing them out of the panel.
+static s32 FileChoose_RowDy(FileChooseContext* this, s32 button) {
+    s32 dy = -(this->buttonYOffsets[button] * 35) / 100;
+    if (dy < -12) {
+        dy = -12;
+    } else if (dy > 18) {
+        dy = 18;
+    }
+    return dy;
+}
+
+static bool FileChoose_RemakeRect(FileChooseContext* this, s32 id, s32* x0, s32* y0, s32* x1, s32* y1) {
+    switch (id) {
+        case FS_HIT_FILE_0:
+        case FS_HIT_FILE_1:
+        case FS_HIT_FILE_2: {
+            s32 i = id - FS_HIT_FILE_0;
+            *x0 = FS_CARD_X0;
+            *x1 = FS_CARD_X1;
+            *y0 = FS_CARD_Y0 + i * FS_CARD_STEP + FileChoose_RowDy(this, i);
+            *y1 = *y0 + FS_CARD_H;
+            return true;
+        }
+        case FS_HIT_COPY:
+            *x0 = 48;
+            *x1 = 116;
+            *y0 = FS_PILL_Y + FileChoose_RowDy(this, FS_BTN_MAIN_COPY);
+            *y1 = *y0 + FS_PILL_H;
+            return true;
+        case FS_HIT_ERASE:
+            *x0 = 124;
+            *x1 = 192;
+            *y0 = FS_PILL_Y + FileChoose_RowDy(this, FS_BTN_MAIN_ERASE);
+            *y1 = *y0 + FS_PILL_H;
+            return true;
+        case FS_HIT_OPTIONS:
+            *x0 = 200;
+            *x1 = 272;
+            *y0 = FS_PILL_Y + FileChoose_RowDy(this, FS_BTN_MAIN_OPTIONS);
+            *y1 = *y0 + FS_PILL_H;
+            return true;
+        case FS_HIT_YES:
+            // Yes/Quit live on the confirm rows (buttonYOffsets[3]/[4] at -24
+            // in confirm states), not on the main Copy/Erase rows.
+            *x0 = 48;
+            *x1 = 152;
+            *y0 = FS_PILL_Y + FileChoose_RowDy(this, FS_BTN_SELECT_YES);
+            *y1 = *y0 + FS_PILL_H;
+            return true;
+        case FS_HIT_QUIT:
+            *x0 = 160;
+            *x1 = 272;
+            *y0 = FS_PILL_Y + FileChoose_RowDy(this, FS_BTN_SELECT_QUIT);
+            *y1 = *y0 + FS_PILL_H;
+            return true;
+        case FS_HIT_MENU_COPY:
+        case FS_HIT_MENU_ERASE: {
+            s32 cx0, cy0, cx1, cy1;
+            if (sFsMenuFile < 0 ||
+                !FileChoose_RemakeRect(this, FS_HIT_FILE_0 + sFsMenuFile, &cx0, &cy0, &cx1, &cy1)) {
+                return false;
+            }
+            *y0 = (sFsMenuFile < 2) ? cy1 + 2 : cy0 - FS_PILL_H - 2;
+            *y1 = *y0 + FS_PILL_H;
+            *x0 = (id == FS_HIT_MENU_COPY) ? 152 : 214;
+            *x1 = *x0 + 58;
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+static s32 FileChoose_RemakeAlpha(FileChooseContext* this, s32 id) {
+    s32 a;
+    switch (id) {
+        case FS_HIT_FILE_0:
+        case FS_HIT_FILE_1:
+        case FS_HIT_FILE_2:
+            a = this->fileButtonAlpha[id - FS_HIT_FILE_0];
+            break;
+        case FS_HIT_COPY:
+            a = this->actionButtonAlpha[FS_BTN_ACTION_COPY];
+            break;
+        case FS_HIT_ERASE:
+            a = this->actionButtonAlpha[FS_BTN_ACTION_ERASE];
+            break;
+        case FS_HIT_OPTIONS:
+            a = this->optionButtonAlpha;
+            break;
+        case FS_HIT_YES:
+            a = this->confirmButtonAlpha[FS_BTN_CONFIRM_YES];
+            break;
+        case FS_HIT_QUIT:
+            a = this->confirmButtonAlpha[FS_BTN_CONFIRM_QUIT];
+            break;
+        case FS_HIT_MENU_COPY:
+        case FS_HIT_MENU_ERASE:
+            return sFsMenuFile >= 0 ? 255 : 0;
+        default:
+            return 0;
+    }
+    if (a < 0) {
+        a = 0;
+    } else if (a > 200) {
+        a = 200;
+    }
+    return a * 255 / 200;
+}
+
+// Which hit id the cursor currently rests on, for the gold highlight. Select
+// confirm reads confirmButtonIndex; copy/erase confirm reads buttonIndex.
+static s32 FileChoose_SelectedHit(FileChooseContext* this) {
+    if (this->menuMode == FS_MENU_MODE_SELECT) {
+        return this->confirmButtonIndex == FS_BTN_CONFIRM_YES ? FS_HIT_YES : FS_HIT_QUIT;
+    }
+    switch (this->configMode) {
+        case CM_MAIN_MENU:
+            return this->buttonIndex <= FS_BTN_MAIN_FILE_3
+                       ? FS_HIT_FILE_0 + this->buttonIndex
+                       : (this->buttonIndex == FS_BTN_MAIN_COPY
+                              ? FS_HIT_COPY
+                              : (this->buttonIndex == FS_BTN_MAIN_ERASE ? FS_HIT_ERASE : FS_HIT_OPTIONS));
+        case CM_SELECT_COPY_SOURCE:
+        case CM_SELECT_COPY_DEST:
+        case CM_ERASE_SELECT:
+            return this->buttonIndex <= FS_BTN_COPY_FILE_3 ? FS_HIT_FILE_0 + this->buttonIndex : FS_HIT_QUIT;
+        case CM_COPY_CONFIRM:
+        case CM_ERASE_CONFIRM:
+            return this->buttonIndex == FS_BTN_CONFIRM_YES ? FS_HIT_YES : FS_HIT_QUIT;
+        default:
+            return FS_HIT_NONE;
+    }
+}
+
+// --- touch -------------------------------------------------------------------
+
+static s32 sFsFrame = 0;
+static s32 sFsDownHit = FS_HIT_NONE;
+static f32 sFsDownX = 0.0f;
+static f32 sFsDownY = 0.0f;
+static f32 sFsMaxDev = 0.0f;
+static s32 sFsDownFrame = 0;
+static bool sFsDownHeld = false;
+static bool sFsMenuByHold = false; // the up ending this hold must not tap through
+static s32 sFsLastTapFile = -1;
+static s32 sFsLastTapFrame = -1000;
+static s32 sFsPendingConfirm = 0; // frames until the queued A fires
+static s32 sFsPreselect = -1;     // long-press Copy/Erase source file
+static s32 sFsPreselectFrames = 0;
+
+#define FS_TAP_SLOP 14.0f
+#define FS_DOUBLE_TAP_FRAMES 14
+#define FS_LONG_PRESS_FRAMES 10
+
+static void FileChoose_CursorSfx(void) {
+    Audio_PlaySfxGeneral(NA_SE_SY_FSEL_CURSOR, &gSfxDefaultPos, 4, &gSfxDefaultFreqAndVolScale,
+                         &gSfxDefaultFreqAndVolScale, &gSfxDefaultReverb);
+}
+
+// Queue the activation A for the next frame and strip any A/Start already
+// pressed this frame: selection and its warning label must recompute for one
+// frame first, so tap+A in the same frame can never skip the warning (the
+// main menu only refreshes warningLabel on frames without A).
+static void FileChoose_ArmPendingConfirm(FileChooseContext* this) {
     Input* input = &this->state.input[0];
-    const bool interactive =
-        (this->menuMode == FS_MENU_MODE_CONFIG &&
-         (this->configMode == CM_MAIN_MENU || this->configMode == CM_SELECT_COPY_SOURCE ||
-          this->configMode == CM_SELECT_COPY_DEST || this->configMode == CM_COPY_CONFIRM ||
-          this->configMode == CM_ERASE_SELECT || this->configMode == CM_ERASE_CONFIRM)) ||
-        (this->menuMode == FS_MENU_MODE_SELECT && this->selectMode == SM_CONFIRM_FILE);
-    if (!TouchMenu_Enabled() || !interactive) {
+    input->press.button &= ~(BTN_A | BTN_START);
+    sFsPendingConfirm = 1;
+    sFsLastTapFile = -1;
+}
+
+static s32 FileChoose_HitTest(FileChooseContext* this, f32 x, f32 y) {
+    // Menu pills first: they overlap the card below/above their file.
+    static const s32 order[] = { FS_HIT_MENU_COPY, FS_HIT_MENU_ERASE, FS_HIT_FILE_0, FS_HIT_FILE_1,
+                                 FS_HIT_FILE_2,    FS_HIT_COPY,       FS_HIT_ERASE,  FS_HIT_OPTIONS,
+                                 FS_HIT_YES,       FS_HIT_QUIT };
+    s32 i;
+    for (i = 0; i < (s32)ARRAY_COUNT(order); i++) {
+        s32 id = order[i];
+        s32 x0, y0, x1, y1;
+        bool relevant;
+        if (id == FS_HIT_MENU_COPY || id == FS_HIT_MENU_ERASE) {
+            relevant = sFsMenuFile >= 0;
+        } else if (id >= FS_HIT_FILE_0 && id <= FS_HIT_FILE_2) {
+            relevant = true;
+        } else if (id == FS_HIT_COPY || id == FS_HIT_ERASE || id == FS_HIT_OPTIONS) {
+            relevant = this->menuMode == FS_MENU_MODE_CONFIG && this->configMode == CM_MAIN_MENU;
+        } else if (id == FS_HIT_YES) {
+            relevant = (this->menuMode == FS_MENU_MODE_SELECT && this->selectMode == SM_CONFIRM_FILE) ||
+                       (this->menuMode == FS_MENU_MODE_CONFIG &&
+                        (this->configMode == CM_COPY_CONFIRM || this->configMode == CM_ERASE_CONFIRM));
+        } else { // quit: pickers and confirms
+            relevant = (this->menuMode == FS_MENU_MODE_SELECT && this->selectMode == SM_CONFIRM_FILE) ||
+                       (this->menuMode == FS_MENU_MODE_CONFIG &&
+                        (this->configMode == CM_SELECT_COPY_SOURCE || this->configMode == CM_SELECT_COPY_DEST ||
+                         this->configMode == CM_COPY_CONFIRM || this->configMode == CM_ERASE_SELECT ||
+                         this->configMode == CM_ERASE_CONFIRM));
+        }
+        if (!relevant || FileChoose_RemakeAlpha(this, id) <= 2) {
+            continue;
+        }
+        if (FileChoose_RemakeRect(this, id, &x0, &y0, &x1, &y1) && x >= x0 && x < x1 && y >= y0 && y < y1) {
+            return id;
+        }
+    }
+    return FS_HIT_NONE;
+}
+
+static void FileChoose_TapFile(FileChooseContext* this, s32 file) {
+    if (this->buttonIndex == file && sFsLastTapFile == file &&
+        sFsFrame - sFsLastTapFrame <= FS_DOUBLE_TAP_FRAMES) {
+        FileChoose_ArmPendingConfirm(this); // double-tap: open / choose
+        return;
+    }
+    if (this->buttonIndex != file) {
+        FileChoose_CursorSfx();
+    }
+    this->buttonIndex = file;
+    sFsLastTapFile = file;
+    sFsLastTapFrame = sFsFrame;
+}
+
+static void FileChoose_HandleTap(FileChooseContext* this, s32 hit) {
+    if (sFsMenuFile >= 0) {
+        if (hit == FS_HIT_MENU_COPY || hit == FS_HIT_MENU_ERASE) {
+            // Enter the vanilla Copy/Erase flow with this file preselected
+            // as the source; the warning check still runs via pending A.
+            sFsPreselect = sFsMenuFile;
+            sFsPreselectFrames = 120;
+            this->buttonIndex = hit == FS_HIT_MENU_COPY ? FS_BTN_MAIN_COPY : FS_BTN_MAIN_ERASE;
+            sFsMenuFile = -1;
+            FileChoose_ArmPendingConfirm(this);
+        } else {
+            sFsMenuFile = -1; // tap elsewhere dismisses
+        }
+        return;
+    }
+    if (hit >= FS_HIT_FILE_0 && hit <= FS_HIT_FILE_2) {
+        if (this->menuMode == FS_MENU_MODE_CONFIG) {
+            FileChoose_TapFile(this, hit - FS_HIT_FILE_0);
+        }
+        return;
+    }
+    switch (hit) {
+        case FS_HIT_COPY:
+            this->buttonIndex = FS_BTN_MAIN_COPY;
+            FileChoose_ArmPendingConfirm(this);
+            break;
+        case FS_HIT_ERASE:
+            this->buttonIndex = FS_BTN_MAIN_ERASE;
+            FileChoose_ArmPendingConfirm(this);
+            break;
+        case FS_HIT_OPTIONS:
+            this->buttonIndex = FS_BTN_MAIN_OPTIONS;
+            FileChoose_ArmPendingConfirm(this);
+            break;
+        case FS_HIT_YES:
+        case FS_HIT_QUIT: {
+            s32 choice = hit == FS_HIT_YES ? FS_BTN_CONFIRM_YES : FS_BTN_CONFIRM_QUIT;
+            if (this->menuMode == FS_MENU_MODE_SELECT) {
+                // buttonIndex is the file being opened here; never touch it.
+                this->confirmButtonIndex = choice;
+            } else if (this->configMode == CM_COPY_CONFIRM || this->configMode == CM_ERASE_CONFIRM) {
+                this->buttonIndex = choice;
+            } else { // picker Quit
+                this->buttonIndex = FS_BTN_COPY_QUIT;
+            }
+            FileChoose_ArmPendingConfirm(this);
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+static void FileChoose_TouchUpdate(FileChooseContext* this) {
+    Input* input = &this->state.input[0];
+    sFsFrame++;
+    if (!TouchMenu_Enabled() || !FileChoose_Interactive(this)) {
         TouchMenu_ClearPointers();
         while (TouchMenu_PollAction() != 0) {
         }
-        downX = downY = -1.0f;
+        sFsDownHeld = false;
+        sFsDownHit = FS_HIT_NONE;
+        sFsMenuFile = -1;
+        sFsPendingConfirm = 0;
+        sFsLastTapFile = -1;
         return;
     }
-    int action;
-    while ((action = TouchMenu_PollAction()) != 0) {
-        input->press.button |= (action == TOUCH_MENU_ACTION_OK) ? BTN_A : BTN_B;
-        input->cur.button |= (action == TOUCH_MENU_ACTION_OK) ? BTN_A : BTN_B;
-    }
-    float nx, ny;
-    int phase, pointerId;
-    while (TouchMenu_PollPointer(&nx, &ny, &phase, &pointerId)) {
-        if (phase == 0) { // down
-            downX = nx;
-            downY = ny;
-        } else if (phase == 2 && downX >= 0.0f) { // up
-            const float x = nx, y = ny;
-            downX = downY = -1.0f;
-            if (x < 0.24f || x > 0.74f) {
-                continue;
-            }
-            // Row bands: File1/2/3, Copy/Yes, Erase/Quit, Options/Quit.
-            static const float kBands[6][2] = { { 0.295f, 0.375f }, { 0.375f, 0.445f }, { 0.445f, 0.52f },
-                                                { 0.53f, 0.615f },  { 0.615f, 0.69f },  { 0.705f, 0.80f } };
-            int row = -1;
-            for (int i = 0; i < 6; i++) {
-                if (y >= kBands[i][0] && y < kBands[i][1]) {
-                    row = i;
-                    break;
-                }
-            }
-            if (row < 0) {
-                continue;
-            }
-            if (this->menuMode == FS_MENU_MODE_SELECT || this->configMode == CM_COPY_CONFIRM ||
-                this->configMode == CM_ERASE_CONFIRM) {
-                // Yes/No confirm rows sit in the Copy/Erase bands.
-                if (row == 3 || row == 4) {
-                    // Select-confirm reads confirmButtonIndex; copy/erase
-                    // confirm reads buttonIndex. Set both.
-                    this->confirmButtonIndex = row - 3;
-                    this->buttonIndex = row - 3;
-                    input->press.button |= BTN_A;
-                    input->cur.button |= BTN_A;
-                }
-            } else if (this->configMode == CM_MAIN_MENU) {
-                this->buttonIndex = row;
-                input->press.button |= BTN_A;
-                input->cur.button |= BTN_A;
-            } else {
-                // Copy/Erase file pickers: three files plus Quit (Options band).
-                if (row <= 2 || row == 5) {
-                    this->buttonIndex = (row == 5) ? 3 : row;
-                    input->press.button |= BTN_A;
-                    input->cur.button |= BTN_A;
-                }
-            }
-        } else if (phase == 3) { // cancel
-            downX = downY = -1.0f;
+    // Long-press preselect lands when the picker becomes interactive (setup
+    // modes set buttonIndex to Quit on arrival; override before update).
+    if (sFsPreselect >= 0) {
+        if (this->configMode == CM_SELECT_COPY_SOURCE || this->configMode == CM_ERASE_SELECT) {
+            this->buttonIndex = sFsPreselect;
+            sFsPreselect = -1;
+        } else if (--sFsPreselectFrames <= 0 ||
+                   (this->configMode != CM_MAIN_MENU && this->configMode != CM_SELECT_COPY_SOURCE &&
+                    this->configMode != CM_ERASE_SELECT)) {
+            sFsPreselect = -1;
         }
+    }
+    // Fire the queued confirm first, alone: a tap arriving the same frame
+    // must not move the selection under the A that is about to act on it.
+    if (sFsPendingConfirm > 0) {
+        sFsPendingConfirm = 0;
+        input->press.button |= BTN_A;
+        input->cur.button |= BTN_A;
+        TouchMenu_ClearPointers();
+        while (TouchMenu_PollAction() != 0) {
+        }
+        sFsDownHeld = false;
+        sFsDownHit = FS_HIT_NONE;
+        return;
+    }
+    // Long-press: the finger may send no further events while held, so the
+    // hold is timed here per frame.
+    if (sFsDownHeld && sFsMenuFile < 0 && this->menuMode == FS_MENU_MODE_CONFIG &&
+        this->configMode == CM_MAIN_MENU && sFsDownHit >= FS_HIT_FILE_0 && sFsDownHit <= FS_HIT_FILE_2 &&
+        sFsMaxDev <= FS_TAP_SLOP && sFsFrame - sFsDownFrame >= FS_LONG_PRESS_FRAMES &&
+        Save_GetSaveMetaInfo(sFsDownHit - FS_HIT_FILE_0)->valid) {
+        sFsMenuFile = sFsDownHit - FS_HIT_FILE_0;
+        sFsMenuByHold = true;
+        this->buttonIndex = sFsMenuFile;
+        sFsLastTapFile = -1;
+        FileChoose_CursorSfx();
+    }
+    // Back/OK chrome pills (and Android Back, queued as BACK).
+    {
+        int action;
+        while ((action = TouchMenu_PollAction()) != 0) {
+            if (sFsMenuFile >= 0) {
+                sFsMenuFile = -1; // chrome dismisses the menu, nothing else
+                continue;
+            }
+            input->press.button |= (action == TOUCH_MENU_ACTION_OK) ? BTN_A : BTN_B;
+            input->cur.button |= (action == TOUCH_MENU_ACTION_OK) ? BTN_A : BTN_B;
+        }
+    }
+    {
+        s32 leftEdge = OTRGetRectDimensionFromLeftEdge(0);
+        s32 rightEdge = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+        float nx, ny;
+        int phase, pointerId;
+        while (TouchMenu_PollPointer(&nx, &ny, &phase, &pointerId)) {
+            f32 x = leftEdge + nx * (rightEdge - leftEdge);
+            f32 y = ny * SCREEN_HEIGHT;
+            if (phase == 0) { // down
+                sFsDownHeld = true;
+                sFsMenuByHold = false;
+                sFsDownX = x;
+                sFsDownY = y;
+                sFsMaxDev = 0.0f;
+                sFsDownFrame = sFsFrame;
+                sFsDownHit = FileChoose_HitTest(this, x, y);
+            } else if (phase == 1 && sFsDownHeld) { // move
+                f32 devX = x - sFsDownX;
+                f32 devY = y - sFsDownY;
+                if (devX < 0) {
+                    devX = -devX;
+                }
+                if (devY < 0) {
+                    devY = -devY;
+                }
+                if (devX > sFsMaxDev) {
+                    sFsMaxDev = devX;
+                }
+                if (devY > sFsMaxDev) {
+                    sFsMaxDev = devY;
+                }
+            } else if (phase == 2 && sFsDownHeld) { // up
+                s32 upHit = FileChoose_HitTest(this, x, y);
+                bool byHold = sFsMenuByHold;
+                sFsDownHeld = false;
+                sFsMenuByHold = false;
+                if (!byHold && sFsMaxDev <= FS_TAP_SLOP && upHit != FS_HIT_NONE && upHit == sFsDownHit) {
+                    FileChoose_HandleTap(this, upHit);
+                } else if (!byHold && sFsMenuFile >= 0 && upHit == FS_HIT_NONE && sFsDownHit == FS_HIT_NONE) {
+                    sFsMenuFile = -1;
+                }
+                sFsDownHit = FS_HIT_NONE;
+            } else if (phase == 3) { // cancel
+                sFsDownHeld = false;
+                sFsMenuByHold = false;
+                sFsDownHit = FS_HIT_NONE;
+            }
+        }
+    }
+}
+
+// --- draw --------------------------------------------------------------------
+
+static void FileChoose_Fill(FileChooseContext* this, s32 x0, s32 y0, s32 x1, s32 y1, s32 r, s32 g, s32 b, s32 a) {
+    if (a <= 2 || x1 <= x0 || y1 <= y0) {
+        return;
+    }
+    OPEN_DISPS(this->state.gfxCtx);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, r, g, b, a > 255 ? 255 : a);
+    gDPFillWideRectangle(POLY_OPA_DISP++, x0, y0, x1, y1);
+    CLOSE_DISPS(this->state.gfxCtx);
+}
+
+static void FileChoose_Border(FileChooseContext* this, s32 x0, s32 y0, s32 x1, s32 y1, s32 r, s32 g, s32 b, s32 a) {
+    FileChoose_Fill(this, x0, y0, x1, y0 + 1, r, g, b, a);
+    FileChoose_Fill(this, x0, y1 - 1, x1, y1, r, g, b, a);
+    FileChoose_Fill(this, x0, y0, x0 + 1, y1, r, g, b, a);
+    FileChoose_Fill(this, x1 - 1, y0, x1, y1, r, g, b, a);
+}
+
+static void FileChoose_Triforce(FileChooseContext* this, s32 cx, s32 top, s32 size, s32 a) {
+    s32 row;
+    for (row = 0; row < size; row++) {
+        s32 half = row / 2 + 1;
+        FileChoose_Fill(this, cx - half, top + row, cx + half, top + row + 1, 236, 200, 116, a);
+        FileChoose_Fill(this, cx - size - half, top + size + row, cx - size + half, top + size + row + 1, 236, 200,
+                        116, a);
+        FileChoose_Fill(this, cx + size - half, top + size + row, cx + size + half, top + size + row + 1, 236, 200,
+                        116, a);
+    }
+}
+
+static s32 FileChoose_TextWidth(const char* text, f32 scale) {
+    return (s32)(FileChoose_GetTextLineWidth(text) * scale);
+}
+
+static void FileChoose_Text(FileChooseContext* this, const char* text, s32 x, s32 y, f32 scale, s32 r, s32 g, s32 b,
+                            s32 a) {
+    if (a <= 2) {
+        return;
+    }
+    Interface_DrawTextLine(this->state.gfxCtx, (char*)text, x, y, r, g, b, a > 255 ? 255 : a, scale, true);
+}
+
+static void FileChoose_TextCentered(FileChooseContext* this, const char* text, s32 cx, s32 y, f32 scale, s32 r,
+                                    s32 g, s32 b, s32 a) {
+    FileChoose_Text(this, text, cx - FileChoose_TextWidth(text, scale) / 2, y, scale, r, g, b, a);
+}
+
+// Player name from the save meta, decoded with the same charsets the debug
+// editor uses; Japanese kana have no Latin glyph here and read as '?'.
+static void FileChoose_DecodeName(const SaveFileMetaInfo* meta, char* out, s32 outSize) {
+    s32 n = 0;
+    s32 i;
+    for (i = 0; i < 8 && n < outSize - 1; i++) {
+        u8 code = meta->playerName[i];
+        char c = '?';
+        if (meta->filenameLanguage == NAME_LANGUAGE_PAL) {
+            if (code < 10) {
+                c = '0' + code;
+            } else if (code < 36) {
+                c = 'A' + code - 10;
+            } else if (code < 62) {
+                c = 'a' + code - 36;
+            } else if (code == 62) {
+                c = ' ';
+            } else if (code == 63) {
+                c = '_';
+            } else if (code == 64) {
+                c = '.';
+            }
+        } else {
+            if (code < 10) {
+                c = '0' + code;
+            } else if (code >= 171 && code < 197) {
+                c = 'A' + code - 171;
+            } else if (code >= 197 && code < 223) {
+                c = 'a' + code - 197;
+            } else if (code == 223) {
+                c = ' ';
+            } else if (code == 228) {
+                c = '-';
+            } else if (code == 234) {
+                c = '.';
+            }
+        }
+        out[n++] = c;
+    }
+    while (n > 0 && out[n - 1] == ' ') {
+        n--;
+    }
+    out[n] = '\0';
+}
+
+static const char* FileChoose_TitleText(FileChooseContext* this) {
+    if (this->menuMode == FS_MENU_MODE_SELECT) {
+        return FileChoose_Str("Open this file?", "Buka berkas ini?");
+    }
+    switch (this->configMode) {
+        case CM_SETUP_COPY_SOURCE:
+        case CM_SELECT_COPY_SOURCE:
+        case CM_EXIT_TO_COPY_SOURCE_1:
+        case CM_EXIT_TO_COPY_SOURCE_2:
+            return FileChoose_Str("Copy which file?", "Salin berkas mana?");
+        case CM_SETUP_COPY_DEST_1:
+        case CM_SETUP_COPY_DEST_2:
+        case CM_SELECT_COPY_DEST:
+        case CM_RETURN_TO_COPY_DEST:
+            return FileChoose_Str("Copy to which file?", "Salin ke berkas mana?");
+        case CM_SETUP_COPY_CONFIRM_1:
+        case CM_SETUP_COPY_CONFIRM_2:
+        case CM_COPY_CONFIRM:
+        case CM_SETUP_ERASE_CONFIRM_1:
+        case CM_SETUP_ERASE_CONFIRM_2:
+        case CM_ERASE_CONFIRM:
+            return FileChoose_Str("Are you sure?", "Kamu yakin?");
+        case CM_COPY_ANIM_1:
+        case CM_COPY_ANIM_2:
+        case CM_COPY_ANIM_3:
+        case CM_COPY_ANIM_4:
+        case CM_COPY_ANIM_5:
+            return FileChoose_Str("File copied.", "Berkas disalin.");
+        case CM_SETUP_ERASE_SELECT:
+        case CM_ERASE_SELECT:
+        case CM_EXIT_TO_ERASE_SELECT_1:
+        case CM_EXIT_TO_ERASE_SELECT_2:
+            return FileChoose_Str("Erase which file?", "Hapus berkas mana?");
+        case CM_ERASE_ANIM_1:
+        case CM_ERASE_ANIM_2:
+        case CM_ERASE_ANIM_3:
+            return FileChoose_Str("File erased.", "Berkas dihapus.");
+        default:
+            break;
+    }
+    switch (this->titleLabel) {
+        case FS_TITLE_OPEN_FILE:
+            return FileChoose_Str("Open this file?", "Buka berkas ini?");
+        case FS_TITLE_COPY_FROM:
+            return FileChoose_Str("Copy which file?", "Salin berkas mana?");
+        case FS_TITLE_COPY_TO:
+            return FileChoose_Str("Copy to which file?", "Salin ke berkas mana?");
+        case FS_TITLE_COPY_CONFIRM:
+        case FS_TITLE_ERASE_CONFIRM:
+            return FileChoose_Str("Are you sure?", "Kamu yakin?");
+        case FS_TITLE_COPY_COMPLETE:
+            return FileChoose_Str("File copied.", "Berkas disalin.");
+        case FS_TITLE_ERASE_FILE:
+            return FileChoose_Str("Erase which file?", "Hapus berkas mana?");
+        case FS_TITLE_ERASE_COMPLETE:
+            return FileChoose_Str("File erased.", "Berkas dihapus.");
+        default:
+            return FileChoose_Str("Select a file", "Pilih berkas");
+    }
+}
+
+static const char* FileChoose_WarningText(FileChooseContext* this) {
+    switch (this->warningLabel) {
+        case FS_WARNING_NO_FILE_COPY:
+            return FileChoose_Str("No file to copy.", "Tidak ada berkas untuk disalin.");
+        case FS_WARNING_NO_FILE_ERASE:
+            return FileChoose_Str("No file to erase.", "Tidak ada berkas untuk dihapus.");
+        case FS_WARNING_NO_EMPTY_FILES:
+            return FileChoose_Str("There is no empty file.", "Tidak ada berkas kosong.");
+        case FS_WARNING_FILE_EMPTY:
+            return FileChoose_Str("This is an empty file.", "Ini berkas kosong.");
+        case FS_WARNING_FILE_IN_USE:
+            return FileChoose_Str("This file is in use.", "Berkas ini sedang dipakai.");
+        default:
+            return NULL;
+    }
+}
+
+static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedHit) {
+    s32 x0, y0, x1, y1;
+    s32 a = FileChoose_RemakeAlpha(this, FS_HIT_FILE_0 + file);
+    const SaveFileMetaInfo* meta;
+    bool selected;
+    char line[96];
+    if (a <= 2 || !FileChoose_RemakeRect(this, FS_HIT_FILE_0 + file, &x0, &y0, &x1, &y1)) {
+        return;
+    }
+    meta = Save_GetSaveMetaInfo(file);
+    selected = selectedHit == FS_HIT_FILE_0 + file;
+    if (selected) {
+        // Gold-ring selection, pulsing with the vanilla cursor alpha.
+        s32 ring = 120 + this->highlightColor[3] * 135 / 200;
+        FileChoose_Fill(this, x0 - 2, y0 - 2, x1 + 2, y1 + 2, 236, 200, 116, a * ring / 255);
+    }
+    FileChoose_Fill(this, x0, y0, x1, y1, selected ? 46 : 22, selected ? 40 : 26, selected ? 30 : 36,
+                    a * 215 / 255);
+    FileChoose_Border(this, x0, y0, x1, y1, 150, 124, 64, a);
+    FileChoose_Fill(this, x0 + 1, y0 + 1, x1 - 1, y0 + 2, 255, 246, 220, a * 70 / 255); // glass sheen
+
+    snprintf(line, sizeof(line), "%s %d", FileChoose_Str("File", "Berkas"), file + 1);
+    FileChoose_Text(this, line, x0 + 8, y0 + 3, 0.8f, 236, 200, 116, a);
+    if (!meta->valid) {
+        FileChoose_Text(this, FileChoose_Str("Empty slot - double-tap to create", "Slot kosong - ketuk 2x untuk buat"),
+                        x0 + 52, y0 + 4, 0.7f, 170, 175, 185, a);
+        return;
+    }
+    {
+        char name[16];
+        const char* quest = NULL;
+        FileChoose_DecodeName(meta, name, sizeof(name));
+        FileChoose_Text(this, name[0] != '\0' ? name : "Link", x0 + 52, y0 + 3, 0.85f, 245, 238, 220, a);
+        switch (meta->quest) {
+            case QUEST_RANDOMIZER:
+                quest = "RAND";
+                break;
+            case QUEST_SPEEDRUN:
+            case QUEST_SPEEDRUN_MASTER:
+                quest = "RUN";
+                break;
+            case QUEST_MASTER:
+                quest = "MQ";
+                break;
+            case QUEST_NORMAL:
+                quest = ModQuests_GetFileLabel(meta->modQuest);
+                break;
+            default:
+                break;
+        }
+        if (quest != NULL && quest[0] != '\0') {
+            FileChoose_Text(this, quest, x1 - 8 - FileChoose_TextWidth(quest, 0.7f), y0 + 4, 0.7f, 236, 200, 116, a);
+        }
+        if (!FileChoose_IsSaveCompatible(meta)) {
+            FileChoose_Text(this, FileChoose_Str("Incompatible", "Tidak kompatibel"), x0 + 8, y0 + 15, 0.7f, 240, 120,
+                            110, a);
+            return;
+        }
+    }
+    // Hearts: capacity outlines, current health filled (real meta values).
+    {
+        s32 capacity = meta->healthCapacity / FULL_HEART_HEALTH;
+        s32 full = meta->health / FULL_HEART_HEALTH;
+        bool half = (meta->health % FULL_HEART_HEALTH) >= FULL_HEART_HEALTH / 2;
+        s32 i;
+        if (capacity > 20) {
+            capacity = 20;
+        }
+        for (i = 0; i < capacity; i++) {
+            s32 hx = x0 + 8 + i * 7;
+            s32 hy = y0 + 16;
+            FileChoose_Border(this, hx, hy, hx + 6, hy + 6, meta->defense != 0 ? 140 : 190,
+                              meta->defense != 0 ? 220 : 90, meta->defense != 0 ? 255 : 90, a);
+            if (i < full) {
+                FileChoose_Fill(this, hx + 1, hy + 1, hx + 5, hy + 5, 230, 60, 70, a);
+            } else if (i == full && half) {
+                FileChoose_Fill(this, hx + 1, hy + 1, hx + 3, hy + 5, 230, 60, 70, a);
+            }
+        }
+        snprintf(line, sizeof(line), "%s %d   %s %d   %s %d", FileChoose_Str("Deaths", "Kematian"), meta->deaths,
+                 "Rupees", meta->rupees, FileChoose_Str("Tokens", "Token"), meta->gsTokens);
+        FileChoose_Text(this, line, x0 + 8 + capacity * 7 + 6, y0 + 15, 0.65f, 200, 205, 215, a);
+    }
+    // Location / age / clock only when the save really carries them.
+    if (meta->hasLocationInfo) {
+        const char* scene = FileSelect_SceneNameForEntrance(meta->entranceIndex);
+        s32 hour = (meta->dayTime * 24) / 0x10000;
+        s32 minute = ((meta->dayTime * 24 * 60) / 0x10000) % 60;
+        if (scene != NULL && scene[0] != '\0') {
+            snprintf(line, sizeof(line), "%.30s  |  %s  |  %02d:%02d", scene,
+                     meta->linkAge == 1 ? FileChoose_Str("Child", "Anak") : FileChoose_Str("Adult", "Dewasa"), hour,
+                     minute);
+            FileChoose_Text(this, line, x0 + 8, y0 + 24, 0.65f, 170, 190, 205, a);
+        }
+    }
+}
+
+static void FileChoose_DrawPill(FileChooseContext* this, s32 id, const char* label, s32 selectedHit) {
+    s32 x0, y0, x1, y1;
+    s32 a = FileChoose_RemakeAlpha(this, id);
+    bool selected = selectedHit == id;
+    if (a <= 2 || !FileChoose_RemakeRect(this, id, &x0, &y0, &x1, &y1)) {
+        return;
+    }
+    if (selected) {
+        s32 ring = 120 + this->highlightColor[3] * 135 / 200;
+        FileChoose_Fill(this, x0 - 2, y0 - 2, x1 + 2, y1 + 2, 236, 200, 116, a * ring / 255);
+        FileChoose_Fill(this, x0, y0, x1, y1, 204, 152, 64, a);
+        FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 5, 0.8f, 30, 24, 12, a);
+    } else {
+        FileChoose_Fill(this, x0, y0, x1, y1, 22, 26, 36, a * 215 / 255);
+        FileChoose_Border(this, x0, y0, x1, y1, 150, 124, 64, a);
+        FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 5, 0.8f, 245, 238, 220, a);
+    }
+}
+
+static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
+    s32 left = OTRGetRectDimensionFromLeftEdge(0);
+    s32 right = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
+    s32 overall = this->windowAlpha;
+    s32 a;
+    s32 selectedHit;
+    s32 i;
+    const char* warning;
+    if (overall < 0) {
+        overall = 0;
+    } else if (overall > 200) {
+        overall = 200;
+    }
+    a = overall * 255 / 200;
+    if (a <= 2) {
+        return;
+    }
+    OPEN_DISPS(this->state.gfxCtx);
+    Gfx_SetupDL_39Opa(this->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCycleType(POLY_OPA_DISP++, G_CYC_1CYCLE);
+    gDPSetRenderMode(POLY_OPA_DISP++, G_RM_CLD_SURF, G_RM_CLD_SURF2);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    CLOSE_DISPS(this->state.gfxCtx);
+
+    // Backdrop: the skybox softened under a dark gradient + vignette (no
+    // captured framebuffer exists on this screen to blur), gold frame and
+    // Triforce emblems like the tabbed pause.
+    for (i = 0; i < SCREEN_HEIGHT; i += 8) {
+        s32 t = i * 18 / SCREEN_HEIGHT;
+        FileChoose_Fill(this, left, i, right, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 150 / 255);
+    }
+    for (i = 0; i < 8; i++) {
+        s32 va = a * (8 - i) * 8 / 255;
+        FileChoose_Fill(this, left, i * 3, right, i * 3 + 3, 0, 0, 0, va);
+        FileChoose_Fill(this, left, SCREEN_HEIGHT - 3 - i * 3, right, SCREEN_HEIGHT - i * 3, 0, 0, 0, va);
+        FileChoose_Fill(this, left + i * 3, 0, left + i * 3 + 3, SCREEN_HEIGHT, 0, 0, 0, va);
+        FileChoose_Fill(this, right - 3 - i * 3, 0, right - i * 3, SCREEN_HEIGHT, 0, 0, 0, va);
+    }
+    FileChoose_Border(this, left + 2, 2, right - 2, SCREEN_HEIGHT - 2, 150, 124, 64, a);
+    FileChoose_Triforce(this, left + 14, 6, 4, a);
+    FileChoose_Triforce(this, right - 14, 6, 4, a);
+
+    // Glass panel with gold trim.
+    FileChoose_Fill(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 14, 18, 28, a * 205 / 255);
+    FileChoose_Border(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 190, 156, 80, a);
+    FileChoose_Border(this, FS_PANEL_X0 + 2, FS_PANEL_Y0 + 2, FS_PANEL_X1 - 2, FS_PANEL_Y1 - 2, 110, 92, 48,
+                      a * 160 / 255);
+    FileChoose_Fill(this, FS_PANEL_X0 + 3, FS_PANEL_Y0 + 3, FS_PANEL_X1 - 3, FS_PANEL_Y0 + 4, 255, 246, 220,
+                    a * 60 / 255);
+    FileChoose_Triforce(this, 160, FS_PANEL_Y0 + 5, 5, a);
+    FileChoose_TextCentered(this, FileChoose_TitleText(this), 160, FS_PANEL_Y0 + 18, 0.9f, 245, 238, 220, a);
+
+    selectedHit = FileChoose_SelectedHit(this);
+    for (i = 0; i < 3; i++) {
+        FileChoose_DrawCard(this, i, selectedHit);
+    }
+    FileChoose_DrawPill(this, FS_HIT_COPY, FileChoose_Str("Copy", "Salin"), selectedHit);
+    FileChoose_DrawPill(this, FS_HIT_ERASE, FileChoose_Str("Erase", "Hapus"), selectedHit);
+    FileChoose_DrawPill(this, FS_HIT_OPTIONS, FileChoose_Str("Options", "Opsi"), selectedHit);
+    FileChoose_DrawPill(this, FS_HIT_YES, FileChoose_Str("Yes", "Ya"), selectedHit);
+    FileChoose_DrawPill(this, FS_HIT_QUIT, FileChoose_Str("Quit", "Keluar"), selectedHit);
+
+    if (sFsMenuFile >= 0) {
+        s32 mx0, my0, mx1, my1;
+        if (FileChoose_RemakeRect(this, FS_HIT_MENU_COPY, &mx0, &my0, &mx1, &my1)) {
+            FileChoose_Fill(this, mx0 - 4, my0 - 4, mx1 + 66, my1 + 4, 10, 12, 20, 235);
+            FileChoose_Border(this, mx0 - 4, my0 - 4, mx1 + 66, my1 + 4, 190, 156, 80, 255);
+        }
+        FileChoose_DrawPill(this, FS_HIT_MENU_COPY, FileChoose_Str("Copy", "Salin"), FS_HIT_NONE);
+        FileChoose_DrawPill(this, FS_HIT_MENU_ERASE, FileChoose_Str("Erase", "Hapus"), FS_HIT_NONE);
+    }
+
+    warning = FileChoose_WarningText(this);
+    if (warning != NULL && this->emptyFileTextAlpha > 2) {
+        FileChoose_TextCentered(this, warning, 160, FS_PANEL_Y1 - 11, 0.7f, 245, 170, 150,
+                                this->emptyFileTextAlpha);
+    } else if (FileChoose_Interactive(this) && TouchMenu_Enabled()) {
+        const char* hint = (this->menuMode == FS_MENU_MODE_CONFIG && this->configMode == CM_MAIN_MENU)
+                               ? FileChoose_Str("Tap: select  |  Double-tap: open  |  Hold: Copy/Erase",
+                                                "Ketuk: pilih  |  Ketuk 2x: buka  |  Tahan: Salin/Hapus")
+                               : FileChoose_Str("Tap: select  |  Double-tap: confirm",
+                                                "Ketuk: pilih  |  Ketuk 2x: konfirmasi");
+        FileChoose_TextCentered(this, hint, 160, FS_PANEL_Y1 - 11, 0.65f, 170, 175, 185, a * 200 / 255);
     }
 }
 
@@ -3151,6 +3971,9 @@ void FileChoose_Main(GameState* thisx) {
     Color_RGB8 helpTextColor = { 100, 255, 255 };
 
     GameInteractor_ExecuteOnFileChooseMain(thisx);
+    // Explicit presence for touch chrome + input router (gameMode is never
+    // GAMEMODE_FILE_SELECT on the normal boot path).
+    FileSelect_SetActive(1, FileChoose_Interactive(this));
 
     if (CVarGetInteger(CVAR_COSMETIC("Title.FileChoose.Changed"), 0)) {
         Color_RGB8 backgroundColor =
@@ -3302,6 +4125,9 @@ void FileChoose_Main(GameState* thisx) {
     FrameInterpolation_StartRecord();
     gFileSelectDrawFuncs[this->menuMode](&this->state);
     FrameInterpolation_StopRecord();
+    if (FileChoose_RemakeMode(this)) {
+        FileChoose_DrawRemakeOverlay(this);
+    }
 
     // Controller icon style: the "A Decision / B Back" image is replaced by icons and text drawn by the overlay
     RemakeHud_BeginFrame();
@@ -3311,12 +4137,20 @@ void FileChoose_Main(GameState* thisx) {
         const int a = this->controlsAlpha;
         remakeControlsText = RemakeHud_Icon(0, 96, 204, 16, a) != 0;
         if (remakeControlsText) {
-            RemakeHud_Text("Decision", 115, 206, 11, a, helpTextColor.r, helpTextColor.g, helpTextColor.b);
-            RemakeHud_Icon(RemakeInputRouter_BackMask() == BTN_L ? 3 : 1, 171, 204, 16, a);
-            RemakeHud_Text("Back", 190, 206, 11, a, helpTextColor.r, helpTextColor.g, helpTextColor.b);
+            RemakeHud_Text(FileChoose_Str("Decision", "Keputusan"), 115, 206, 11, a, helpTextColor.r,
+                           helpTextColor.g, helpTextColor.b);
+            RemakeHud_Icon(FS_IK_BACK, 171, 204, 16, a);
+            RemakeHud_Text(FileChoose_Str("Back", "Kembali"), 190, 206, 11, a, helpTextColor.r, helpTextColor.g,
+                           helpTextColor.b);
         }
     }
 
+    if (!remakeControlsText && FileChoose_Indonesian() &&
+        ((this->configMode <= CM_NAME_ENTRY_TO_MAIN) || (this->configMode >= CM_UNUSED_DELAY))) {
+        Interface_DrawTextLine(this->state.gfxCtx, (char*)"A Keputusan    B Kembali", 96, 206, helpTextColor.r,
+                               helpTextColor.g, helpTextColor.b, this->controlsAlpha, 0.85f, true);
+        remakeControlsText = true; // skip the English controls texture below
+    }
     // do not draw controls text in the options menu
     if (!remakeControlsText && ((this->configMode <= CM_NAME_ENTRY_TO_MAIN) || (this->configMode >= CM_UNUSED_DELAY))) {
         Gfx_SetupDL_39Opa(this->state.gfxCtx);
@@ -3544,6 +4378,10 @@ void FileChoose_InitContext(GameState* thisx) {
 }
 
 void FileChoose_Destroy(GameState* thisx) {
+    FileSelect_SetActive(0, 0);
+    sFsMenuFile = -1;
+    sFsPendingConfirm = 0;
+    sFsPreselect = -1;
 }
 
 void FileChoose_Init(GameState* thisx) {

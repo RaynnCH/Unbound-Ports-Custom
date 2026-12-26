@@ -705,6 +705,17 @@ const std::string& SohUtils::GetSceneName(int32_t scene) {
     return invalidString;
 }
 
+// Scene display name for a save's entrance, for the file-select cards.
+// Empty when the entrance is out of range: the caller shows nothing rather
+// than inventing a location.
+extern "C" const char* FileSelect_SceneNameForEntrance(int entranceIndex) {
+    if (entranceIndex < 0 || entranceIndex >= ENTR_MAX || gEntranceTable == nullptr) {
+        return "";
+    }
+    const std::string& name = SohUtils::GetSceneName(gEntranceTable[entranceIndex].scene);
+    return name.c_str();
+}
+
 const std::string& SohUtils::GetItemName(int32_t item) {
     const std::vector<std::string>* currentItemNames = nullptr;
 

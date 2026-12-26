@@ -11,6 +11,7 @@
 
 #include "soh/cvar_prefixes.h"
 #include "soh/OTRGlobals.h" // BTN_CUSTOM_MAP / BTN_CUSTOM_JUMP carriers
+#include "soh/Enhancements/controls/TouchHud.h"
 #include "soh/Enhancements/controls/TouchHudBindings.h"
 #include "soh/Enhancements/QuestLog/QuestLog.h"
 #include "soh/Enhancements/RemakeControls/RemakeControls.h"
@@ -71,8 +72,11 @@ bool OcarinaPlaying() {
 }
 
 bool UiContext() {
-    if (gSaveContext.gameMode == GAMEMODE_FILE_SELECT) {
-        return true; // load screen: A = Decision, B = Back, X inert
+    if (FileSelect_IsActive()) {
+        // Load screen (explicit flag from FileChoose; gameMode is never
+        // GAMEMODE_FILE_SELECT on the normal boot path): A = Decision,
+        // B = Back, X inert, in every file-select sub-menu.
+        return true;
     }
     if (OcarinaPlaying()) {
         return false;

@@ -38,6 +38,13 @@ typedef struct {
     bool fishingPoleShuffled;
     // SOH [Unbound] the key of the mod quest the file belongs to, empty for the game's own quests
     char modQuest[MOD_QUEST_KEY_SIZE];
+    // Real save position/age/clock for the file-select cards, read from the
+    // base section. hasLocationInfo is false when the save predates those
+    // keys (or is a hosted slot with no native save): show nothing then.
+    bool hasLocationInfo;
+    s32 entranceIndex;
+    s32 linkAge; // 0 adult, 1 child
+    u16 dayTime;
 } SaveFileMetaInfo;
 
 typedef enum {

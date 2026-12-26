@@ -52,6 +52,14 @@ void TouchMenu_ClearPointers(void);
 void TouchMenu_QueueAction(int action);
 int TouchMenu_PollAction(void);
 int TouchMenu_BackPressed(void);
+// Explicit file-select presence, published by FileChoose_Main every frame and
+// cleared on destroy. GAMEMODE_FILE_SELECT is never set on the normal boot
+// path (title -> file select), so it must not gate touch chrome or the input
+// router. Active = the whole file-select gamestate (router UI context);
+// Interactive = a state that accepts taps / Back-OK chrome right now.
+void FileSelect_SetActive(int active, int interactive);
+int FileSelect_IsActive(void);
+int FileSelect_IsInteractive(void);
 // L3 Songs capsule + song menu touch bridge. The capsule is drawn by the
 // native overlay, but on Android the Java touch view sits above the SDL
 // surface and owns every finger, so ImGui mouse clicks never arrive there.

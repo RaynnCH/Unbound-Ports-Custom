@@ -789,6 +789,13 @@ void SaveManager::StartupCheckAndInitMeta(int fileNum) {
         fileMetaInfo[fileNum].fishingPoleShuffled = false;
         fileMetaInfo[fileNum].defense = baseBlock["inventory"]["defenseHearts"];
         fileMetaInfo[fileNum].health = baseBlock["health"];
+        fileMetaInfo[fileNum].hasLocationInfo =
+            baseBlock.contains("entranceIndex") && baseBlock.contains("linkAge") && baseBlock.contains("dayTime");
+        if (fileMetaInfo[fileNum].hasLocationInfo) {
+            fileMetaInfo[fileNum].entranceIndex = baseBlock["entranceIndex"];
+            fileMetaInfo[fileNum].linkAge = baseBlock["linkAge"];
+            fileMetaInfo[fileNum].dayTime = baseBlock["dayTime"];
+        }
 
         // isMasterQuest arrived in base version 2
         // older saves store this as a number rather than a bool
@@ -875,6 +882,10 @@ void SaveManager::InitMeta(int fileNum) {
     fileMetaInfo[fileNum].hasFishingRod = Flags_GetRandomizerInf(RAND_INF_FISHING_POLE_FOUND) || !IS_RANDO;
     fileMetaInfo[fileNum].defense = gSaveContext.inventory.defenseHearts;
     fileMetaInfo[fileNum].health = gSaveContext.health;
+    fileMetaInfo[fileNum].hasLocationInfo = true;
+    fileMetaInfo[fileNum].entranceIndex = gSaveContext.entranceIndex;
+    fileMetaInfo[fileNum].linkAge = gSaveContext.linkAge;
+    fileMetaInfo[fileNum].dayTime = gSaveContext.dayTime;
     auto randoContext = Rando::Context::GetInstance();
 
     fileMetaInfo[fileNum].maxTriforcePieces =

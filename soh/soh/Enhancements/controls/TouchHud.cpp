@@ -46,6 +46,8 @@ std::atomic<int> naviLatchFrames{0}; // frames the Navi latch stays valid
 // Bottom-bar utility request waiting for the pause menu: 0 none, 1 Map page,
 // 2 Quest Journal. Deliberately outside ResetGameplay(): opening pause hides
 // the gameplay layout, and the request must survive until state 6 arrives.
+std::atomic<bool> fileSelectActive{false};
+std::atomic<bool> fileSelectInteractive{false};
 std::atomic<int> pendingUtility{0};
 std::atomic<int> pendingUtilityFrames{0};
 std::atomic<bool> pendingUtilitySeenPause{false};
@@ -171,7 +173,9 @@ void Init() {
         const bool pauseTouch = touchEnabled && tabbed && (pauseState == 6 || tabbedRemakeTransition);
         const bool journal = QuestLog_IsOpen() != 0;
         const bool savePrompt = touchEnabled && tabbed && pauseState == 7;
-        const bool fileTouch = touchEnabled && gSaveContext.gameMode == GAMEMODE_FILE_SELECT;
+        // Chrome only in interactive file-select states, from the explicit
+        // flag FileChoose publishes (gameMode is never FILE_SELECT on boot).
+        const bool fileTouch = touchEnabled && fileSelectInteractive.load();
         next |= ((pauseTouch || fileTouch) ? 1 << 19 : 0) | ((journal && touchEnabled) ? 1 << 20 : 0) |
                 (savePrompt ? 1 << 21 : 0);
         // Bit 22: TabbedRemake pause owns its own Back/OK bar; the touch chrome
@@ -288,6 +292,12 @@ extern "C" int TouchMenu_PollAction() {
 extern "C" void SohGui_ToggleMenuFromPause(void);
 extern "C" int OcarinaSongMenu_IsOpen(void);
 extern "C" void OcarinaSongMenu_Close(void);
+extern "C" void FileSelect_SetActive(int active, int interactive) {
+    fileSelectActive = active != 0;
+    fileSelectInteractive = active != 0 && interactive != 0;
+}
+extern "C" int FileSelect_IsActive() { return fileSelectActive.load() ? 1 : 0; }
+extern "C" int FileSelect_IsInteractive() { return fileSelectInteractive.load() ? 1 : 0; }
 extern "C" int TouchMenu_BackPressed() {
     const auto context = Ship::Context::GetRawInstance();
     const bool menu = context && context->GetWindow() && context->GetWindow()->GetGui() &&
@@ -314,6 +324,12 @@ extern "C" int TouchMenu_BackPressed() {
     }
     if (TouchMenu_Enabled() && gPlayState &&
         (gPlayState->pauseCtx.state == 6 || gPlayState->pauseCtx.state == 7)) {
+        TouchMenu_QueueAction(TOUCH_MENU_ACTION_BACK);
+        return 1;
+    }
+    // Contextual Back on the load screen: same BACK action the chrome pill
+    // sends, only while file select accepts input.
+    if (TouchMenu_Enabled() && fileSelectInteractive.load()) {
         TouchMenu_QueueAction(TOUCH_MENU_ACTION_BACK);
         return 1;
     }
@@ -595,6 +611,16 @@ extern "C" void TouchMenu_ClearPointers() { }
 extern "C" void TouchMenu_QueueAction(int) { }
 extern "C" int TouchMenu_PollAction() { return 0; }
 extern "C" int TouchMenu_BackPressed() { return 0; }
+namespace {
+bool stubFileSelectActive = false;
+bool stubFileSelectInteractive = false;
+} // namespace
+extern "C" void FileSelect_SetActive(int active, int interactive) {
+    stubFileSelectActive = active != 0;
+    stubFileSelectInteractive = active != 0 && interactive != 0;
+}
+extern "C" int FileSelect_IsActive() { return stubFileSelectActive ? 1 : 0; }
+extern "C" int FileSelect_IsInteractive() { return stubFileSelectInteractive ? 1 : 0; }
 extern "C" void TouchHud_SetSongsTouchRect(float, float, float, float, int, int) { }
 extern "C" int TouchHud_SongsTouchRect(float*) { return 0; }
 #endif

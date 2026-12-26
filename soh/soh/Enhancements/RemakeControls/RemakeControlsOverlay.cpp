@@ -2977,7 +2977,11 @@ void DrawHudSlotImpl(const HudSlot& slot, int which, int style, bool pauseMode) 
 }
 
 // Icon kinds, in the order of the message font glyphs 0x9F.. ([A] [B] [C] [L] [R] [Z] [C-Up] [C-Down] [C-Left] [C-Right])
-enum IconKind { IK_A, IK_B, IK_C, IK_L, IK_R, IK_Z, IK_CUP, IK_CDOWN, IK_CLEFT, IK_CRIGHT, IK_START, IK_COUNT };
+// IK_BACK is appended after the message-font kinds so their numbering is
+// unchanged: it is the contextual Back button (physical B), resolved through
+// the input router's carrier, never the LB/L glyph IK_L would draw.
+enum IconKind { IK_A, IK_B, IK_C, IK_L, IK_R, IK_Z, IK_CUP, IK_CDOWN, IK_CLEFT, IK_CRIGHT, IK_START, IK_BACK,
+                IK_COUNT };
 
 // Draws the controller symbol for an N64 button through the one resolver
 // (live binding with Auto on, static preset with Auto off). Returns false
@@ -3001,7 +3005,7 @@ void DrawDpadSymbol(ImDrawList* dl, ImVec2 c, float r, int dir, float alpha, boo
 
 bool DrawKeyIcon(ImDrawList* dl, ImVec2 c, float r, int style, int kind, float alpha, bool ocarina) {
     static const CONTROLLERBUTTONS_T kMask[IK_COUNT] = { BTN_A,     BTN_B,     0,         BTN_L,  BTN_R,    BTN_Z,
-                                                         BTN_CUP,   BTN_CDOWN, BTN_CLEFT, BTN_CRIGHT, BTN_START };
+                                                         BTN_CUP,   BTN_CDOWN, BTN_CLEFT, BTN_CRIGHT, BTN_START, 0 };
     if (kind < 0 || kind >= IK_COUNT || kind == IK_C) {
         return false;
     }
@@ -3016,6 +3020,15 @@ bool DrawKeyIcon(ImDrawList* dl, ImVec2 c, float r, int style, int kind, float a
         // rebound direction shows its real button, not a forced D-pad arm.
         static const CONTROLLERBUTTONS_T kDpadMask[4] = { BTN_DUP, BTN_DDOWN, BTN_DLEFT, BTN_DRIGHT };
         glyph = ResolveGlyph(kDpadMask[kind == IK_CUP ? 0 : (kind == IK_CDOWN ? 1 : (kind == IK_CLEFT ? 2 : 3))]);
+    } else if (kind == IK_BACK) {
+        // Back rides the BTN_L carrier while the router is active, but the
+        // physical button is B: resolve that carrier's live binding, and
+        // with Auto off fall back to the B face, never LB/L.
+        glyph = ResolveGlyph((CONTROLLERBUTTONS_T)RemakeInputRouter_BackMask());
+        if (!HudIconsFollowBinding() && RemakeInputRouter_Active()) {
+            glyph = Glyph();
+            glyph.face = 1; // physical B (right face)
+        }
     } else if (kMask[kind] != 0) {
         // A/B included: Auto on shows the bound button (B->X shows X in
         // pause, dialog and C slots too), Auto off the static pair.
@@ -3039,7 +3052,7 @@ bool DrawKeyIcon(ImDrawList* dl, ImVec2 c, float r, int style, int kind, float a
         static const char* kNames[IK_COUNT][3] = {
             { "A", "A", "A" },       { "B", "B", "B" },       { "", "", "" },      { "LB", "L1", "L" },
             { "RB", "R1", "R" },     { "LT", "L2", "ZL" },    { "RT", "R2", "ZR" }, { "Y", "Y", "Y" },
-            { "X", "X", "X" },       { "RB", "R1", "R" },     { "Menu", "Opts", "+" },
+            { "X", "X", "X" },       { "RB", "R1", "R" },     { "Menu", "Opts", "+" }, { "B", "B", "B" },
         };
         text = kNames[kind][family < 0 ? 0 : (family > 2 ? 2 : family)];
     }
