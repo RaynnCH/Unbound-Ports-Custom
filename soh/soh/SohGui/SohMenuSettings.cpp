@@ -797,7 +797,7 @@ void SohMenu::AddMenuSettings() {
     // Controls
     path.sidebarName = "Controls";
     path.column = SECTION_COLUMN_1;
-    AddSidebarEntry("Settings", "Controls", 2);
+    AddSidebarEntry("Settings", "Controls", 1); // one wide column: binding rows need the room
     AddWidget(path, "Button Icons", WIDGET_SEPARATOR_TEXT);
     static const std::map<int32_t, const char*> buttonIconStyles = { { 0, "Original (N64)" },
                                                                     { 1, "Xbox" },

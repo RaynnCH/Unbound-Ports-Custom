@@ -171,7 +171,9 @@ void Init() {
         const bool pauseTouch = touchEnabled && tabbed && (pauseState == 6 || tabbedRemakeTransition);
         const bool journal = QuestLog_IsOpen() != 0;
         const bool savePrompt = touchEnabled && tabbed && pauseState == 7;
-        next |= (pauseTouch ? 1 << 19 : 0) | ((journal && touchEnabled) ? 1 << 20 : 0) | (savePrompt ? 1 << 21 : 0);
+        const bool fileTouch = touchEnabled && gSaveContext.gameMode == GAMEMODE_FILE_SELECT;
+        next |= ((pauseTouch || fileTouch) ? 1 << 19 : 0) | ((journal && touchEnabled) ? 1 << 20 : 0) |
+                (savePrompt ? 1 << 21 : 0);
         // Bit 22: TabbedRemake pause owns its own Back/OK bar; the touch chrome
         // pills must not stack a second Back/OK pair on top of it. The bit
         // only suppresses the pills, never the menu touch routing.
@@ -200,7 +202,8 @@ void Init() {
             next |= (family & 7) << 25;
         }
         // A tap must not leak into the next context (pause -> journal -> save prompt -> game).
-        const int touchCtxNow = (journal && touchEnabled) ? 2 : (savePrompt ? 3 : (pauseTouch ? 1 : 0));
+        const int touchCtxNow =
+            (journal && touchEnabled) ? 2 : (savePrompt ? 3 : (pauseTouch ? 1 : (fileTouch ? 4 : 0)));
         if (touchCtxNow != touchContext) {
             touchContext = touchCtxNow;
             ClearMenuQueues(); // stale taps and Back/OK actions must not leak into the next context

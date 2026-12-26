@@ -71,6 +71,9 @@ bool OcarinaPlaying() {
 }
 
 bool UiContext() {
+    if (gSaveContext.gameMode == GAMEMODE_FILE_SELECT) {
+        return true; // load screen: A = Decision, B = Back, X inert
+    }
     if (OcarinaPlaying()) {
         return false;
     }

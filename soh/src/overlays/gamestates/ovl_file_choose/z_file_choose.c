@@ -37,6 +37,8 @@ int RemakeHud_IconsActive(void);
 int RemakeHud_Icon(int kind, int x, int y, int size, int alpha);
 int RemakeHud_Text(const char* text, int x, int y, int height, int alpha, int r, int g, int b);
 void RemakeHud_BeginFrame(void);
+int RemakeInputRouter_BackMask(void);
+#include "soh/Enhancements/controls/TouchHud.h"
 
 #define MIN_QUEST (ResourceMgr_GameHasOriginal() ? QUEST_NORMAL : QUEST_MASTER)
 // SOH [Unbound] mod quest i is quest QUEST_MOD + i
@@ -3056,6 +3058,86 @@ void FileChoose_DrawRandoSaveVersionWarning(GameState* thisx) {
     CLOSE_DISPS(this->state.gfxCtx);
 }
 
+
+// Native touch on the load screen: tap a File/Copy/Erase/Options/Yes/Quit
+// row (down+up in the same band) or use the Back/OK chrome pills. Bands are
+// normalized screen fractions matching the drawn panel; the choice is fed
+// through the same BTN_A/BTN_B press the gamepad path uses.
+static void FileChoose_TouchUpdate(FileChooseContext* this) {
+    static float downX = -1.0f, downY = -1.0f;
+    Input* input = &this->state.input[0];
+    const bool interactive =
+        (this->menuMode == FS_MENU_MODE_CONFIG &&
+         (this->configMode == CM_MAIN_MENU || this->configMode == CM_SELECT_COPY_SOURCE ||
+          this->configMode == CM_SELECT_COPY_DEST || this->configMode == CM_COPY_CONFIRM ||
+          this->configMode == CM_ERASE_SELECT || this->configMode == CM_ERASE_CONFIRM)) ||
+        (this->menuMode == FS_MENU_MODE_SELECT && this->selectMode == SM_CONFIRM_FILE);
+    if (!TouchMenu_Enabled() || !interactive) {
+        TouchMenu_ClearPointers();
+        while (TouchMenu_PollAction() != 0) {
+        }
+        downX = downY = -1.0f;
+        return;
+    }
+    int action;
+    while ((action = TouchMenu_PollAction()) != 0) {
+        input->press.button |= (action == TOUCH_MENU_ACTION_OK) ? BTN_A : BTN_B;
+        input->cur.button |= (action == TOUCH_MENU_ACTION_OK) ? BTN_A : BTN_B;
+    }
+    float nx, ny;
+    int phase, pointerId;
+    while (TouchMenu_PollPointer(&nx, &ny, &phase, &pointerId)) {
+        if (phase == 0) { // down
+            downX = nx;
+            downY = ny;
+        } else if (phase == 2 && downX >= 0.0f) { // up
+            const float x = nx, y = ny;
+            downX = downY = -1.0f;
+            if (x < 0.24f || x > 0.74f) {
+                continue;
+            }
+            // Row bands: File1/2/3, Copy/Yes, Erase/Quit, Options/Quit.
+            static const float kBands[6][2] = { { 0.295f, 0.375f }, { 0.375f, 0.445f }, { 0.445f, 0.52f },
+                                                { 0.53f, 0.615f },  { 0.615f, 0.69f },  { 0.705f, 0.80f } };
+            int row = -1;
+            for (int i = 0; i < 6; i++) {
+                if (y >= kBands[i][0] && y < kBands[i][1]) {
+                    row = i;
+                    break;
+                }
+            }
+            if (row < 0) {
+                continue;
+            }
+            if (this->menuMode == FS_MENU_MODE_SELECT || this->configMode == CM_COPY_CONFIRM ||
+                this->configMode == CM_ERASE_CONFIRM) {
+                // Yes/No confirm rows sit in the Copy/Erase bands.
+                if (row == 3 || row == 4) {
+                    // Select-confirm reads confirmButtonIndex; copy/erase
+                    // confirm reads buttonIndex. Set both.
+                    this->confirmButtonIndex = row - 3;
+                    this->buttonIndex = row - 3;
+                    input->press.button |= BTN_A;
+                    input->cur.button |= BTN_A;
+                }
+            } else if (this->configMode == CM_MAIN_MENU) {
+                this->buttonIndex = row;
+                input->press.button |= BTN_A;
+                input->cur.button |= BTN_A;
+            } else {
+                // Copy/Erase file pickers: three files plus Quit (Options band).
+                if (row <= 2 || row == 5) {
+                    this->buttonIndex = (row == 5) ? 3 : row;
+                    input->press.button |= BTN_A;
+                    input->cur.button |= BTN_A;
+                }
+            }
+        } else if (phase == 3) { // cancel
+            downX = downY = -1.0f;
+        }
+    }
+}
+
 void FileChoose_Main(GameState* thisx) {
     static void* controlsTextures[] = {
         gFileSelControlsENGTex,
@@ -3214,6 +3296,7 @@ void FileChoose_Main(GameState* thisx) {
 
     this->emptyFileTextAlpha = 0;
 
+    FileChoose_TouchUpdate(this);
     FileChoose_PulsateCursor(&this->state);
     gFileSelectUpdateFuncs[this->menuMode](&this->state);
     FrameInterpolation_StartRecord();
@@ -3224,12 +3307,12 @@ void FileChoose_Main(GameState* thisx) {
     RemakeHud_BeginFrame();
     bool remakeControlsText = false;
     if (((this->configMode <= CM_NAME_ENTRY_TO_MAIN) || (this->configMode >= CM_UNUSED_DELAY)) &&
-        gSaveContext.language == LANGUAGE_ENG && RemakeHud_IconsActive()) {
+        RemakeHud_IconsActive()) {
         const int a = this->controlsAlpha;
         remakeControlsText = RemakeHud_Icon(0, 96, 204, 16, a) != 0;
         if (remakeControlsText) {
             RemakeHud_Text("Decision", 115, 206, 11, a, helpTextColor.r, helpTextColor.g, helpTextColor.b);
-            RemakeHud_Icon(1, 171, 204, 16, a);
+            RemakeHud_Icon(RemakeInputRouter_BackMask() == BTN_L ? 3 : 1, 171, 204, 16, a);
             RemakeHud_Text("Back", 190, 206, 11, a, helpTextColor.r, helpTextColor.g, helpTextColor.b);
         }
     }

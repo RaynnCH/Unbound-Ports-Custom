@@ -475,7 +475,7 @@ void SohInputEditorWindow::DrawButtonLineEditMappingButton(uint8_t port, N64Butt
 }
 
 void SohInputEditorWindow::DrawButtonLine(const char* buttonName, uint8_t port, N64ButtonMask bitmask,
-                                          ImVec4 color = CHIP_COLOR_N64_GREY) {
+                                          ImVec4 color = CHIP_COLOR_N64_GREY, const char* defaultBinding) {
     ImGui::NewLine();
     ImGui::SameLine(SCALE_IMGUI_SIZE(32.0f));
     DrawInputChip(buttonName, color);
@@ -485,6 +485,10 @@ void SohInputEditorWindow::DrawButtonLine(const char* buttonName, uint8_t port, 
         DrawButtonLineEditMappingButton(port, bitmask, id);
     }
     DrawButtonLineAddMappingButton(port, bitmask);
+    if (defaultBinding != nullptr) {
+        ImGui::SameLine(0, SCALE_IMGUI_SIZE(10.0f));
+        ImGui::TextDisabled("Default: %s", defaultBinding);
+    }
 }
 
 void SohInputEditorWindow::DrawStickDirectionLineAddMappingButton(uint8_t port, uint8_t stick,
@@ -1688,18 +1692,18 @@ void SohInputEditorWindow::DrawLinkTab() {
         const bool modern = CVarGetInteger(CVAR_SETTING("Controls.Profile"), 3) == 0;
         if (ImGui::CollapsingHeader(modern ? "Basic Controls" : "Buttons", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
             if (modern) {
-                DrawButtonLine("Interact / Roll / Sprint (hold) / OK", portIndex, BTN_A);
-                DrawButtonLine("Attack / Equip", portIndex, BTN_B);
-                DrawButtonLine("Back / Put Away / Dodge", portIndex, BTN_L);
-                DrawButtonLine("Jump / Sort", portIndex, BTN_CDOWN);
-                DrawButtonLine("Lock-On / Shield (auto)", portIndex, BTN_Z);
-                DrawButtonLine("Shield (manual) / Next Tab", portIndex, BTN_R);
-                DrawButtonLine("Main Item / Aim (hold) / Assign", portIndex, BTN_CUP);
-                DrawButtonLine("Quick-Switch / Previous Tab", portIndex, BTN_CLEFT);
-                DrawButtonLine("Pause (tap) / Debug Menu (hold)", portIndex, BTN_START);
-                DrawButtonLine("Map (tap) / Journal (hold)", portIndex, BTN_CUSTOM_MAP);
-                DrawButtonLine("Navi / First Person", portIndex, BTN_CUSTOM_MODIFIER1);
-                DrawButtonLine("Ocarina Songs", portIndex, BTN_CUSTOM_SHOW_OCARINA_SONGS);
+                DrawButtonLine("Interact/Roll/Sprint", portIndex, BTN_A, CHIP_COLOR_N64_GREY, "A");
+                DrawButtonLine("Attack", portIndex, BTN_B, CHIP_COLOR_N64_GREY, "X");
+                DrawButtonLine("Back/Dodge", portIndex, BTN_L, CHIP_COLOR_N64_GREY, "B");
+                DrawButtonLine("Jump", portIndex, BTN_CDOWN, CHIP_COLOR_N64_GREY, "Y");
+                DrawButtonLine("Lock-On", portIndex, BTN_Z, CHIP_COLOR_N64_GREY, "LT/L2");
+                DrawButtonLine("Shield", portIndex, BTN_R, CHIP_COLOR_N64_GREY, "RB/R1");
+                DrawButtonLine("Main Item/Aim", portIndex, BTN_CUP, CHIP_COLOR_N64_GREY, "RT/R2");
+                DrawButtonLine("Quick-Switch", portIndex, BTN_CLEFT, CHIP_COLOR_N64_GREY, "LB/L1");
+                DrawButtonLine("Pause/Debug", portIndex, BTN_START, CHIP_COLOR_N64_GREY, "Start/Menu (tap/hold)");
+                DrawButtonLine("Map/Journal", portIndex, BTN_CUSTOM_MAP, CHIP_COLOR_N64_GREY, "Select/View (tap/hold)");
+                DrawButtonLine("Navi", portIndex, BTN_CUSTOM_MODIFIER1, CHIP_COLOR_N64_GREY, "RS/R3");
+                DrawButtonLine("Songs", portIndex, BTN_CUSTOM_SHOW_OCARINA_SONGS, CHIP_COLOR_N64_GREY, "LS/L3");
             } else {
                 DrawButtonLine("A", portIndex, BTN_A, CHIP_COLOR_N64_BLUE);
                 DrawButtonLine("B", portIndex, BTN_B, CHIP_COLOR_N64_GREEN);
@@ -1740,10 +1744,14 @@ void SohInputEditorWindow::DrawLinkTab() {
         }
 
         if (ImGui::CollapsingHeader(modern ? "Item Slots (D-Pad)" : "D-Pad", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
-            DrawButtonLine(modern ? "Main Item (D-Up)" : StringHelper::Sprintf("D %s", ICON_FA_ARROW_UP).c_str(), portIndex, BTN_DUP);
-            DrawButtonLine(StringHelper::Sprintf("D %s", ICON_FA_ARROW_DOWN).c_str(), portIndex, BTN_DDOWN);
-            DrawButtonLine(StringHelper::Sprintf("D %s", ICON_FA_ARROW_LEFT).c_str(), portIndex, BTN_DLEFT);
-            DrawButtonLine(StringHelper::Sprintf("D %s", ICON_FA_ARROW_RIGHT).c_str(), portIndex, BTN_DRIGHT);
+            DrawButtonLine(modern ? "Item Up" : StringHelper::Sprintf("D %s", ICON_FA_ARROW_UP).c_str(), portIndex, BTN_DUP,
+                           CHIP_COLOR_N64_GREY, modern ? "D-Pad Up" : nullptr);
+            DrawButtonLine(modern ? "Item Down" : StringHelper::Sprintf("D %s", ICON_FA_ARROW_DOWN).c_str(), portIndex,
+                           BTN_DDOWN, CHIP_COLOR_N64_GREY, modern ? "D-Pad Down" : nullptr);
+            DrawButtonLine(modern ? "Item Left" : StringHelper::Sprintf("D %s", ICON_FA_ARROW_LEFT).c_str(), portIndex,
+                           BTN_DLEFT, CHIP_COLOR_N64_GREY, modern ? "D-Pad Left" : nullptr);
+            DrawButtonLine(modern ? "Item Right" : StringHelper::Sprintf("D %s", ICON_FA_ARROW_RIGHT).c_str(), portIndex,
+                           BTN_DRIGHT, CHIP_COLOR_N64_GREY, modern ? "D-Pad Right" : nullptr);
         }
 
         if (ImGui::CollapsingHeader("Analog Stick", NULL, ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -1808,7 +1816,7 @@ void SohInputEditorWindow::DrawLinkTab() {
                              "Automatic keeps native vaults and short step-ups. Manual requires Jump while moving "
                              "into these obstacles, with a 180 ms buffer. Tall climbs and A-button climbing remain "
                              "unchanged. Manual Jump must be enabled."));
-            ImGui::TextWrapped("Default: left-stick click (L3). Use + to change the Jump binding.");
+            ImGui::TextWrapped("Default: Y. Use + to change the Jump binding.");
             ImGui::EndDisabled();
         }
         if (mOpenManualJumpMenu) {
