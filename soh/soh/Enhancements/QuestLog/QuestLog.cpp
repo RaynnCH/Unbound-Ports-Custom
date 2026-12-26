@@ -589,11 +589,20 @@ struct JournalTouch {
 JournalTouch sTouch;
 
 void HandleJournalTouch(ImVec2 origin, float W, float H, const ImVec2* tabMn, const ImVec2* tabMx, ImVec2 closeMn,
-                        ImVec2 closeMx, ImVec2 lMin, ImVec2 lMax, float rowH, int visible, int count) {
+                        ImVec2 closeMx, ImVec2 lMin, ImVec2 lMax, float rowH, int visible, int count, ImVec2 pMin,
+                        ImVec2 pMax) {
     int action;
     while ((action = TouchMenu_PollAction()) != 0) {
         if (action == TOUCH_MENU_ACTION_BACK) {
             QuestLog_Close();
+            return;
+        }
+        // OK confirms the selected quest: keep it in view (feedback via
+        // selection); never a dead pill.
+        if (action == TOUCH_MENU_ACTION_OK && count > 0) {
+            sSel = std::max(0, std::min(count - 1, sSel));
+            if (sSel < sScroll) sScroll = static_cast<float>(sSel);
+            if (sSel >= sScroll + visible) sScroll = static_cast<float>(sSel - visible + 1);
         }
     }
     float nx, ny;
@@ -625,7 +634,9 @@ void HandleJournalTouch(ImVec2 origin, float W, float H, const ImVec2* tabMn, co
         } else if (phase == 2) { // up
             if (sTouch.active && id == sTouch.id) {
                 if (!sTouch.dragged) {
-                    if (InRect(sTouch.down, closeMn, closeMx) && InRect(p, closeMn, closeMx)) {
+                    if (!InRect(sTouch.down, pMin, pMax) && !InRect(p, pMin, pMax)) {
+                        QuestLog_Close(); // tap outside the panel = Back
+                    } else if (InRect(sTouch.down, closeMn, closeMx) && InRect(p, closeMn, closeMx)) {
                         QuestLog_Close();
                     } else {
                         bool handled = false;
@@ -691,7 +702,7 @@ void DrawJournal(ImDrawList* dl, ImVec2 origin, float W, float H) {
     Row rows[32];
     int count = BuildRows(rows);
     sSel = std::max(0, std::min(count - 1, sSel));
-    HandleJournalTouch(origin, W, H, tabMn, tabMx, closeMn, closeMx, lMin, lMax, rowH, visible, count);
+    HandleJournalTouch(origin, W, H, tabMn, tabMx, closeMn, closeMx, lMin, lMax, rowH, visible, count, pMin, pMax);
     if (!sJournalOpen) {
         return; // closed by a tap or the contextual Back action
     }
@@ -812,13 +823,15 @@ void UpdateJournalInput(int count) {
         if (pressed & BTN_DUP) {
             sSel = std::max(0, sSel - 1);
         }
-        if (pressed & BTN_CLEFT) {
-            sTab = 0;
+        if (pressed & (BTN_CLEFT | BTN_DLEFT)) {
+            sTab = (sTab + 2) % 3;
             sSel = 0;
+            sScroll = 0.0f;
         }
-        if (pressed & BTN_CRIGHT) {
+        if (pressed & (BTN_CRIGHT | BTN_DRIGHT)) {
             sTab = (sTab + 1) % 3;
             sSel = 0;
+            sScroll = 0.0f;
         }
     }
 }

@@ -7176,17 +7176,7 @@ static void KaleidoScope_DrawTabbedSavePanel(PlayState* play) {
 static void KaleidoScope_TouchUpdate(PlayState* play) {
     PauseContext* pauseCtx = &play->pauseCtx;
 
-    // ReDemake pause is gamepad-only (D-pad/stick/ABXY): no pause tap zones.
-    // The gameplay touch layout still sends those buttons; only direct
-    // tap/swipe hit-testing on the pause pages is disabled, and stale
-    // pointers are dropped so a tap cannot leak into the pause.
-    (void)pauseCtx;
-    sTouchGestureActive = false;
-    sTouchPendingPage = -1;
-    sTouchDeferredAction = 0;
-    TouchMenu_ClearPointers();
-    return;
-#if 0
+    // Full touchscreen tabbed pause + Journal pointer routing.
     if (KaleidoScope_TabbedRemakeEnabled()) {
         KaleidoScope_TabbedRemakeTouchUpdate(play);
         return;
@@ -7480,7 +7470,6 @@ static void KaleidoScope_TouchUpdate(PlayState* play) {
             KaleidoScope_SwitchPage(pauseCtx, (diff == 3) ? 0 : 2);
         }
     }
-#endif
 }
 
 // Targeted diagnostics for the intermittent first-open pause crash. The display list is built before the

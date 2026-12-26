@@ -11,6 +11,8 @@
 #include <ship/resource/ResourceManager.h>
 
 #include "soh/resource/type/Text.h"
+#include "soh/cvar_prefixes.h"
+#include <libultraship/bridge/consolevariablebridge.h>
 
 extern "C" {
 #include <message_data_static.h>
@@ -265,7 +267,7 @@ bool LoadJsonBase(MessageTable& table, const LanguageSpec& spec) {
     try {
         size_t count = ApplyJsonMessages(table, doc.value(K::kMessages, nlohmann::json::object()), path);
         SPDLOG_INFO("[Unbound] {}: {} message(s)", path, count);
-        return true;
+        return count > 0;
     } catch (const std::exception& e) {
         SPDLOG_ERROR("[Unbound] {}: {}", path, e.what());
         return false;
@@ -311,11 +313,11 @@ extern "C" void OTRMessage_Init(void) {
 
 // Loaded on demand the first time Indonesian is selected, so the default (English) startup path never touches it.
 extern "C" void OTRMessage_LoadIndonesian(void) {
-    static bool tried = false;
-    if (tried || sIndMessageEntryTablePtr != nullptr) {
+    // No latch: a failed load (stale soh.o2r) or a table dropped by
+    // OTRMessage_Reload must be retryable in the same session.
+    if (sIndMessageEntryTablePtr != nullptr) {
         return;
     }
-    tried = true;
     OTRMessage_Init();
     const LanguageSpec& spec = kLanguages[MSG_IND];
     MessageTable& table = sTables[MSG_IND];
@@ -328,6 +330,8 @@ extern "C" void OTRMessage_LoadIndonesian(void) {
     }
     if (!table.entries.empty()) {
         table.Finalize();
+    } else {
+        SPDLOG_ERROR("[Unbound] Indonesian messages failed to load (text/ind/messages.json missing or empty in soh.o2r)");
     }
     PublishTables();
 }
@@ -338,10 +342,15 @@ extern "C" void OTRMessage_Reload(void) {
     if (!sInitialized) {
         return;
     }
+    const bool indonesianWanted = sIndMessageEntryTablePtr != nullptr ||
+                                  CVarGetInteger(CVAR_SETTING("Languages"), 0) == LANGUAGE_INDONESIAN_SETTING;
     sPrevious = std::move(sTables);
     sTables = {};
     sInitialized = false;
     OTRMessage_Init();
+    if (indonesianWanted) {
+        OTRMessage_LoadIndonesian();
+    }
 }
 
 extern "C" MessageTableEntry* OTRMessage_Find(MessageTableEntry* table, u16 textId) {

@@ -165,18 +165,18 @@ void Init() {
         // drawing, not touch routing.
         const bool tabbedRemakeTransition = tabbedRemake && (pauseState == 4 || pauseState == 5 || pauseState == 7 ||
                                                pauseState == 0x12);
-        // ReDemake pause is gamepad-only: no pause tap routing (bit 19/22
-        // stay clear); gameplay touch buttons keep sending D-pad/stick/ABXY.
-        const bool pauseTouch = false;
+        // Tabbed pause is fully touchscreen (tap tab/item/equipment/map/
+        // journal/save, pinch zoom) when native touch menus are enabled;
+        // Classic/off keeps cursor-style gameplay buttons.
+        const bool pauseTouch = touchEnabled && tabbed && (pauseState == 6 || tabbedRemakeTransition);
         const bool journal = QuestLog_IsOpen() != 0;
-        const bool savePrompt = false; // gamepad-only pause: no tap save panel
-        next |= (pauseTouch ? 1 << 19 : 0) | (journal ? 1 << 20 : 0) | (savePrompt ? 1 << 21 : 0);
+        const bool savePrompt = touchEnabled && tabbed && pauseState == 7;
+        next |= (pauseTouch ? 1 << 19 : 0) | ((journal && touchEnabled) ? 1 << 20 : 0) | (savePrompt ? 1 << 21 : 0);
         // Bit 22: TabbedRemake pause owns its own Back/OK bar; the touch chrome
         // pills must not stack a second Back/OK pair on top of it. The bit
         // only suppresses the pills, never the menu touch routing.
-        if (pauseTouch && tabbedRemake) {
-            next |= 1 << 22;
-        }
+        // Bit 22 stays clear: the pause has no own Back/OK bar, so the
+        // Java chrome pills remain the Back/OK affordance.
         // Bit 17: Modern Item Switching is on, so the C carriers mean
         // prev / jump / next and the touch overlay draws those glyphs.
         if (RemakeControls_IsEnabled()) {
@@ -200,7 +200,7 @@ void Init() {
             next |= (family & 7) << 25;
         }
         // A tap must not leak into the next context (pause -> journal -> save prompt -> game).
-        const int touchCtxNow = journal ? 2 : (savePrompt ? 3 : (pauseTouch ? 1 : 0));
+        const int touchCtxNow = (journal && touchEnabled) ? 2 : (savePrompt ? 3 : (pauseTouch ? 1 : 0));
         if (touchCtxNow != touchContext) {
             touchContext = touchCtxNow;
             ClearMenuQueues(); // stale taps and Back/OK actions must not leak into the next context
@@ -236,9 +236,8 @@ extern "C" int TouchMenu_Enabled() {
     return CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0) == 4;
 }
 extern "C" int TouchMenu_PauseActive() {
-    // Pause tap zones are disabled (gamepad-only ReDemake pause), so the
-    // native touch pause is never active; footer hints/rupees draw normally.
-    return 0;
+    return TouchMenu_Enabled() && CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) != 0 && gPlayState &&
+           gPlayState->pauseCtx.state == 6;
 }
 extern "C" void TouchMenu_Pointer(float x, float y, int phase, int pointerId) {
     std::lock_guard lock(menuMutex);

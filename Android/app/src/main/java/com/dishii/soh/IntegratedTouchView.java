@@ -327,8 +327,8 @@ final class IntegratedTouchView extends View {
     // aktif + tulisan OK/Back, bukan lingkaran besar di dua sudut.
     // Aksi yang dikirim (1=Back, 2=OK) tidak berubah.
     private void layoutChrome() {
-        float h = 36*unit, gap = 8*unit, bottomEdge = getHeight()-bottom;
-        float okW = 66*unit, backW = 82*unit;
+        float h = 52*unit, gap = 10*unit, bottomEdge = getHeight()-bottom;
+        float okW = 84*unit, backW = 104*unit;
         float rightEdge = getWidth()-right;
         chromeBack.set(rightEdge-backW, bottomEdge-h, rightEdge, bottomEdge);
         chromeOk.set(rightEdge-backW-gap-okW, bottomEdge-h, rightEdge-backW-gap, bottomEdge);
@@ -389,6 +389,12 @@ final class IntegratedTouchView extends View {
                 if (!menuTouchActive()) return true;
                 float x = e.getX(index), y = e.getY(index);
                 if (chromePointer >= 0) {
+                    // Back/OK pills win even while another finger scrolls the panel.
+                    if (chromePillsActive() && (chromeBack.contains(x, y) || chromeOk.contains(x, y))) {
+                        try { host.integratedTouchMenuAction(chromeBack.contains(x, y) ? 1 : 2); }
+                        catch (UnsatisfiedLinkError notYetImplemented) { }
+                        return true;
+                    }
                     if (chromeForwarded && chromePointer2 < 0 && id != chromePointer) {
                         chromePointer2 = id;
                         sendChromePointer(x, y, 0, id);
@@ -660,6 +666,7 @@ final class IntegratedTouchView extends View {
                 chromePointer2 = -1;
             }
         }
+        chromePointer = -1; chromeAction = 0; // owner must not swallow the next context's first tap
     }
     private void move(Control c, float x, float y) {
         float radius = Math.min(c.bounds.width(),c.bounds.height())*.34f;
