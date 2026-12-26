@@ -1988,6 +1988,7 @@ static bool FileChoose_DrawQuestBadge(FileChooseContext* this, Vtx* labelVtx, co
 // Ocarina of Time text, plus the mode subtitle (Randomizer / Boss Rush /
 // Master Quest texture, Speedrun as text, mod quest logo/name).
 static void FileChoose_DrawQuestLogo(FileChooseContext* this, s16 dy) {
+    OPEN_DISPS(this->state.gfxCtx);
     switch (this->questType[this->buttonIndex]) {
         case QUEST_NORMAL:
             gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
@@ -2077,6 +2078,7 @@ static void FileChoose_DrawQuestLogo(FileChooseContext* this, s16 dy) {
             FileChoose_DrawModQuestLogo(this, this->questType[this->buttonIndex] - QUEST_MOD, dy);
             break;
     }
+    CLOSE_DISPS(this->state.gfxCtx);
 }
 
 /**
