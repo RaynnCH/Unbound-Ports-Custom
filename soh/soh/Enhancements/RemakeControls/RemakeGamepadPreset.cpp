@@ -121,6 +121,9 @@ bool Apply() {
                          kPort, a.bitmask, static_cast<int32_t>(a.axis), kAxisPositive));
     }
     CVarSetInteger(CVAR_SETTING("Controls.Profile"), 0);
+    CVarSetInteger(CVAR_SETTING("TouchControls.Style"), 4);
+    CVarSetInteger(CVAR_ENHANCEMENT("RemakeHudStyle"), 4);
+    CVarSetInteger(CVAR_ENHANCEMENT("HudIconsFollowBinding"), 1);
     return true;
 }
 bool ApplyProfile(int profile) {
@@ -129,9 +132,14 @@ bool ApplyProfile(int profile) {
     if (!context || !context->GetControlDeck()) return false;
     auto controller = context->GetControlDeck()->GetControllerByPort(kPort);
     if (controller == nullptr) return false;
-    CVarSetInteger(CVAR_SETTING("RemakeGamepadLayout.Active"), 0);
     CVarSetInteger(CVAR_SETTING("Controls.Profile"), profile);
-    if (profile == 3) return true;
+    if (profile == 3) return true; // Custom keeps bindings and router marker
+    CVarSetInteger(CVAR_SETTING("RemakeGamepadLayout.Active"), 0);
+    CVarSetInteger(CVAR_SETTING("ControllerHud.PresetBindings"), 0);
+    CVarSetInteger(CVAR_ENHANCEMENT("RemakeControls"), 0);
+    ShipInit::Init(CVAR_ENHANCEMENT("RemakeControls"));
+    CVarSetInteger(CVAR_SETTING("TouchControls.Style"), profile == 1 ? 0 : 2);
+    CVarSetInteger(CVAR_ENHANCEMENT("RemakeHudStyle"), profile == 1 ? 0 : 4);
     static const ButtonBind kClassic[] = {
         { BTN_A, SDL_CONTROLLER_BUTTON_A }, { BTN_B, SDL_CONTROLLER_BUTTON_B },
         { BTN_CLEFT, SDL_CONTROLLER_BUTTON_X }, { BTN_CDOWN, SDL_CONTROLLER_BUTTON_Y },

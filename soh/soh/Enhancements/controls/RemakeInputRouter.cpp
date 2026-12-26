@@ -179,15 +179,31 @@ extern "C" uint32_t RemakeInputRouter_Route(uint32_t buttons) {
 
     if (ui) {
         const bool back = (cur & BTN_L) != 0;
-        if (QuestLog_IsOpen() && back && (prevButtons & BTN_L) == 0) QuestLog_Close();
+        if (QuestLog_IsOpen()) {
+            // Journal owns input: B closes, LB/RB cycle its tabs, D-Up/Down
+            // select. Nothing leaks to the pause behind it.
+            uint32_t journal = cur & (BTN_DUP | BTN_DDOWN);
+            if (cur & BTN_CLEFT) journal |= BTN_CLEFT;
+            if (cur & BTN_R) journal |= BTN_CRIGHT;
+            if (back && (prevButtons & BTN_L) == 0) QuestLog_Close();
+            return journal;
+        }
         const bool attack = (cur & BTN_B) != 0;
         const bool paused = gPlayState != nullptr && gPlayState->pauseCtx.state != 0 &&
-                            !QuestLog_IsOpen() && !OcarinaSongMenu_IsOpen() && !RemakeControls_IsCarouselOpen();
+                            !OcarinaSongMenu_IsOpen() && !RemakeControls_IsCarouselOpen();
+        const bool dialog = gPlayState != nullptr && gPlayState->pauseCtx.state == 0 &&
+                            gPlayState->msgCtx.msgMode != MSGMODE_NONE;
         cur &= ~(BTN_B | BTN_L);
         if (back) cur |= BTN_B;
+        if (dialog) {
+            cur &= BTN_A | BTN_B | BTN_DUP | BTN_DDOWN | BTN_DLEFT | BTN_DRIGHT | BTN_START;
+        }
         if (paused) {
-            if (attack) cur |= BTN_A; // X = equip/assign in pause (A stays OK)
-            if (cur & BTN_CLEFT) { cur &= ~BTN_CLEFT; cur |= BTN_L; } // LB = previous tab (RB/BTN_R = next)
+            const int page = gPlayState->pauseCtx.pageIndex;
+            if (attack && page == PAUSE_ITEM) cur |= BTN_CUP;   // X = assign focus
+            if (attack && page == PAUSE_EQUIP) cur |= BTN_A;    // X = equip
+            if ((cur & BTN_CLEFT) && page != PAUSE_MAP) { cur &= ~BTN_CLEFT; cur |= BTN_L; } // LB prev tab; Map keeps LB list
+            if ((cur & BTN_CUSTOM_JUMP) && !(cur & BTN_CDOWN)) cur |= BTN_CDOWN; // touch Y = sort/zoom
         }
         // Y is jump + carousel sort: the sort reads BTN_CDOWN, but the
         // Manual Jump carrier must never fire from pause/dialog/carousel.

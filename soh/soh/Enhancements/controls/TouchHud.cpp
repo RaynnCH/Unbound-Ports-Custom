@@ -365,7 +365,7 @@ extern "C" void TouchHud_SetButton(uint32_t mask, int down) {
         // never talks; if Navi is actively calling, vanilla C-up answers her
         // first, exactly like a physical C-up.
         mask = 8;
-        if (RemakeControls_IsEnabled() && !(state.load() & 128)) mask = 0x800;
+        if (RemakeControls_IsEnabled() && !(state.load() & 128)) mask = 0x40; // BTN_CUSTOM_MODIFIER1: Navi/first-person (R3)
     }
     if (down) { held.fetch_or(mask); pending.fetch_or(mask); }
     else held.fetch_and(~static_cast<uint32_t>(mask));

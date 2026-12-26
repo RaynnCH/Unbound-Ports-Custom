@@ -867,7 +867,11 @@ void SohMenu::AddMenuSettings() {
         .Options(ButtonOptions().Size(Sizes::Inline));
     AddWidget(path, "Remake Gamepad Layout Preset", WIDGET_CUSTOM)
         .RaceDisable(false)
-        .CustomFunction([](WidgetInfo&) { RemakeGamepadPreset_Draw(); })
+        .CustomFunction([](WidgetInfo&) { RemakeGamepadPreset_Draw();
+#if defined(__ANDROID__) || (defined(__IOS__) && !defined(__TVOS__))
+            SetMobileIntegratedTouch();
+#endif
+        })
         .HideInSearch(true);
     AddWidget(path, "Controller Bindings", WIDGET_SEPARATOR_TEXT);
     AddWidget(path, "Popout Bindings Window", WIDGET_WINDOW_BUTTON)
@@ -1202,7 +1206,7 @@ void SohMenu::AddMenuSettings() {
         {"A", "B", "C-left", "C-down", "C-right", "C-up", "Z", "L", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"},
         {"A", "B", "Y", "Z", "X", "C-up", "L", "Extra", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"},
         {"A", "B", "X", "Y", "ZR", "Fairy", "ZL", "L", "R", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Start", "Fairy / utility", "Map"},
-        {"A", "X (attack)", "LB (quick select)", "Y (jump)", "Quick item right", "C-up (unused)", "L (target)", "B (put away / Back)", "R (quick item)", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Pause", "Z (use item)", "Map"}
+        {"A", "X (attack)", "LB (quick select)", "Y (jump)", "Quick item right", "C-up (unused)", "LT (target)", "B (put away / Back)", "RB (shield)", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Pause", "RT (main item)", "Map"}
     };
     for (int style=1; style<=4; ++style) for (int i=0; i<TouchHud::BindingCount; ++i) {
         AddWidget(path, std::string(labels[style-1][i]) + "##TouchBinding" + std::to_string(style) + "_" + TouchHud::Keys[i], WIDGET_CVAR_COMBOBOX)
