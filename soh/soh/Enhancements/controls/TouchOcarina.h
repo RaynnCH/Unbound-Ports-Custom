@@ -4,7 +4,11 @@
 namespace TouchHud {
 // Translate only touch input; never reinterpret physical-controller bindings.
 inline uint32_t OcarinaButtons(uint32_t buttons, bool playing, bool custom) {
-    if (!playing || !custom) return buttons;
+    if (!playing) return buttons;
+    // ReDemake touch Y (cd) rides the Manual Jump mask; while the ocarina
+    // is out it is the F4 note, never jump (standard and custom alike).
+    if (buttons & 0x01000000) buttons |= custom ? 0x20000 : 4;
+    if (!custom) return buttons;
     constexpr uint32_t source[] = {0x8000, 4, 1, 2, 8, 0x20, 0x10, 0x2000};
     constexpr uint32_t target[] = {0x10000, 0x20000, 0x40000, 0x80000,
                                    0x100000, 0x200000, 0x400000, 0x800000};

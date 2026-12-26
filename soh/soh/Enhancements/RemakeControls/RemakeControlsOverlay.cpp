@@ -973,7 +973,7 @@ void DrawPitchDisc(ImDrawList* dl, ImVec2 c, float r, int note, float alpha, boo
 // button (X after a B->X rebind with Auto on), binding label disc when it
 // is not, static preset face when Auto is off. Never a hardcoded B.
 void DrawBackGlyph(ImDrawList* dl, ImVec2 c, float r, float alpha) {
-    const int face = LiveFaceButton(BTN_B);
+    const int face = LiveFaceButton(RemakeInputRouter_BackMask());
     if (face >= 0) {
         DrawFaceGlyph(dl, c, r, face, alpha);
         return;
@@ -981,7 +981,7 @@ void DrawBackGlyph(ImDrawList* dl, ImVec2 c, float r, float alpha) {
     dl->AddCircleFilled(c, r, ThemeDisc(alpha), 24);
     dl->AddCircle(c, r, ThemeRing(alpha), 24, fmaxf(1.0f, r * 0.10f));
     char label[16];
-    snprintf(label, sizeof(label), "%s", BindingLabel(BTN_B, ButtonFamily(), "B"));
+    snprintf(label, sizeof(label), "%s", BindingLabel(RemakeInputRouter_BackMask(), ButtonFamily(), "B"));
     float fs = r * 1.05f;
     if (TextWidth(label, fs) > r * 1.7f) fs *= (r * 1.7f) / TextWidth(label, fs);
     DrawTextCentered(dl, label, c, fs, ThemeInk(alpha));
@@ -1156,6 +1156,38 @@ void DrawOcarinaStaff(ImDrawList* dl, ImGuiViewport* vp, float W, float H, float
                       IM_COL32(64, 224, 128, (int)(150.0f * alpha * candConf * (candAccepted ? 1.0f : 0.35f))),
                       32, fmaxf(1.5f, discR * 0.12f));
         DrawPitchDisc(dl, c, discR, cand, alpha * (candAccepted ? 1.0f : 0.75f), true);
+    }
+    // Wave: expanding rings + a rising note from the last entered disc,
+    // retriggered whenever the entered-note count grows.
+    {
+        static int sWaveCount = 0;
+        static double sWaveStart = -10.0;
+        const double now = ImGui::GetTime();
+        if (!played && count > sWaveCount) sWaveStart = now;
+        sWaveCount = played ? 0 : count;
+        const double age = now - sWaveStart;
+        if (!played && count > 0 && age >= 0.0 && age < 0.9) {
+            const int btn = notes[count - 1];
+            if (btn >= 0 && btn <= 4) {
+                const ImVec2 c(noteStartX + noteGap * (float)(count - 1), staffNoteY(btn));
+                for (int ring = 0; ring < 3; ring++) {
+                    const double t = age / 0.9 - ring * 0.18;
+                    if (t < 0.0 || t > 1.0) continue;
+                    dl->AddCircle(c, discR * (1.15f + 2.4f * (float)t),
+                                  IM_COL32(255, 214, 120, (int)(170.0f * alpha * (1.0 - t))), 40,
+                                  fmaxf(1.5f, discR * 0.10f * (1.0f - (float)t)));
+                }
+                const float rise = (float)(age / 0.9);
+                const ImVec2 nc(c.x + discR * 0.9f, c.y - discR * (1.2f + 2.2f * rise));
+                const ImU32 noteCol = IM_COL32(178, 120, 40, (int)(220.0f * alpha * (1.0f - rise)));
+                dl->AddCircleFilled(nc, discR * 0.34f, noteCol, 20);
+                dl->AddLine(ImVec2(nc.x + discR * 0.32f, nc.y), ImVec2(nc.x + discR * 0.32f, nc.y - discR * 1.15f),
+                            noteCol, fmaxf(1.5f, discR * 0.10f));
+                dl->AddLine(ImVec2(nc.x + discR * 0.32f, nc.y - discR * 1.15f),
+                            ImVec2(nc.x + discR * 0.78f, nc.y - discR * 0.88f), noteCol,
+                            fmaxf(1.5f, discR * 0.10f));
+            }
+        }
     }
     if (!played) {
         // Hint and B Back inside the parchment, replacing the old pill.

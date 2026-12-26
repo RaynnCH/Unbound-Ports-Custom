@@ -502,7 +502,14 @@ extern "C" void MicOcarina_Poll(int octaveShift, int sensitivity, int tuningCent
     gOctaveShift.store(std::min(3, std::max(-3, octaveShift)));
     gLastPoll.store(SDL_GetTicks());
     if (!gRun) {
-        StartInternal();
+        // Throttle retries: a denied permission or a failed SDL open must
+        // not spin StartInternal (and SDL_OpenAudioDevice) every frame.
+        static Uint32 sLastStart = 0;
+        const Uint32 now = SDL_GetTicks();
+        if (now - sLastStart >= 1000) {
+            sLastStart = now;
+            StartInternal();
+        }
     }
 }
 

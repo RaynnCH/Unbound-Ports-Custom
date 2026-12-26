@@ -847,7 +847,7 @@ final class IntegratedTouchView extends View {
             if (!editing && mode == 1 && c.stick == 1) continue;
             if (!editing && (state&1)!=0 && !c.key.equals("settings") && !c.key.equals("eye")) continue;
             if (!editing && ocarinaNotes() && !isNoteKey(c.key) && c.stick < 0 && !c.key.equals("settings") &&
-                    !c.key.equals("eye") && !c.key.equals("start") && !c.key.equals("map") && !c.key.equals("pad") &&
+                    !c.key.equals("eye") && !c.key.equals("l") && !c.key.equals("start") && !c.key.equals("map") && !c.key.equals("pad") &&
                     !isDpadDirection(c.key)) continue; // only the note buttons stay while playing
             boolean down=c.pointer>=0;
             if(c.stick>=0 && !editing && isFloating(c) && !down) continue;
@@ -1207,7 +1207,11 @@ final class IntegratedTouchView extends View {
             // slider pill owns the gesture before any gameplay control underneath it.
             if(ringOpen() && ringPointer<0 && sliderBegin(x,y)){ringPointer=id;return true;}
             for(Control c:controls)if(!c.key.equals("pad")&&placement.isVisible(c.key)&&c.stick<0&&c.pointer<0&&c.bounds.contains(x,y)&&
-                    ((state&1)==0||c.key.equals("settings")||c.key.equals("eye"))){chosen=c;break;}
+                    ((state&1)==0||c.key.equals("settings")||c.key.equals("eye"))&&
+                    // Hit-test matches the drawing: hidden ocarina buttons are not blind taps.
+                    (!ocarinaNotes()||isNoteKey(c.key)||c.key.equals("settings")||c.key.equals("eye")||
+                     c.key.equals("l")||c.key.equals("start")||c.key.equals("map")||isDpadDirection(c.key)))
+                    {chosen=c;break;}
             if(chosen==null && ringOpen() && ringPointer<0){
                 if(stripBegin(x,y)){ringPointer=id;return true;}
             }

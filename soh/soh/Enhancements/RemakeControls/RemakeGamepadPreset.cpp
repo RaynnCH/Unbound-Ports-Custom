@@ -69,6 +69,8 @@ void Bind(const std::shared_ptr<Ship::ControllerButton>& button,
     button->SaveButtonMappingIdsToConfig();
 }
 
+bool ApplyOcarina();
+bool ApplyStandardOcarina(bool clearCustom);
 bool Apply() {
     const auto context = Ship::Context::GetRawInstance();
     if (!context || !context->GetControlDeck()) return false;
@@ -124,6 +126,9 @@ bool Apply() {
     CVarSetInteger(CVAR_SETTING("TouchControls.Style"), 4);
     CVarSetInteger(CVAR_ENHANCEMENT("RemakeHudStyle"), 4);
     CVarSetInteger(CVAR_ENHANCEMENT("HudIconsFollowBinding"), 1);
+    // The layout clears C-Right, so standard ocarina would lose A4:
+    // applying ReDemake always applies its ocarina notes too.
+    ApplyOcarina();
     return true;
 }
 bool ApplyProfile(int profile) {
@@ -138,6 +143,7 @@ bool ApplyProfile(int profile) {
     CVarSetInteger(CVAR_SETTING("ControllerHud.PresetBindings"), 0);
     CVarSetInteger(CVAR_ENHANCEMENT("RemakeControls"), 0);
     ShipInit::Init(CVAR_ENHANCEMENT("RemakeControls"));
+    ApplyStandardOcarina(true); // no stale custom notes across profiles
     CVarSetInteger(CVAR_SETTING("TouchControls.Style"), profile == 1 ? 0 : 2);
     CVarSetInteger(CVAR_ENHANCEMENT("RemakeHudStyle"), profile == 1 ? 0 : 4);
     static const ButtonBind kClassic[] = {
