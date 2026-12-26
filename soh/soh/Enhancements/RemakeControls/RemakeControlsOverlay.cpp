@@ -3143,7 +3143,7 @@ extern "C" int RemakeHud_IconsActive(void) {
 // preset. The returned pointer may be a shared buffer: copy it at once.
 struct BindingConflictLine { char text[96]; };
 
-// --- File select HD layer ----------------------------------------------------
+// --- File select HD layer (vector, native resolution) ----------------------------------------------------
 // The remake file select is queued as vector primitives in 320x240 units and
 // rasterized here at the real window resolution (ImGui draw list), so text,
 // logo, mode artwork and portraits stay sharp on HD screens instead of the
