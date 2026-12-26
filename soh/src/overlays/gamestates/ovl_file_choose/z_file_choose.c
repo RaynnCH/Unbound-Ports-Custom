@@ -44,6 +44,8 @@ static bool FileChoose_Interactive(FileChooseContext* this);
 // Selected options row (FS_SETTING_*), one static per nameset file.
 int FileChoose_OptionsSelectedSettingPAL(void);
 int FileChoose_OptionsSelectedSettingNES(void);
+void FileChoose_OptionsSetSettingPAL(int row);
+void FileChoose_OptionsSetSettingNES(int row);
 
 #define MIN_QUEST (ResourceMgr_GameHasOriginal() ? QUEST_NORMAL : QUEST_MASTER)
 // SOH [Unbound] mod quest i is quest QUEST_MOD + i
@@ -2506,17 +2508,21 @@ void FileChoose_ConfigModeDraw(GameState* thisx) {
         }
         gSPMatrix(POLY_OPA_DISP++, MATRIX_NEWMTX(this->state.gfxCtx), G_MTX_NOPUSH | G_MTX_LOAD | G_MTX_MODELVIEW);
 
-        gSPVertex(POLY_OPA_DISP++, &this->windowVtx[0], 32, 0);
-        gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow1DL);
+        if (!FileChoose_RemakeMode(this)) {
+            gSPVertex(POLY_OPA_DISP++, &this->windowVtx[0], 32, 0);
+            gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow1DL);
 
-        gSPVertex(POLY_OPA_DISP++, &this->windowVtx[32], 32, 0);
-        gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow2DL);
+            gSPVertex(POLY_OPA_DISP++, &this->windowVtx[32], 32, 0);
+            gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow2DL);
 
-        gSPVertex(POLY_OPA_DISP++, &this->windowVtx[64], 16, 0);
-        gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow3DL);
+            gSPVertex(POLY_OPA_DISP++, &this->windowVtx[64], 16, 0);
+            gSPDisplayList(POLY_OPA_DISP++, gFileSelWindow3DL);
+        }
 
         gDPPipeSync(POLY_OPA_DISP++);
 
+        // Kept in remake mode: this draw also owns name-entry input
+        // (insert/backspace/END/save); the gold-glass panel covers it.
         if (ResourceMgr_GetGameRegion(0) == GAME_REGION_PAL && gSaveContext.language != LANGUAGE_JPN) {
             FileChoose_DrawNameEntry(&this->state);
         } else { // GAME_REGION_NTSC
@@ -2558,10 +2564,11 @@ void FileChoose_ConfigModeDraw(GameState* thisx) {
     }
 
     // draw quest menu
-    if (this->configMode == CM_QUEST_MENU || (this->configMode == CM_ROTATE_TO_QUEST_MENU) ||
-        this->configMode == CM_ROTATE_TO_NAME_ENTRY || this->configMode == CM_QUEST_TO_MAIN ||
-        this->configMode == CM_NAME_ENTRY_TO_QUEST_MENU || this->configMode == CM_ROTATE_TO_BOSS_RUSH_MENU ||
-        this->configMode == CM_ROTATE_TO_SETTINGS_MENU || this->configMode == CM_NAME_ENTRY_TO_SETTINGS_MENU) {
+    if (!FileChoose_RemakeMode(this) &&
+        (this->configMode == CM_QUEST_MENU || (this->configMode == CM_ROTATE_TO_QUEST_MENU) ||
+         this->configMode == CM_ROTATE_TO_NAME_ENTRY || this->configMode == CM_QUEST_TO_MAIN ||
+         this->configMode == CM_NAME_ENTRY_TO_QUEST_MENU || this->configMode == CM_ROTATE_TO_BOSS_RUSH_MENU ||
+         this->configMode == CM_ROTATE_TO_SETTINGS_MENU || this->configMode == CM_NAME_ENTRY_TO_SETTINGS_MENU)) {
         // window
         gDPPipeSync(POLY_OPA_DISP++);
         gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
@@ -3089,6 +3096,27 @@ static const char* FileChoose_Str(const char* en, const char* id) {
     return FileChoose_Indonesian() ? id : en;
 }
 
+// File-select touch follows the ReDemake panel, not only the native-touch
+// menu setting: with TabbedPause on but NativeTouchMenus off, the panel was
+// drawn while the gameplay overlay stayed up and taps did nothing.
+static bool FileChoose_TouchEnabled(void) {
+    return TouchMenu_Enabled() || CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) != 0;
+}
+
+static bool FileChoose_QuestMode(FileChooseContext* this) {
+    return this->menuMode == FS_MENU_MODE_CONFIG &&
+           (this->configMode == CM_ROTATE_TO_QUEST_MENU || this->configMode == CM_QUEST_MENU ||
+            this->configMode == CM_START_QUEST_MENU || this->configMode == CM_QUEST_TO_MAIN ||
+            this->configMode == CM_NAME_ENTRY_TO_QUEST_MENU);
+}
+
+static bool FileChoose_NameMode(FileChooseContext* this) {
+    return this->menuMode == FS_MENU_MODE_CONFIG &&
+           (this->configMode == CM_ROTATE_TO_NAME_ENTRY || this->configMode == CM_NAME_ENTRY ||
+            this->configMode == CM_START_NAME_ENTRY || this->configMode == CM_NAME_ENTRY_TO_MAIN ||
+            this->configMode == CM_NAME_ENTRY_TO_SETTINGS_MENU);
+}
+
 // States that accept taps and the Back/OK chrome. Everything else (fade,
 // setup and animation modes) is display-only: chrome hidden, taps dropped.
 static bool FileChoose_Interactive(FileChooseContext* this) {
@@ -3121,8 +3149,11 @@ static bool FileChoose_Interactive(FileChooseContext* this) {
 // Modes the remake panel owns. Name entry, quest, boss-rush and settings
 // menus keep their vanilla window; options gets the gold-glass panel.
 static bool FileChoose_RemakeMode(FileChooseContext* this) {
-    if (CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) == 0 && !TouchMenu_Enabled()) {
+    if (!FileChoose_TouchEnabled()) {
         return false;
+    }
+    if (FileChoose_QuestMode(this) || FileChoose_NameMode(this)) {
+        return true;
     }
     if (this->menuMode == FS_MENU_MODE_SELECT) {
         return true;
@@ -3187,16 +3218,17 @@ enum {
     FS_HIT_COUNT
 };
 
+#define FS_SUB_OPTIONS 100
 #define FS_PANEL_X0 36
 #define FS_PANEL_X1 284
 #define FS_PANEL_Y0 14
-#define FS_PANEL_Y1 200
+#define FS_PANEL_Y1 204
 #define FS_CARD_X0 48
 #define FS_CARD_X1 272
-#define FS_CARD_Y0 48
-#define FS_CARD_H 34
-#define FS_CARD_STEP 38
-#define FS_PILL_Y 164
+#define FS_CARD_Y0 46
+#define FS_CARD_H 36
+#define FS_CARD_STEP 40
+#define FS_PILL_Y 168
 #define FS_PILL_H 22
 
 static s32 sFsMenuFile = -1; // long-press menu target, -1 closed
@@ -3374,7 +3406,15 @@ static void FileChoose_ArmPendingConfirm(FileChooseContext* this) {
     sFsLastTapFile = -1;
 }
 
+static s32 FileChoose_SubHitTest(FileChooseContext* this, f32 x, f32 y);
+static bool FileChoose_HandleSubTap(FileChooseContext* this, s32 hit);
+
 static s32 FileChoose_HitTest(FileChooseContext* this, f32 x, f32 y) {
+    if (this->menuMode == FS_MENU_MODE_CONFIG &&
+        (this->configMode == CM_NAME_ENTRY || this->configMode == CM_QUEST_MENU ||
+         this->configMode == CM_OPTIONS_MENU)) {
+        return FileChoose_SubHitTest(this, x, y);
+    }
     // Menu pills first: they overlap the card below/above their file.
     static const s32 order[] = { FS_HIT_MENU_COPY, FS_HIT_MENU_ERASE, FS_HIT_FILE_0, FS_HIT_FILE_1,
                                  FS_HIT_FILE_2,    FS_HIT_COPY,       FS_HIT_ERASE,  FS_HIT_OPTIONS,
@@ -3426,6 +3466,10 @@ static void FileChoose_TapFile(FileChooseContext* this, s32 file) {
 }
 
 static void FileChoose_HandleTap(FileChooseContext* this, s32 hit) {
+    if (hit >= FS_SUB_OPTIONS) {
+        FileChoose_HandleSubTap(this, hit);
+        return;
+    }
     if (sFsMenuFile >= 0) {
         if (hit == FS_HIT_MENU_COPY || hit == FS_HIT_MENU_ERASE) {
             // Enter the vanilla Copy/Erase flow with this file preselected
@@ -3478,10 +3522,252 @@ static void FileChoose_HandleTap(FileChooseContext* this, s32 hit) {
     }
 }
 
+
+// --- submenu touch (quest mode / name keyboard / options) -------------------
+// Encoded hits: options 100+row*16+value (8 = row label, 9 = row body),
+// keyboard 200+charIndex, 270 cancel / 271 backspace / 272 END,
+// quest 300 left / 301 right / 302 logo-confirm. Draw and touch share the
+// rect helpers below so a tap target can never drift from what is drawn.
+#define FS_SUB_KEYBOARD 200
+#define FS_SUB_CANCEL 270
+#define FS_SUB_BACKSPACE 271
+#define FS_SUB_END 272
+#define FS_SUB_QUEST_LEFT 300
+#define FS_SUB_QUEST_RIGHT 301
+#define FS_SUB_QUEST_CONFIRM 302
+
+#define FS_KBD_X0 49
+#define FS_KBD_COL_W 17
+#define FS_KBD_Y0 78
+#define FS_KBD_ROW_H 19
+#define FS_KBD_BTN_Y 178
+#define FS_KBD_BTN_H 20
+#define FS_QUEST_CARD_X0 78
+#define FS_QUEST_CARD_X1 242
+#define FS_QUEST_CARD_Y0 54
+#define FS_QUEST_CARD_Y1 170
+#define FS_OPT_ROW_Y0 46
+#define FS_OPT_ROW_STEP 36
+#define FS_OPT_ROW_H 32
+
+static s32 FileChoose_TextWidth(const char* text, f32 scale);
+static s32 sFsOptSel = -1;    // options row shown selected (3 = brightness)
+static s32 sFsOptGetter = -1; // last vanilla selected row seen
+
+static const char* FileChoose_OptionsValueLabel(s32 row, s32 value) {
+    static const char* sound[4] = { "Stereo", "Mono", "Headset", "Surround" };
+    if (row == 0) {
+        return sound[value & 3];
+    }
+    if (row == 1) {
+        return value == 0 ? FileChoose_Str("Switch", "Ganti") : FileChoose_Str("Hold", "Tahan");
+    }
+    switch (CVarGetInteger(CVAR_SETTING("Languages"), 0)) {
+        case LANGUAGE_GER:
+            return "Deutsch";
+        case LANGUAGE_FRA:
+            return "Francais";
+        case LANGUAGE_JPN:
+            return "Japanese";
+        case LANGUAGE_INDONESIAN_SETTING:
+            return "Indonesia";
+        default:
+            return "English";
+    }
+}
+
+static s32 FileChoose_OptionsValueCount(s32 row) {
+    return row == 0 ? 4 : row == 1 ? 2 : row == 2 ? 1 : 0;
+}
+
+static bool FileChoose_OptionsChipRect(s32 row, s32 value, s32* x0, s32* y0, s32* x1, s32* y1) {
+    s32 x = FS_CARD_X0 + 10;
+    s32 i;
+    if (value < 0 || value >= FileChoose_OptionsValueCount(row)) {
+        return false;
+    }
+    for (i = 0; i < value; i++) {
+        x += FileChoose_TextWidth(FileChoose_OptionsValueLabel(row, i), 0.75f) + 18;
+    }
+    *x0 = x;
+    *x1 = x + FileChoose_TextWidth(FileChoose_OptionsValueLabel(row, value), 0.75f) + 12;
+    *y0 = FS_OPT_ROW_Y0 + row * FS_OPT_ROW_STEP + 16;
+    *y1 = *y0 + 14;
+    return true;
+}
+
+static s32 FileChoose_OptionsSelected(FileChooseContext* this) {
+    s32 getter = (ResourceMgr_GetGameRegion(0) == GAME_REGION_PAL && gSaveContext.language != LANGUAGE_JPN)
+                     ? FileChoose_OptionsSelectedSettingPAL()
+                     : FileChoose_OptionsSelectedSettingNES();
+    (void)this;
+    if (getter != sFsOptGetter) {
+        sFsOptGetter = getter;
+        if (sFsOptSel != 3) {
+            sFsOptSel = getter;
+        }
+    }
+    return sFsOptSel >= 0 ? sFsOptSel : getter;
+}
+
+static void FileChoose_OptionsSelectRow(s32 row) {
+    sFsOptSel = row;
+    if (row <= FS_SETTING_LANGUAGE) {
+        FileChoose_OptionsSetSettingPAL(row);
+        FileChoose_OptionsSetSettingNES(row);
+        sFsOptGetter = row;
+    }
+}
+
+static s32 FileChoose_SubHitTest(FileChooseContext* this, f32 x, f32 y) {
+    s32 row, value;
+    if (this->menuMode != FS_MENU_MODE_CONFIG) {
+        return FS_HIT_NONE;
+    }
+    if (this->configMode == CM_NAME_ENTRY) {
+        if (y >= FS_KBD_Y0 && y < FS_KBD_Y0 + 5 * FS_KBD_ROW_H && x >= FS_KBD_X0 &&
+            x < FS_KBD_X0 + 13 * FS_KBD_COL_W) {
+            return FS_SUB_KEYBOARD + ((s32)(y - FS_KBD_Y0) / FS_KBD_ROW_H) * 13 +
+                   ((s32)(x - FS_KBD_X0) / FS_KBD_COL_W);
+        }
+        if (y >= FS_KBD_BTN_Y && y < FS_KBD_BTN_Y + FS_KBD_BTN_H) {
+            if (x >= 49 && x < 109) {
+                return FS_SUB_CANCEL;
+            }
+            if (x >= 115 && x < 181) {
+                return FS_SUB_BACKSPACE;
+            }
+            if (x >= 187 && x < 270) {
+                return FS_SUB_END;
+            }
+        }
+        return FS_HIT_NONE;
+    }
+    if (this->configMode == CM_QUEST_MENU) {
+        if (y >= 96 && y < 144 && x >= 44 && x < 72) {
+            return FS_SUB_QUEST_LEFT;
+        }
+        if (y >= 96 && y < 144 && x >= 248 && x < 276) {
+            return FS_SUB_QUEST_RIGHT;
+        }
+        if (x >= FS_QUEST_CARD_X0 && x < FS_QUEST_CARD_X1 && y >= FS_QUEST_CARD_Y0 && y < FS_QUEST_CARD_Y1) {
+            return FS_SUB_QUEST_CONFIRM;
+        }
+        return FS_HIT_NONE;
+    }
+    if (this->configMode == CM_OPTIONS_MENU) {
+        for (row = 0; row < 4; row++) {
+            s32 ry0 = FS_OPT_ROW_Y0 + row * FS_OPT_ROW_STEP;
+            if (x < FS_CARD_X0 || x >= FS_CARD_X1 || y < ry0 || y >= ry0 + FS_OPT_ROW_H) {
+                continue;
+            }
+            for (value = 0; value < FileChoose_OptionsValueCount(row); value++) {
+                s32 x0, y0, x1, y1;
+                if (FileChoose_OptionsChipRect(row, value, &x0, &y0, &x1, &y1) && x >= x0 && x < x1 && y >= y0 &&
+                    y < y1) {
+                    return FS_SUB_OPTIONS + row * 16 + value;
+                }
+            }
+            return FS_SUB_OPTIONS + row * 16 + (y < ry0 + 16 ? 8 : 9);
+        }
+    }
+    return FS_HIT_NONE;
+}
+
+static void FileChoose_PressA(FileChooseContext* this) {
+    Input* input = &this->state.input[0];
+    input->press.button |= BTN_A;
+    input->cur.button |= BTN_A;
+}
+
+// Language lives in Settings > General (Indonesian included); cycling here
+// writes that same setting, never only the save language.
+static void FileChoose_CycleLanguage(void) {
+    static const s32 order[4] = { LANGUAGE_ENG, LANGUAGE_GER, LANGUAGE_FRA, LANGUAGE_INDONESIAN_SETTING };
+    s32 current = CVarGetInteger(CVAR_SETTING("Languages"), LANGUAGE_ENG);
+    s32 index = 0;
+    s32 i;
+    for (i = 0; i < 4; i++) {
+        if (order[i] == current) {
+            index = i;
+        }
+    }
+    current = order[(index + 1) % 4];
+    CVarSetInteger(CVAR_SETTING("Languages"), current);
+    gSaveContext.language = current == LANGUAGE_INDONESIAN_SETTING ? LANGUAGE_ENG : current;
+    GameInteractor_ExecuteOnSetGameLanguage();
+}
+
+static bool FileChoose_HandleSubTap(FileChooseContext* this, s32 hit) {
+    if (hit >= FS_SUB_KEYBOARD && hit < FS_SUB_KEYBOARD + 65) {
+        s32 index = hit - FS_SUB_KEYBOARD;
+        this->kbdX = index % 13;
+        this->kbdY = index / 13;
+        this->charIndex = index;
+        this->stickRelX = this->stickRelY = 0;
+        FileChoose_PressA(this); // name-entry draw inserts the character
+        return true;
+    }
+    switch (hit) {
+        case FS_SUB_BACKSPACE:
+        case FS_SUB_END:
+            this->kbdY = 5;
+            this->kbdX = hit == FS_SUB_END ? FS_KBD_BTN_END : FS_KBD_BTN_BACKSPACE;
+            this->stickRelX = this->stickRelY = 0;
+            FileChoose_PressA(this);
+            return true;
+        case FS_SUB_CANCEL:
+            // Same exit the vanilla B-on-empty-name path takes.
+            this->newFileNameCharCount = 0;
+            if (this->prevConfigMode == CM_QUEST_MENU) {
+                this->configMode = CM_NAME_ENTRY_TO_QUEST_MENU;
+            } else if (this->prevConfigMode == CM_SETTINGS_MENU) {
+                this->configMode = CM_NAME_ENTRY_TO_SETTINGS_MENU;
+            } else {
+                this->configMode = CM_NAME_ENTRY_TO_MAIN;
+            }
+            this->prevConfigMode = CM_NAME_ENTRY;
+            CVarSetInteger(CVAR_GENERAL("OnFileSelectNameEntry"), 0);
+            FileChoose_CursorSfx();
+            return true;
+        case FS_SUB_QUEST_LEFT:
+        case FS_SUB_QUEST_RIGHT:
+            // Quest update cycles on stickRelX, skipping hidden quests.
+            this->stickRelX = hit == FS_SUB_QUEST_RIGHT ? 40 : -40;
+            this->stickRelY = 0;
+            return true;
+        case FS_SUB_QUEST_CONFIRM:
+            this->stickRelX = this->stickRelY = 0;
+            FileChoose_PressA(this);
+            return true;
+        default:
+            break;
+    }
+    if (hit >= FS_SUB_OPTIONS && hit < FS_SUB_OPTIONS + 64) {
+        s32 row = (hit - FS_SUB_OPTIONS) / 16;
+        s32 value = (hit - FS_SUB_OPTIONS) % 16;
+        FileChoose_OptionsSelectRow(row);
+        FileChoose_CursorSfx();
+        if (value == 8) {
+            return true; // label tap: select the row only
+        }
+        if (row == 0) {
+            gSaveContext.audioSetting = value == 9 ? (gSaveContext.audioSetting + 1) % 4 : value;
+        } else if (row == 1) {
+            gSaveContext.zTargetSetting = value == 9 ? (gSaveContext.zTargetSetting ^ 1) : value;
+        } else if (row == 2) {
+            FileChoose_CycleLanguage();
+        }
+        // Row 3 is the brightness check: selecting it is the whole action.
+        return true;
+    }
+    return false;
+}
+
 static void FileChoose_TouchUpdate(FileChooseContext* this) {
     Input* input = &this->state.input[0];
     sFsFrame++;
-    if (!TouchMenu_Enabled() || !FileChoose_Interactive(this)) {
+    if (!FileChoose_TouchEnabled() || !FileChoose_Interactive(this)) {
         TouchMenu_ClearPointers();
         while (TouchMenu_PollAction() != 0) {
         }
@@ -3696,6 +3982,32 @@ static void FileChoose_DecodeName(const SaveFileMetaInfo* meta, char* out, s32 o
     out[n] = '\0';
 }
 
+
+// One keyboard/name code as a display character (PAL and NES alphanumeric
+// charsets; kana pages have no Latin glyph and read as '?').
+static char FileChoose_DecodeCode(s32 code, bool pal) {
+    if (pal) {
+        if (code < 10) return '0' + code;
+        if (code < 36) return 'A' + code - 10;
+        if (code < 62) return 'a' + code - 36;
+        if (code == 62) return ' ';
+        if (code == 63) return '_';
+        if (code == 64) return '.';
+        return '?';
+    }
+    if (code < 10) return '0' + code;
+    if (code >= 171 && code < 197) return 'A' + code - 171;
+    if (code >= 197 && code < 223) return 'a' + code - 197;
+    if (code == 223) return ' ';
+    if (code == 228) return '-';
+    if (code == 234) return '.';
+    return '?';
+}
+
+static bool FileChoose_PalKeyboard(void) {
+    return ResourceMgr_GetGameRegion(0) == GAME_REGION_PAL && gSaveContext.language != LANGUAGE_JPN;
+}
+
 static const char* FileChoose_TitleText(FileChooseContext* this) {
     if (this->menuMode == FS_MENU_MODE_SELECT) {
         return FileChoose_Str("Open this file?", "Buka berkas ini?");
@@ -3851,17 +4163,17 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
     FileChoose_Fill(this, x0 + 1, y0 + 1, x1 - 1, y0 + 2, 255, 246, 220, a * 70 / 255); // glass sheen
 
     snprintf(line, sizeof(line), "%s %d", FileChoose_Str("File", "Berkas"), file + 1);
-    FileChoose_Text(this, line, x0 + 8, y0 + 3, 0.8f, 236, 200, 116, a);
+    FileChoose_Text(this, line, x0 + 8, y0 + 2, 0.95f, 255, 214, 130, a);
     if (!meta->valid) {
-        FileChoose_Text(this, FileChoose_Str("Empty slot - double-tap to create", "Slot kosong - ketuk 2x untuk buat"),
-                        x0 + 52, y0 + 4, 0.7f, 170, 175, 185, a);
+        FileChoose_Text(this, FileChoose_Str("Empty - double-tap to create", "Kosong - ketuk 2x untuk buat"),
+                        x0 + 58, y0 + 3, 0.85f, 215, 222, 235, a);
         return;
     }
     {
         char name[16];
         const char* quest = NULL;
         FileChoose_DecodeName(meta, name, sizeof(name));
-        FileChoose_Text(this, name[0] != '\0' ? name : "Link", x0 + 52, y0 + 3, 0.85f, 245, 238, 220, a);
+        FileChoose_Text(this, name[0] != '\0' ? name : "Link", x0 + 58, y0 + 2, 1.0f, 255, 248, 230, a);
         switch (meta->quest) {
             case QUEST_RANDOMIZER:
                 quest = "RAND";
@@ -3880,11 +4192,11 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
                 break;
         }
         if (quest != NULL && quest[0] != '\0') {
-            FileChoose_Text(this, quest, x1 - 8 - FileChoose_TextWidth(quest, 0.7f), y0 + 4, 0.7f, 236, 200, 116, a);
+            FileChoose_Text(this, quest, x1 - 8 - FileChoose_TextWidth(quest, 0.85f), y0 + 3, 0.85f, 255, 214, 130, a);
         }
         if (!FileChoose_IsSaveCompatible(meta)) {
-            FileChoose_Text(this, FileChoose_Str("Incompatible", "Tidak kompatibel"), x0 + 8, y0 + 15, 0.7f, 240, 120,
-                            110, a);
+            FileChoose_Text(this, FileChoose_Str("Incompatible", "Tidak kompatibel"), x0 + 8, y0 + 17, 0.85f, 255, 150,
+                            140, a);
             return;
         }
     }
@@ -3899,7 +4211,7 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
         }
         for (i = 0; i < capacity; i++) {
             s32 hx = x0 + 8 + i * 7;
-            s32 hy = y0 + 15;
+            s32 hy = y0 + 16;
             bool defense = meta->defense != 0;
             if (i < full) {
                 FileChoose_DrawHeart(this, hx, hy, 7, 7, defense, true, a);
@@ -3912,18 +4224,22 @@ static void FileChoose_DrawCard(FileChooseContext* this, s32 file, s32 selectedH
         }
         snprintf(line, sizeof(line), "%s %d   %s %d   %s %d", FileChoose_Str("Deaths", "Kematian"), meta->deaths,
                  "Rupees", meta->rupees, FileChoose_Str("Tokens", "Token"), meta->gsTokens);
-        FileChoose_Text(this, line, x0 + 8 + capacity * 7 + 6, y0 + 15, 0.65f, 200, 205, 215, a);
+        FileChoose_Text(this, line, x0 + 8, y0 + 25, 0.8f, 232, 238, 248, a);
     }
-    // Location / age / clock only when the save really carries them.
+    // Location / age / clock only when the save really carries them, on the
+    // same bottom line right-aligned so it can never run over the stats.
     if (meta->hasLocationInfo) {
         const char* scene = FileSelect_SceneNameForEntrance(meta->entranceIndex);
         s32 hour = (meta->dayTime * 24) / 0x10000;
         s32 minute = ((meta->dayTime * 24 * 60) / 0x10000) % 60;
         if (scene != NULL && scene[0] != '\0') {
-            snprintf(line, sizeof(line), "%.30s  |  %s  |  %02d:%02d", scene,
+            snprintf(line, sizeof(line), "%.16s | %s | %02d:%02d", scene,
                      meta->linkAge == 1 ? FileChoose_Str("Child", "Anak") : FileChoose_Str("Adult", "Dewasa"), hour,
                      minute);
-            FileChoose_Text(this, line, x0 + 8, y0 + 24, 0.65f, 170, 190, 205, a);
+            if (x1 - 8 - FileChoose_TextWidth(line, 0.8f) > x0 + 150) {
+                FileChoose_Text(this, line, x1 - 8 - FileChoose_TextWidth(line, 0.8f), y0 + 25, 0.8f, 195, 220,
+                                235, a);
+            }
         }
     }
 }
@@ -3939,11 +4255,11 @@ static void FileChoose_DrawPill(FileChooseContext* this, s32 id, const char* lab
         s32 ring = 120 + this->highlightColor[3] * 135 / 200;
         FileChoose_Fill(this, x0 - 2, y0 - 2, x1 + 2, y1 + 2, 236, 200, 116, a * ring / 255);
         FileChoose_Fill(this, x0, y0, x1, y1, 204, 152, 64, a);
-        FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 5, 0.8f, 30, 24, 12, a);
+        FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 4, 0.95f, 30, 24, 12, a);
     } else {
         FileChoose_Fill(this, x0, y0, x1, y1, 22, 26, 36, a * 215 / 255);
         FileChoose_Border(this, x0, y0, x1, y1, 150, 124, 64, a);
-        FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 5, 0.8f, 245, 238, 220, a);
+        FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 4, 0.95f, 255, 248, 230, a);
     }
 }
 
@@ -3957,38 +4273,11 @@ static bool FileChoose_OptionsMode(FileChooseContext* this) {
 // follow Settings > General > Language, and the language value is that same
 // setting, Indonesian included, never the save language alone.
 static void FileChoose_DrawOptionsPanel(FileChooseContext* this, s32 a) {
-    static const char* soundValues[4] = { "Stereo", "Mono", "Headset", "Surround" };
-    const char* targetValues[2];
-    const char* languageValue;
-    s32 selected;
-    s32 row;
-    s32 i;
-    targetValues[0] = FileChoose_Str("Switch", "Ganti");
-    targetValues[1] = FileChoose_Str("Hold", "Tahan");
-    switch (CVarGetInteger(CVAR_SETTING("Languages"), 0)) {
-        case LANGUAGE_GER:
-            languageValue = "Deutsch";
-            break;
-        case LANGUAGE_FRA:
-            languageValue = "Francais";
-            break;
-        case LANGUAGE_JPN:
-            languageValue = "Japanese";
-            break;
-        case LANGUAGE_INDONESIAN_SETTING:
-            languageValue = "Indonesia";
-            break;
-        default:
-            languageValue = "English";
-            break;
-    }
-    selected = (ResourceMgr_GetGameRegion(0) == GAME_REGION_PAL && gSaveContext.language != LANGUAGE_JPN)
-                   ? FileChoose_OptionsSelectedSettingPAL()
-                   : FileChoose_OptionsSelectedSettingNES();
-
+    s32 selected = FileChoose_OptionsSelected(this);
+    s32 row, value, i;
     for (row = 0; row < 4; row++) {
-        s32 y0 = FS_CARD_Y0 + row * 34;
-        s32 y1 = y0 + 30;
+        s32 y0 = FS_OPT_ROW_Y0 + row * FS_OPT_ROW_STEP;
+        s32 y1 = y0 + FS_OPT_ROW_H;
         bool isSelected = row == selected;
         const char* label = row == 0   ? FileChoose_Str("Sound", "Suara")
                             : row == 1 ? FileChoose_Str("Z-Targeting", "Bidik Z")
@@ -3998,45 +4287,194 @@ static void FileChoose_DrawOptionsPanel(FileChooseContext* this, s32 a) {
             s32 ring = 120 + this->highlightColor[3] * 135 / 200;
             FileChoose_Fill(this, FS_CARD_X0 - 2, y0 - 2, FS_CARD_X1 + 2, y1 + 2, 236, 200, 116, a * ring / 255);
         }
-        FileChoose_Fill(this, FS_CARD_X0, y0, FS_CARD_X1, y1, isSelected ? 46 : 22, isSelected ? 40 : 26,
-                        isSelected ? 30 : 36, a * 215 / 255);
-        FileChoose_Border(this, FS_CARD_X0, y0, FS_CARD_X1, y1, 150, 124, 64, a);
+        FileChoose_Fill(this, FS_CARD_X0, y0, FS_CARD_X1, y1, isSelected ? 52 : 24, isSelected ? 44 : 28,
+                        isSelected ? 30 : 38, a * 235 / 255);
+        FileChoose_Border(this, FS_CARD_X0, y0, FS_CARD_X1, y1, 170, 140, 72, a);
         FileChoose_Fill(this, FS_CARD_X0 + 1, y0 + 1, FS_CARD_X1 - 1, y0 + 2, 255, 246, 220, a * 70 / 255);
-        FileChoose_Text(this, label, FS_CARD_X0 + 8, y0 + 4, 0.8f, 236, 200, 116, a);
-        if (row == 0) {
-            s32 x = FS_CARD_X0 + 62;
-            for (i = 0; i < 4; i++) {
-                bool current = gSaveContext.audioSetting == i;
-                FileChoose_Text(this, soundValues[i], x, y0 + 15, 0.65f, current ? 255 : 150,
-                                current ? 226 : 155, current ? 150 : 165, a);
-                x += FileChoose_TextWidth(soundValues[i], 0.65f) + 10;
+        FileChoose_Text(this, label, FS_CARD_X0 + 10, y0 + 2, 0.95f, 255, 214, 130, a);
+        if (row == 2) {
+            const char* note = FileChoose_Str("(Settings > General)", "(Pengaturan > Umum)");
+            FileChoose_Text(this, note, FS_CARD_X1 - 10 - FileChoose_TextWidth(note, 0.7f), y0 + 4, 0.7f, 200, 208,
+                            220, a);
+        }
+        // Tappable value chips; the current value is gold-filled.
+        for (value = 0; value < FileChoose_OptionsValueCount(row); value++) {
+            s32 x0, cy0, x1, cy1;
+            bool current = (row == 0 && gSaveContext.audioSetting == value) ||
+                           (row == 1 && gSaveContext.zTargetSetting == value) || row == 2;
+            if (!FileChoose_OptionsChipRect(row, value, &x0, &cy0, &x1, &cy1)) {
+                continue;
             }
-        } else if (row == 1) {
-            s32 x = FS_CARD_X0 + 62;
-            for (i = 0; i < 2; i++) {
-                bool current = gSaveContext.zTargetSetting == i;
-                FileChoose_Text(this, targetValues[i], x, y0 + 15, 0.65f, current ? 255 : 150,
-                                current ? 226 : 155, current ? 150 : 165, a);
-                x += FileChoose_TextWidth(targetValues[i], 0.65f) + 12;
+            if (current) {
+                FileChoose_Fill(this, x0, cy0, x1, cy1, 204, 152, 64, a);
+                FileChoose_TextCentered(this, FileChoose_OptionsValueLabel(row, value), (x0 + x1) / 2, cy0 + 2,
+                                        0.75f, 30, 24, 12, a);
+            } else {
+                FileChoose_Fill(this, x0, cy0, x1, cy1, 16, 20, 30, a * 220 / 255);
+                FileChoose_Border(this, x0, cy0, x1, cy1, 140, 116, 60, a);
+                FileChoose_TextCentered(this, FileChoose_OptionsValueLabel(row, value), (x0 + x1) / 2, cy0 + 2,
+                                        0.75f, 240, 238, 230, a);
             }
-        } else if (row == 2) {
-            FileChoose_Text(this, languageValue, FS_CARD_X0 + 62, y0 + 15, 0.65f, 255, 226, 150, a);
-            FileChoose_Text(this, FileChoose_Str("(Settings > General)", "(Pengaturan > Umum)"),
-                            FS_CARD_X0 + 62 + FileChoose_TextWidth(languageValue, 0.65f) + 10, y0 + 15, 0.6f, 150,
-                            155, 165, a);
-        } else {
+        }
+        if (row == 3) {
             // Brightness check: dark-to-bright bars, as on the vanilla screen.
             for (i = 0; i < 6; i++) {
                 s32 shade = 24 + i * 42;
-                FileChoose_Fill(this, FS_CARD_X0 + 62 + i * 26, y0 + 14, FS_CARD_X0 + 86 + i * 26, y0 + 24, shade,
+                FileChoose_Fill(this, FS_CARD_X0 + 10 + i * 34, y0 + 17, FS_CARD_X0 + 40 + i * 34, y0 + 29, shade,
                                 shade, shade, a);
             }
         }
     }
     FileChoose_TextCentered(this,
-                            FileChoose_Str("Left/Right: change  |  B: save & back",
-                                           "Kiri/Kanan: ubah  |  B: simpan & kembali"),
-                            160, FS_PANEL_Y1 - 11, 0.65f, 170, 175, 185, a * 200 / 255);
+                            FileChoose_Str("Tap a value to set it  |  Back: save",
+                                           "Ketuk nilai untuk memilih  |  Kembali: simpan"),
+                            160, FS_PANEL_Y1 - 12, 0.7f, 215, 222, 235, a);
+}
+
+// Quest/mode select: gold-glass card, tap the arrows to cycle, tap the card
+// (logo area) to confirm. Names/descriptions follow Settings > General.
+static void FileChoose_DrawQuestPanel(FileChooseContext* this, s32 a) {
+    s8 quest = this->questType[this->buttonIndex];
+    const char* name;
+    const char* desc;
+    s32 total = 0, position = 0, q;
+    switch (quest) {
+        case QUEST_MASTER:
+            name = "Master Quest";
+            desc = FileChoose_Str("Remixed dungeons, harder journey", "Dungeon diacak, perjalanan lebih sulit");
+            break;
+        case QUEST_RANDOMIZER:
+            name = "Randomizer";
+            desc = FileChoose_Str("Items shuffled across Hyrule", "Item diacak di seluruh Hyrule");
+            break;
+        case QUEST_BOSSRUSH:
+            name = "Boss Rush";
+            desc = FileChoose_Str("Fight the bosses back to back", "Lawan para boss berurutan");
+            break;
+        case QUEST_SPEEDRUN:
+            name = "Speedrun";
+            desc = FileChoose_Str("Race the clock", "Balapan melawan waktu");
+            break;
+        case QUEST_SPEEDRUN_MASTER:
+            name = "Speedrun MQ";
+            desc = FileChoose_Str("Master Quest against the clock", "Master Quest melawan waktu");
+            break;
+        case QUEST_NORMAL:
+            name = FileChoose_Str("Original Quest", "Quest Asli");
+            desc = FileChoose_Str("The classic adventure", "Petualangan klasik");
+            break;
+        default:
+            name = ModQuests_GetName(quest - QUEST_MOD);
+            if (name == NULL || name[0] == '\0') {
+                name = "Mod Quest";
+            }
+            desc = FileChoose_Str("Mod quest", "Quest mod");
+            break;
+    }
+    for (q = MIN_QUEST; q <= MAX_QUEST; q++) {
+        if (!SohFileSelect_IsQuestHidden((s8)q)) {
+            if (q < quest) {
+                position++;
+            }
+            total++;
+        }
+    }
+    // Arrows
+    FileChoose_Fill(this, 44, 96, 72, 144, 24, 28, 38, a * 235 / 255);
+    FileChoose_Border(this, 44, 96, 72, 144, 190, 156, 80, a);
+    FileChoose_TextCentered(this, "<", 58, 108, 1.4f, 255, 214, 130, a);
+    FileChoose_Fill(this, 248, 96, 276, 144, 24, 28, 38, a * 235 / 255);
+    FileChoose_Border(this, 248, 96, 276, 144, 190, 156, 80, a);
+    FileChoose_TextCentered(this, ">", 262, 108, 1.4f, 255, 214, 130, a);
+    // Card (logo area = confirm)
+    FileChoose_Fill(this, FS_QUEST_CARD_X0 - 2, FS_QUEST_CARD_Y0 - 2, FS_QUEST_CARD_X1 + 2, FS_QUEST_CARD_Y1 + 2, 236,
+                    200, 116, a * (120 + this->highlightColor[3] * 135 / 200) / 255);
+    FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 18, 22, 34,
+                    a * 245 / 255);
+    FileChoose_Border(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 190, 156, 80, a);
+    FileChoose_Triforce(this, 160, FS_QUEST_CARD_Y0 + 12, 9, a);
+    FileChoose_TextCentered(this, "THE LEGEND OF ZELDA", 160, FS_QUEST_CARD_Y0 + 44, 0.8f, 215, 222, 235, a);
+    FileChoose_TextCentered(this, name, 160, FS_QUEST_CARD_Y0 + 58, 1.15f, 255, 248, 230, a);
+    FileChoose_TextCentered(this, desc, 160, FS_QUEST_CARD_Y0 + 78, 0.75f, 220, 228, 240, a);
+    if (total > 1) {
+        s32 i;
+        for (i = 0; i < total; i++) {
+            s32 cx = 160 + (i * 14) - ((total - 1) * 7);
+            FileChoose_Fill(this, cx - 3, FS_QUEST_CARD_Y1 - 14, cx + 3, FS_QUEST_CARD_Y1 - 8,
+                            i == position ? 255 : 110, i == position ? 214 : 116, i == position ? 130 : 90, a);
+        }
+    }
+    FileChoose_TextCentered(this,
+                            FileChoose_Str("Tap arrows: change  |  Tap card: confirm",
+                                           "Ketuk panah: ganti  |  Ketuk kartu: konfirmasi"),
+                            160, FS_PANEL_Y1 - 12, 0.7f, 215, 222, 235, a);
+}
+
+// Name entry: gold-glass keyboard over the vanilla blue window. Every cell,
+// backspace, END and cancel are tappable; insertion/save stay on the vanilla
+// path (tap sets kbdX/kbdY/charIndex and presses A for that frame).
+static void FileChoose_DrawNamePanel(FileChooseContext* this, s32 a) {
+    bool pal = FileChoose_PalKeyboard();
+    const SaveFileMetaInfo* meta = Save_GetSaveMetaInfo(this->buttonIndex);
+    s32 row, col, i;
+    // Name plate: 8 slots, cursor slot underlined gold.
+    FileChoose_Fill(this, 76, 44, 244, 68, 16, 20, 30, a * 245 / 255);
+    FileChoose_Border(this, 76, 44, 244, 68, 190, 156, 80, a);
+    for (i = 0; i < 8; i++) {
+        char text[2] = { FileChoose_DecodeCode(meta->playerName[i], pal), '\0' };
+        s32 cx = 76 + i * 21 + 10;
+        bool empty = text[0] == ' ' || text[0] == '?';
+        FileChoose_TextCentered(this, empty ? "_" : text, cx, 48, 1.1f, empty ? 130 : 255, empty ? 136 : 248,
+                                empty ? 150 : 230, a);
+        if (i == this->newFileNameCharCount) {
+            FileChoose_Fill(this, cx - 8, 64, cx + 8, 66, 255, 214, 130, a);
+        }
+    }
+    for (row = 0; row < 5; row++) {
+        for (col = 0; col < 13; col++) {
+            s32 index = row * 13 + col;
+            s32 x0 = FS_KBD_X0 + col * FS_KBD_COL_W;
+            s32 y0 = FS_KBD_Y0 + row * FS_KBD_ROW_H;
+            s32 code = pal ? D_808123F0[index] : gKeyboardCharactersAlphanumeric[index];
+            char text[2] = { FileChoose_DecodeCode(code, pal), '\0' };
+            bool selected = this->kbdY < 5 && this->charIndex == index;
+            if (selected) {
+                FileChoose_Fill(this, x0, y0, x0 + FS_KBD_COL_W - 2, y0 + FS_KBD_ROW_H - 2, 204, 152, 64, a);
+            } else {
+                FileChoose_Fill(this, x0, y0, x0 + FS_KBD_COL_W - 2, y0 + FS_KBD_ROW_H - 2, 24, 28, 38,
+                                a * 235 / 255);
+                FileChoose_Border(this, x0, y0, x0 + FS_KBD_COL_W - 2, y0 + FS_KBD_ROW_H - 2, 120, 100, 56, a);
+            }
+            FileChoose_TextCentered(this, text[0] == ' ' ? "_" : text, x0 + (FS_KBD_COL_W - 2) / 2, y0 + 2, 0.95f,
+                                    selected ? 30 : 248, selected ? 24 : 244, selected ? 12 : 232, a);
+        }
+    }
+    // Cancel / backspace / END
+    {
+        static const s32 btnX[3] = { 49, 115, 187 };
+        static const s32 btnW[3] = { 60, 66, 83 };
+        const char* labels[3];
+        labels[0] = FileChoose_Str("Cancel", "Batal");
+        labels[1] = FileChoose_Str("Delete", "Hapus");
+        labels[2] = FileChoose_Str("END", "SELESAI");
+        for (i = 0; i < 3; i++) {
+            bool selected = this->kbdY == 5 && ((i == 1 && this->kbdX == FS_KBD_BTN_BACKSPACE) ||
+                                                (i == 2 && this->kbdX == FS_KBD_BTN_END));
+            if (i == 2 || selected) {
+                FileChoose_Fill(this, btnX[i], FS_KBD_BTN_Y, btnX[i] + btnW[i], FS_KBD_BTN_Y + FS_KBD_BTN_H, 204,
+                                152, 64, a);
+                FileChoose_TextCentered(this, labels[i], btnX[i] + btnW[i] / 2, FS_KBD_BTN_Y + 4, 0.85f, 30, 24, 12,
+                                        a);
+            } else {
+                FileChoose_Fill(this, btnX[i], FS_KBD_BTN_Y, btnX[i] + btnW[i], FS_KBD_BTN_Y + FS_KBD_BTN_H, 24, 28,
+                                38, a * 235 / 255);
+                FileChoose_Border(this, btnX[i], FS_KBD_BTN_Y, btnX[i] + btnW[i], FS_KBD_BTN_Y + FS_KBD_BTN_H, 170,
+                                  140, 72, a);
+                FileChoose_TextCentered(this, labels[i], btnX[i] + btnW[i] / 2, FS_KBD_BTN_Y + 4, 0.85f, 248, 244,
+                                        232, a);
+            }
+        }
+    }
 }
 
 static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
@@ -4053,6 +4491,11 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
         overall = 200;
     }
     a = overall * 255 / 200;
+    // Submenus own the screen outright: full opacity so no vanilla blue
+    // window or keyboard ghost shows through the glass.
+    if (FileChoose_QuestMode(this) || FileChoose_NameMode(this) || FileChoose_OptionsMode(this)) {
+        a = 255;
+    }
     if (a <= 2) {
         return;
     }
@@ -4069,7 +4512,7 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
     // Triforce emblems like the tabbed pause.
     for (i = 0; i < SCREEN_HEIGHT; i += 8) {
         s32 t = i * 18 / SCREEN_HEIGHT;
-        FileChoose_Fill(this, left, i, right, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 150 / 255);
+        FileChoose_Fill(this, left, i, right, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 185 / 255);
     }
     for (i = 0; i < 8; i++) {
         s32 va = a * (8 - i) * 8 / 255;
@@ -4083,7 +4526,7 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
     FileChoose_Triforce(this, right - 14, 6, 4, a);
 
     // Glass panel with gold trim.
-    FileChoose_Fill(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 14, 18, 28, a * 205 / 255);
+    FileChoose_Fill(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 14, 18, 28, a * 242 / 255);
     FileChoose_Border(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 190, 156, 80, a);
     FileChoose_Border(this, FS_PANEL_X0 + 2, FS_PANEL_Y0 + 2, FS_PANEL_X1 - 2, FS_PANEL_Y1 - 2, 110, 92, 48,
                       a * 160 / 255);
@@ -4092,13 +4535,24 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
     FileChoose_Triforce(this, 160, FS_PANEL_Y0 + 4, 5, a);
     // Title sits between the emblem and the first card (glyph quad is about
     // 12px at this scale); it used to run under the card and read clipped.
-    FileChoose_TextCentered(this,
-                            FileChoose_OptionsMode(this) ? FileChoose_Str("Options", "Opsi")
-                                                         : FileChoose_TitleText(this),
-                            160, FS_PANEL_Y0 + 16, 0.9f, 245, 238, 220, a);
+    FileChoose_TextCentered(
+        this,
+        FileChoose_OptionsMode(this)  ? FileChoose_Str("Options", "Opsi")
+        : FileChoose_QuestMode(this)  ? FileChoose_Str("Choose a mode", "Pilih mode")
+        : FileChoose_NameMode(this)   ? FileChoose_Str("Enter a name", "Masukkan nama")
+                                      : FileChoose_TitleText(this),
+        160, FS_PANEL_Y0 + 16, 1.0f, 255, 248, 230, a);
 
     if (FileChoose_OptionsMode(this)) {
         FileChoose_DrawOptionsPanel(this, a);
+        return;
+    }
+    if (FileChoose_QuestMode(this)) {
+        FileChoose_DrawQuestPanel(this, a);
+        return;
+    }
+    if (FileChoose_NameMode(this)) {
+        FileChoose_DrawNamePanel(this, a);
         return;
     }
     selectedHit = FileChoose_SelectedHit(this);
@@ -4138,15 +4592,15 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
 
     warning = FileChoose_WarningText(this);
     if (warning != NULL && this->emptyFileTextAlpha > 2) {
-        FileChoose_TextCentered(this, warning, 160, FS_PANEL_Y1 - 11, 0.7f, 245, 170, 150,
+        FileChoose_TextCentered(this, warning, 160, FS_PANEL_Y1 - 12, 0.8f, 255, 190, 170,
                                 this->emptyFileTextAlpha);
-    } else if (FileChoose_Interactive(this) && TouchMenu_Enabled()) {
+    } else if (FileChoose_Interactive(this) && FileChoose_TouchEnabled()) {
         const char* hint = (this->menuMode == FS_MENU_MODE_CONFIG && this->configMode == CM_MAIN_MENU)
                                ? FileChoose_Str("Tap: select  |  Double-tap: open  |  Hold: Copy/Erase",
                                                 "Ketuk: pilih  |  Ketuk 2x: buka  |  Tahan: Salin/Hapus")
                                : FileChoose_Str("Tap: select  |  Double-tap: confirm",
                                                 "Ketuk: pilih  |  Ketuk 2x: konfirmasi");
-        FileChoose_TextCentered(this, hint, 160, FS_PANEL_Y1 - 11, 0.65f, 170, 175, 185, a * 200 / 255);
+        FileChoose_TextCentered(this, hint, 160, FS_PANEL_Y1 - 12, 0.7f, 215, 222, 235, a);
     }
 }
 
@@ -4325,7 +4779,7 @@ void FileChoose_Main(GameState* thisx) {
     RemakeHud_BeginFrame();
     // One chrome only: while the touch OK/Back pills are up (native touch
     // menus + interactive file select) the in-game A/B footer stays hidden.
-    bool remakeControlsText = TouchMenu_Enabled() && FileChoose_Interactive(this);
+    bool remakeControlsText = FileChoose_TouchEnabled() && FileChoose_Interactive(this);
     if (!remakeControlsText && ((this->configMode <= CM_NAME_ENTRY_TO_MAIN) || (this->configMode >= CM_UNUSED_DELAY)) &&
         RemakeHud_IconsActive()) {
         const int a = this->controlsAlpha;

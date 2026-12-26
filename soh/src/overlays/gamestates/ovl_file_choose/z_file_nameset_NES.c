@@ -1005,6 +1005,13 @@ int FileChoose_OptionsSelectedSettingNES(void) {
     return sSelectedSetting;
 }
 
+// Touch row selection from the ReDemake options panel.
+void FileChoose_OptionsSetSettingNES(int row) {
+    if (row >= FS_SETTING_AUDIO && row <= FS_SETTING_LANGUAGE) {
+        sSelectedSetting = row;
+    }
+}
+
 void FileChoose_UpdateOptionsMenuNES(GameState* thisx) {
     FileChooseContext* this = (FileChooseContext*)thisx;
     // SramContext* sramCtx = &this->sramCtx;

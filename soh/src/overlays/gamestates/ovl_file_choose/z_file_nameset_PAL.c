@@ -702,6 +702,13 @@ int FileChoose_OptionsSelectedSettingPAL(void) {
     return sSelectedSetting;
 }
 
+// Touch row selection from the ReDemake options panel.
+void FileChoose_OptionsSetSettingPAL(int row) {
+    if (row >= FS_SETTING_AUDIO && row <= FS_SETTING_LANGUAGE) {
+        sSelectedSetting = row;
+    }
+}
+
 /**
  * Update the cursor and appropriate settings for the options menu.
  * If the player presses B, write the selected options to the SRAM header

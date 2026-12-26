@@ -173,9 +173,13 @@ void Init() {
         const bool pauseTouch = touchEnabled && tabbed && (pauseState == 6 || tabbedRemakeTransition);
         const bool journal = QuestLog_IsOpen() != 0;
         const bool savePrompt = touchEnabled && tabbed && pauseState == 7;
-        // Chrome only in interactive file-select states, from the explicit
-        // flag FileChoose publishes (gameMode is never FILE_SELECT on boot).
-        const bool fileTouch = touchEnabled && fileSelectInteractive.load();
+        // File select owns the screen for its whole lifetime (main menu and
+        // every submenu: quest, name keyboard, options, transitions): the
+        // gameplay overlay hides and only the A/B pills remain. This follows
+        // the ReDemake panel (TabbedPause), not only NativeTouchMenus --
+        // gating on touchEnabled alone left gameplay buttons over the
+        // options/quest panels when native touch menus were off.
+        const bool fileTouch = (touchEnabled || tabbed) && fileSelectActive.load();
         next |= ((pauseTouch || fileTouch) ? 1 << 19 : 0) | ((journal && touchEnabled) ? 1 << 20 : 0) |
                 (savePrompt ? 1 << 21 : 0);
         // Bit 22: TabbedRemake pause owns its own Back/OK bar; the touch chrome
@@ -337,7 +341,9 @@ extern "C" int TouchMenu_BackPressed() {
     }
     // Contextual Back on the load screen: same BACK action the chrome pill
     // sends, only while file select accepts input.
-    if (TouchMenu_Enabled() && fileSelectInteractive.load()) {
+    if ((TouchMenu_Enabled() ||
+         CVarGetInteger(CVAR_ENHANCEMENT("TabbedPauseMenu"), 0) != 0) &&
+        fileSelectInteractive.load()) {
         TouchMenu_QueueAction(TOUCH_MENU_ACTION_BACK);
         return 1;
     }
