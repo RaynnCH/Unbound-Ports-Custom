@@ -2111,10 +2111,12 @@ static void FileChoose_DrawQuestLogoInCard(FileChooseContext* this) {
     OPEN_DISPS(this->state.gfxCtx);
     gDPPipeSync(POLY_OPA_DISP++);
     gSPDisplayList(POLY_OPA_DISP++, sScreenFillSetupDL);
-    for (s32 strip = 0; strip < 8; strip++) {
-        s32 y0 = 54 + strip * 15;
-        gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 34 + strip * 4, 26 + strip * 3, 14 + strip * 2, 255);
-        gDPFillRectangle(POLY_OPA_DISP++, 78, y0, 241, y0 + 14);
+    // Contiguous 4px strips: the old 15px step with 14px height left a
+    // 1px gap per strip where the vanilla blue showed through as stripes.
+    for (s32 strip = 0; strip < 29; strip++) {
+        s32 y0 = 54 + strip * 4;
+        gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 40 - strip / 3, 31 - strip / 4, 18 - strip / 6, 255);
+        gDPFillRectangle(POLY_OPA_DISP++, 78, y0, 241, y0 + 3);
     }
     gDPPipeSync(POLY_OPA_DISP++);
     gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
@@ -4355,7 +4357,7 @@ static void FileChoose_DrawPill(FileChooseContext* this, s32 id, const char* lab
         FileChoose_RRect(this, x0, y0, x1, y1, 8.0f, 204, 152, 64, a);
         FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 4, 0.95f, 30, 24, 12, a);
     } else {
-        FileChoose_RRect(this, x0, y0, x1, y1, 8.0f, 22, 26, 36, a * 232 / 255);
+        FileChoose_RRect(this, x0, y0, x1, y1, 8.0f, 36, 29, 20, a * 232 / 255);
         FileChoose_RBorder(this, x0, y0, x1, y1, 8.0f, 190, 156, 80, a);
         FileChoose_TextCentered(this, label, (x0 + x1) / 2, y0 + 4, 0.95f, 255, 248, 230, a);
     }
@@ -4408,7 +4410,7 @@ static void FileChoose_DrawOptionsPanel(FileChooseContext* this, s32 a) {
                 FileChoose_TextCentered(this, FileChoose_OptionsValueLabel(row, value), (x0 + x1) / 2, cy0 + 2,
                                         0.75f, 30, 24, 12, a);
             } else {
-                FileChoose_Fill(this, x0, cy0, x1, cy1, 16, 20, 30, a * 220 / 255);
+                FileChoose_Fill(this, x0, cy0, x1, cy1, 30, 24, 16, a * 220 / 255);
                 FileChoose_Border(this, x0, cy0, x1, cy1, 140, 116, 60, a);
                 FileChoose_TextCentered(this, FileChoose_OptionsValueLabel(row, value), (x0 + x1) / 2, cy0 + 2,
                                         0.75f, 240, 238, 230, a);
@@ -4445,10 +4447,10 @@ static void FileChoose_DrawQuestPanel(FileChooseContext* this, s32 a) {
         }
     }
     // Arrows
-    FileChoose_Fill(this, 44, 96, 72, 144, 24, 28, 38, a * 235 / 255);
+    FileChoose_Fill(this, 44, 96, 72, 144, 38, 30, 21, a * 235 / 255);
     FileChoose_Border(this, 44, 96, 72, 144, 190, 156, 80, a);
     FileChoose_TextCentered(this, "<", 58, 108, 1.4f, 255, 214, 130, a);
-    FileChoose_Fill(this, 248, 96, 276, 144, 24, 28, 38, a * 235 / 255);
+    FileChoose_Fill(this, 248, 96, 276, 144, 38, 30, 21, a * 235 / 255);
     FileChoose_Border(this, 248, 96, 276, 144, 190, 156, 80, a);
     FileChoose_TextCentered(this, ">", 262, 108, 1.4f, 255, 214, 130, a);
     // Card (logo area = confirm): gold glow + border, translucent interior
@@ -4465,8 +4467,8 @@ static void FileChoose_DrawQuestPanel(FileChooseContext* this, s32 a) {
                         116, glow);
     }
     FileChoose_Border(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 190, 156, 80, a);
-    // Thin white border framing the logo image itself.
-    FileChoose_Border(this, 100, 56, 220, 168, 248, 244, 232, a * 225 / 255);
+    // No white box around the logo: the transparent emblem sits directly
+    // on the brown/gold card, framed only by the card's gold border.
     if (total > 1) {
         for (i = 0; i < total; i++) {
             s32 cx = 160 + (i * 14) - ((total - 1) * 7);
@@ -4488,7 +4490,7 @@ static void FileChoose_DrawNamePanel(FileChooseContext* this, s32 a) {
     const SaveFileMetaInfo* meta = Save_GetSaveMetaInfo(this->buttonIndex);
     s32 row, col, i;
     // Name plate: 8 slots, cursor slot underlined gold.
-    FileChoose_Fill(this, 76, 44, 244, 68, 16, 20, 30, a * 245 / 255);
+    FileChoose_Fill(this, 76, 44, 244, 68, 30, 24, 16, a * 245 / 255);
     FileChoose_Border(this, 76, 44, 244, 68, 190, 156, 80, a);
     for (i = 0; i < 8; i++) {
         char text[2] = { FileChoose_DecodeCode(meta->playerName[i], pal), '\0' };
@@ -4511,7 +4513,7 @@ static void FileChoose_DrawNamePanel(FileChooseContext* this, s32 a) {
             if (selected) {
                 FileChoose_Fill(this, x0, y0, x0 + FS_KBD_COL_W - 2, y0 + FS_KBD_ROW_H - 2, 204, 152, 64, a);
             } else {
-                FileChoose_Fill(this, x0, y0, x0 + FS_KBD_COL_W - 2, y0 + FS_KBD_ROW_H - 2, 24, 28, 38,
+                FileChoose_Fill(this, x0, y0, x0 + FS_KBD_COL_W - 2, y0 + FS_KBD_ROW_H - 2, 38, 30, 21,
                                 a * 235 / 255);
                 FileChoose_Border(this, x0, y0, x0 + FS_KBD_COL_W - 2, y0 + FS_KBD_ROW_H - 2, 120, 100, 56, a);
             }
@@ -4596,10 +4598,10 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
         s32 t = i * 18 / SCREEN_HEIGHT;
         if (FileChoose_QuestMode(this) && i + 8 > FS_QUEST_CARD_Y0 && i < FS_QUEST_CARD_Y1) {
             // Leave the quest card open so the real logo stays bright.
-            FileChoose_Fill(this, left, i, FS_QUEST_CARD_X0, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 185 / 255);
-            FileChoose_Fill(this, FS_QUEST_CARD_X1, i, right, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 185 / 255);
+            FileChoose_Fill(this, left, i, FS_QUEST_CARD_X0, i + 8, 14 + t / 3, 11 + t / 3, 8 + t / 2, a * 185 / 255);
+            FileChoose_Fill(this, FS_QUEST_CARD_X1, i, right, i + 8, 14 + t / 3, 11 + t / 3, 8 + t / 2, a * 185 / 255);
         } else {
-            FileChoose_Fill(this, left, i, right, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 185 / 255);
+            FileChoose_Fill(this, left, i, right, i + 8, 14 + t / 3, 11 + t / 3, 8 + t / 2, a * 185 / 255);
         }
     }
     for (i = 0; i < 8; i++) {
@@ -4616,14 +4618,14 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
     // Glass panel with gold trim. In quest mode the panel is drawn around
     // the card so the real logo inside it is not covered.
     if (FileChoose_QuestMode(this)) {
-        FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_QUEST_CARD_Y0, 7.0f, 14, 18, 28,
+        FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_QUEST_CARD_Y0, 7.0f, 27, 21, 14,
                          a * 242 / 255);
-        FileChoose_Fill(this, FS_PANEL_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X0, FS_PANEL_Y1, 14, 18, 28, a * 242 / 255);
-        FileChoose_Fill(this, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y0, FS_PANEL_X1, FS_PANEL_Y1, 14, 18, 28, a * 242 / 255);
-        FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y1, FS_QUEST_CARD_X1, FS_PANEL_Y1, 14, 18, 28,
+        FileChoose_Fill(this, FS_PANEL_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X0, FS_PANEL_Y1, 27, 21, 14, a * 242 / 255);
+        FileChoose_Fill(this, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y0, FS_PANEL_X1, FS_PANEL_Y1, 27, 21, 14, a * 242 / 255);
+        FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y1, FS_QUEST_CARD_X1, FS_PANEL_Y1, 27, 21, 14,
                          a * 242 / 255);
     } else {
-        FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 14, 18, 28, a * 242 / 255);
+        FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 27, 21, 14, a * 242 / 255);
     }
     FileChoose_RBorder(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 190, 156, 80, a);
     FileChoose_Border(this, FS_PANEL_X0 + 2, FS_PANEL_Y0 + 2, FS_PANEL_X1 - 2, FS_PANEL_Y1 - 2, 110, 92, 48,
@@ -4687,7 +4689,7 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
     if (sFsMenuFile >= 0) {
         s32 mx0, my0, mx1, my1;
         if (FileChoose_RemakeRect(this, FS_HIT_MENU_COPY, &mx0, &my0, &mx1, &my1)) {
-            FileChoose_Fill(this, mx0 - 4, my0 - 4, mx1 + 66, my1 + 4, 10, 12, 20, 235);
+            FileChoose_Fill(this, mx0 - 4, my0 - 4, mx1 + 66, my1 + 4, 24, 19, 12, 235);
             FileChoose_Border(this, mx0 - 4, my0 - 4, mx1 + 66, my1 + 4, 190, 156, 80, 255);
         }
         FileChoose_DrawPill(this, FS_HIT_MENU_COPY, FileChoose_Str("Copy", "Salin"), FS_HIT_NONE);
