@@ -208,7 +208,7 @@ static s16 FileChoose_GetTextLineWidth(const char* text) {
 }
 
 // SOH [Unbound] a mod quest's 160x160 logo, or the Ocarina of Time logo with the quest's name under it
-static void FileChoose_DrawModQuestLogo(FileChooseContext* this, u32 index) {
+static void FileChoose_DrawModQuestLogo(FileChooseContext* this, u32 index, s16 dy) {
     const char* logo = ModQuests_GetLogo(index);
     const char* name = ModQuests_GetName(index);
 
@@ -217,13 +217,13 @@ static void FileChoose_DrawModQuestLogo(FileChooseContext* this, u32 index) {
     CLOSE_DISPS(this->state.gfxCtx);
 
     if (logo != NULL) {
-        FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135, logo, 160, 160);
+        FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135 + dy, logo, 160, 160);
         return;
     }
-    FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108, 72, 8, 1024, 1024);
-    FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163, 96, 8, 1024, 1024);
-    FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135, gTitleZeldaShieldLogoTex, 160, 160);
-    Interface_DrawTextLine(this->state.gfxCtx, (char*)name, 160 - FileChoose_GetTextLineWidth(name) / 2, 176, 255, 255,
+    FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108 + dy, 72, 8, 1024, 1024);
+    FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163 + dy, 96, 8, 1024, 1024);
+    FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135 + dy, gTitleZeldaShieldLogoTex, 160, 160);
+    Interface_DrawTextLine(this->state.gfxCtx, (char*)name, 160 - FileChoose_GetTextLineWidth(name) / 2, 176 + dy, 255, 255,
                            255, this->logoAlpha, 1.0f, true);
 }
 
@@ -1984,6 +1984,101 @@ static bool FileChoose_DrawQuestBadge(FileChooseContext* this, Vtx* labelVtx, co
 
 // #endregion
 
+// Real quest logo from the game assets: shield/sword emblem, series and
+// Ocarina of Time text, plus the mode subtitle (Randomizer / Boss Rush /
+// Master Quest texture, Speedrun as text, mod quest logo/name).
+static void FileChoose_DrawQuestLogo(FileChooseContext* this, s16 dy) {
+    switch (this->questType[this->buttonIndex]) {
+        case QUEST_NORMAL:
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108 + dy, 72, 8, 1024,
+                                     1024);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163 + dy, 96, 8, 1024,
+                                     1024);
+            FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135 + dy, gTitleZeldaShieldLogoTex, 160, 160);
+            break;
+
+        case QUEST_MASTER:
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108 + dy, 72, 8, 1024,
+                                     1024);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163 + dy, 96, 8, 1024,
+                                     1024);
+            FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135 + dy, gTitleZeldaShieldLogoMQTex, 160, 160);
+            if (gSaveContext.language == LANGUAGE_JPN || ResourceMgr_GetGameVersion(0) == OOT_NTSC_JP_MQ) {
+                FileChoose_DrawImageRGBA32(this->state.gfxCtx, 243, 184 + dy, gTitleUraLogoTex, 40, 40);
+                gDPPipeSync(POLY_OPA_DISP++);
+                gDPSetCycleType(POLY_OPA_DISP++, G_CYC_2CYCLE);
+                gDPSetRenderMode(POLY_OPA_DISP++, G_RM_PASS, G_RM_XLU_SURF2);
+                gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL1, PRIMITIVE, PRIM_LOD_FRAC, TEXEL0, 0, 0, 0, TEXEL0,
+                                  PRIMITIVE, ENVIRONMENT, COMBINED, ENVIRONMENT, COMBINED, 0, PRIMITIVE, 0);
+
+                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 170, 255, 255, 255);
+                gDPSetEnvColor(POLY_OPA_DISP++, ZREG(34), 100 + ZREG(35), 255 + ZREG(36), 255);
+
+                gDPLoadTextureBlock(POLY_OPA_DISP++, gTitleTitleJPNTex, G_IM_FMT_I, G_IM_SIZ_8b, 128, 16, 0,
+                                    G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOMIRROR | G_TX_WRAP,
+                                    G_TX_NOMASK, G_TX_NOLOD);
+                gDPLoadMultiBlock(POLY_OPA_DISP++, gTitleFlameEffectTex, 0x100, 1, G_IM_FMT_I, G_IM_SIZ_8b, 32, 32,
+                                  0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, 5, 5, 2, 1);
+                gDPSetTileSize(POLY_OPA_DISP++, 1, 0 & 0x7F, 0 & 0x7F, (0 & 0x7F) + ((32 - 1) << 2),
+                               (0 & 0x7F) + ((32 - 1) << 2));
+                gSPTextureRectangle(POLY_OPA_DISP++, 114 << 2, (179 + dy) << 2, (114 + 128) << 2, (195 + dy) << 2,
+                                    G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
+            } else {
+                FileChoose_DrawImageRGBA32(this->state.gfxCtx, 182, 180 + dy, gTitleMasterQuestSubtitleTex, 128, 32);
+            }
+            break;
+
+        case QUEST_RANDOMIZER:
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108 + dy, 72, 8, 1024,
+                                     1024);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163 + dy, 96, 8, 1024,
+                                     1024);
+            FileChoose_DrawImageRGBA32(
+                this->state.gfxCtx, 160, 135 + dy,
+                ResourceMgr_GameHasOriginal() ? gTitleZeldaShieldLogoTex : gTitleZeldaShieldLogoMQTex, 160, 160);
+            FileChoose_DrawImageRGBA32(this->state.gfxCtx, 182, 180 + dy, gTitleRandomizerSubtitleTex, 128, 32);
+            break;
+
+        case QUEST_BOSSRUSH:
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108 + dy, 72, 8, 1024,
+                                     1024);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163 + dy, 96, 8, 1024,
+                                     1024);
+            FileChoose_DrawImageRGBA32(
+                this->state.gfxCtx, 160, 135 + dy,
+                ResourceMgr_GameHasOriginal() ? gTitleZeldaShieldLogoTex : gTitleZeldaShieldLogoMQTex, 160, 160);
+            FileChoose_DrawImageRGBA32(this->state.gfxCtx, 182, 180 + dy, gTitleBossRushSubtitleTex, 128, 32);
+            break;
+
+        case QUEST_SPEEDRUN:
+        case QUEST_SPEEDRUN_MASTER:
+            gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108 + dy, 72, 8, 1024,
+                                     1024);
+            FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163 + dy, 96, 8, 1024,
+                                     1024);
+            FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135 + dy,
+                                       this->questType[this->buttonIndex] == QUEST_SPEEDRUN_MASTER
+                                           ? gTitleZeldaShieldLogoMQTex
+                                           : gTitleZeldaShieldLogoTex,
+                                       160, 160);
+            // No subtitle texture exists for speedrun, so the name is drawn as text instead.
+            Interface_DrawTextLine(this->state.gfxCtx,
+                                   this->questType[this->buttonIndex] == QUEST_SPEEDRUN_MASTER ? "Speedrun MQ"
+                                                                                               : "Speedrun",
+                                   130, 176 + dy, 255, 255, 255, this->logoAlpha, 1.0f, true);
+            break;
+
+        default:
+            FileChoose_DrawModQuestLogo(this, this->questType[this->buttonIndex] - QUEST_MOD, dy);
+            break;
+    }
+}
+
 /**
  * Draw most window contents including buttons, labels, and icons.
  * Does not include anything from the keyboard and settings windows.
@@ -2070,95 +2165,7 @@ void FileChoose_DrawWindowContents(GameState* thisx) {
                                    this->stickRightPrompt.stickTexY, this->stickRightPrompt.z, 0, 0, 1.0f, 1.0f);
         }
 
-        switch (this->questType[this->buttonIndex]) {
-            case QUEST_NORMAL:
-                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108, 72, 8, 1024,
-                                         1024);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163, 96, 8, 1024,
-                                         1024);
-                FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135, gTitleZeldaShieldLogoTex, 160, 160);
-                break;
-
-            case QUEST_MASTER:
-                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108, 72, 8, 1024,
-                                         1024);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163, 96, 8, 1024,
-                                         1024);
-                FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135, gTitleZeldaShieldLogoMQTex, 160, 160);
-                if (gSaveContext.language == LANGUAGE_JPN || ResourceMgr_GetGameVersion(0) == OOT_NTSC_JP_MQ) {
-                    FileChoose_DrawImageRGBA32(this->state.gfxCtx, 243, 184, gTitleUraLogoTex, 40, 40);
-                    gDPPipeSync(POLY_OPA_DISP++);
-                    gDPSetCycleType(POLY_OPA_DISP++, G_CYC_2CYCLE);
-                    gDPSetRenderMode(POLY_OPA_DISP++, G_RM_PASS, G_RM_XLU_SURF2);
-                    gDPSetCombineLERP(POLY_OPA_DISP++, TEXEL1, PRIMITIVE, PRIM_LOD_FRAC, TEXEL0, 0, 0, 0, TEXEL0,
-                                      PRIMITIVE, ENVIRONMENT, COMBINED, ENVIRONMENT, COMBINED, 0, PRIMITIVE, 0);
-
-                    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0x80, 170, 255, 255, 255);
-                    gDPSetEnvColor(POLY_OPA_DISP++, ZREG(34), 100 + ZREG(35), 255 + ZREG(36), 255);
-
-                    gDPLoadTextureBlock(POLY_OPA_DISP++, gTitleTitleJPNTex, G_IM_FMT_I, G_IM_SIZ_8b, 128, 16, 0,
-                                        G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOMIRROR | G_TX_WRAP,
-                                        G_TX_NOMASK, G_TX_NOLOD);
-                    gDPLoadMultiBlock(POLY_OPA_DISP++, gTitleFlameEffectTex, 0x100, 1, G_IM_FMT_I, G_IM_SIZ_8b, 32, 32,
-                                      0, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, 5, 5, 2, 1);
-                    gDPSetTileSize(POLY_OPA_DISP++, 1, 0 & 0x7F, 0 & 0x7F, (0 & 0x7F) + ((32 - 1) << 2),
-                                   (0 & 0x7F) + ((32 - 1) << 2));
-                    gSPTextureRectangle(POLY_OPA_DISP++, 114 << 2, 179 << 2, (114 + 128) << 2, (179 + 16) << 2,
-                                        G_TX_RENDERTILE, 0, 0, 1 << 10, 1 << 10);
-                } else {
-                    FileChoose_DrawImageRGBA32(this->state.gfxCtx, 182, 180, gTitleMasterQuestSubtitleTex, 128, 32);
-                }
-                break;
-
-            case QUEST_RANDOMIZER:
-                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108, 72, 8, 1024,
-                                         1024);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163, 96, 8, 1024,
-                                         1024);
-                FileChoose_DrawImageRGBA32(
-                    this->state.gfxCtx, 160, 135,
-                    ResourceMgr_GameHasOriginal() ? gTitleZeldaShieldLogoTex : gTitleZeldaShieldLogoMQTex, 160, 160);
-                FileChoose_DrawImageRGBA32(this->state.gfxCtx, 182, 180, gTitleRandomizerSubtitleTex, 128, 32);
-                break;
-
-            case QUEST_BOSSRUSH:
-                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108, 72, 8, 1024,
-                                         1024);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163, 96, 8, 1024,
-                                         1024);
-                FileChoose_DrawImageRGBA32(
-                    this->state.gfxCtx, 160, 135,
-                    ResourceMgr_GameHasOriginal() ? gTitleZeldaShieldLogoTex : gTitleZeldaShieldLogoMQTex, 160, 160);
-                FileChoose_DrawImageRGBA32(this->state.gfxCtx, 182, 180, gTitleBossRushSubtitleTex, 128, 32);
-                break;
-
-            case QUEST_SPEEDRUN:
-            case QUEST_SPEEDRUN_MASTER:
-                gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 156, 108, 72, 8, 1024,
-                                         1024);
-                FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 154, 163, 96, 8, 1024,
-                                         1024);
-                FileChoose_DrawImageRGBA32(this->state.gfxCtx, 160, 135,
-                                           this->questType[this->buttonIndex] == QUEST_SPEEDRUN_MASTER
-                                               ? gTitleZeldaShieldLogoMQTex
-                                               : gTitleZeldaShieldLogoTex,
-                                           160, 160);
-                // No subtitle texture exists for speedrun, so the name is drawn as text instead.
-                Interface_DrawTextLine(this->state.gfxCtx,
-                                       this->questType[this->buttonIndex] == QUEST_SPEEDRUN_MASTER ? "Speedrun MQ"
-                                                                                                   : "Speedrun",
-                                       130, 176, 255, 255, 255, this->logoAlpha, 1.0f, true);
-                break;
-
-            default:
-                FileChoose_DrawModQuestLogo(this, this->questType[this->buttonIndex] - QUEST_MOD);
-                break;
-        }
+        FileChoose_DrawQuestLogo(this, 0);
     } else if (this->configMode == CM_BOSS_RUSH_MENU) {
         FileChoose_DrawBossRushMenuWindowContents(this);
     } else if (this->configMode == CM_SETTINGS_MENU && IS_SPEEDRUN) {
@@ -3555,10 +3562,10 @@ static void FileChoose_HandleTap(FileChooseContext* this, s32 hit) {
 #define FS_KBD_ROW_H 19
 #define FS_KBD_BTN_Y 178
 #define FS_KBD_BTN_H 20
-#define FS_QUEST_CARD_X0 78
-#define FS_QUEST_CARD_X1 242
-#define FS_QUEST_CARD_Y0 54
-#define FS_QUEST_CARD_Y1 170
+#define FS_QUEST_CARD_X0 52
+#define FS_QUEST_CARD_X1 268
+#define FS_QUEST_CARD_Y0 48
+#define FS_QUEST_CARD_Y1 196
 #define FS_OPT_ROW_Y0 46
 #define FS_OPT_ROW_STEP 36
 #define FS_OPT_ROW_H 32
@@ -4328,46 +4335,15 @@ static void FileChoose_DrawOptionsPanel(FileChooseContext* this, s32 a) {
                             160, FS_PANEL_Y1 - 12, 0.7f, 215, 222, 235, a);
 }
 
-// Quest/mode select: gold-glass card, tap the arrows to cycle, tap the card
-// (logo area) to confirm. Names/descriptions follow Settings > General.
+// Quest/mode select, like the reference screens: blue glass panel, the real
+// Zelda shield/sword logo with the mode subtitle in the middle (drawn from
+// the game assets by FileChoose_DrawQuestLogo, showing through the panel's
+// translucent centre), chevron arrows at the sides. Tap arrows to cycle,
+// tap the logo/card to confirm; A Decision / B Back chrome follows the
+// Settings > General language (Indonesian included).
 static void FileChoose_DrawQuestPanel(FileChooseContext* this, s32 a) {
     s8 quest = this->questType[this->buttonIndex];
-    const char* name;
-    const char* desc;
-    s32 total = 0, position = 0, q;
-    switch (quest) {
-        case QUEST_MASTER:
-            name = "Master Quest";
-            desc = FileChoose_Str("Remixed dungeons, harder journey", "Dungeon diacak, perjalanan lebih sulit");
-            break;
-        case QUEST_RANDOMIZER:
-            name = "Randomizer";
-            desc = FileChoose_Str("Items shuffled across Hyrule", "Item diacak di seluruh Hyrule");
-            break;
-        case QUEST_BOSSRUSH:
-            name = "Boss Rush";
-            desc = FileChoose_Str("Fight the bosses back to back", "Lawan para boss berurutan");
-            break;
-        case QUEST_SPEEDRUN:
-            name = "Speedrun";
-            desc = FileChoose_Str("Race the clock", "Balapan melawan waktu");
-            break;
-        case QUEST_SPEEDRUN_MASTER:
-            name = "Speedrun MQ";
-            desc = FileChoose_Str("Master Quest against the clock", "Master Quest melawan waktu");
-            break;
-        case QUEST_NORMAL:
-            name = FileChoose_Str("Original Quest", "Quest Asli");
-            desc = FileChoose_Str("The classic adventure", "Petualangan klasik");
-            break;
-        default:
-            name = ModQuests_GetName(quest - QUEST_MOD);
-            if (name == NULL || name[0] == '\0') {
-                name = "Mod Quest";
-            }
-            desc = FileChoose_Str("Mod quest", "Quest mod");
-            break;
-    }
+    s32 total = 0, position = 0, q, i;
     for (q = MIN_QUEST; q <= MAX_QUEST; q++) {
         if (!SohFileSelect_IsQuestHidden((s8)q)) {
             if (q < quest) {
@@ -4376,73 +4352,21 @@ static void FileChoose_DrawQuestPanel(FileChooseContext* this, s32 a) {
             total++;
         }
     }
-    // Arrows
-    FileChoose_Fill(this, 44, 96, 72, 144, 24, 28, 38, a * 235 / 255);
-    FileChoose_Border(this, 44, 96, 72, 144, 190, 156, 80, a);
-    FileChoose_TextCentered(this, "<", 58, 108, 1.4f, 255, 214, 130, a);
-    FileChoose_Fill(this, 248, 96, 276, 144, 24, 28, 38, a * 235 / 255);
-    FileChoose_Border(this, 248, 96, 276, 144, 190, 156, 80, a);
-    FileChoose_TextCentered(this, ">", 262, 108, 1.4f, 255, 214, 130, a);
-    // Card (logo area = confirm)
-    FileChoose_Fill(this, FS_QUEST_CARD_X0 - 2, FS_QUEST_CARD_Y0 - 2, FS_QUEST_CARD_X1 + 2, FS_QUEST_CARD_Y1 + 2, 236,
-                    200, 116, a * (120 + this->highlightColor[3] * 135 / 200) / 255);
-    FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 18, 22, 34,
-                    a * 245 / 255);
-    FileChoose_Border(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 190, 156, 80, a);
-    // Mode artwork: vector scene per quest (sky bands, mountains, emblem),
-    // drawn in the HD layer; mod quests keep their own logo below.
-    {
-        s32 skyR = 30, skyG = 70, skyB = 110;
-        s32 band;
-        if (quest == QUEST_MASTER) { skyR = 44; skyG = 30; skyB = 84; }
-        else if (quest == QUEST_RANDOMIZER) { skyR = 24; skyG = 62; skyB = 120; }
-        else if (quest == QUEST_BOSSRUSH) { skyR = 96; skyG = 32; skyB = 36; }
-        else if (quest == QUEST_SPEEDRUN || quest == QUEST_SPEEDRUN_MASTER) { skyR = 110; skyG = 74; skyB = 28; }
-        else if (quest == QUEST_NORMAL) { skyR = 36; skyG = 96; skyB = 72; }
-        for (band = 0; band < 6; band++) {
-            FileChoose_Fill(this, FS_QUEST_CARD_X0 + 2, FS_QUEST_CARD_Y0 + 2 + band * 8, FS_QUEST_CARD_X1 - 2,
-                            FS_QUEST_CARD_Y0 + 10 + band * 8, skyR + band * 6, skyG + band * 6, skyB + band * 4, a);
-        }
-        // Mountains + ground
-        RemakeFs_Tri(FS_QUEST_CARD_X0 + 2, FS_QUEST_CARD_Y0 + 50, FS_QUEST_CARD_X0 + 52, FS_QUEST_CARD_Y0 + 18,
-                     FS_QUEST_CARD_X0 + 96, FS_QUEST_CARD_Y0 + 50, 12, 24, 30, a);
-        RemakeFs_Tri(FS_QUEST_CARD_X1 - 96, FS_QUEST_CARD_Y0 + 50, FS_QUEST_CARD_X1 - 46, FS_QUEST_CARD_Y0 + 14,
-                     FS_QUEST_CARD_X1 - 2, FS_QUEST_CARD_Y0 + 50, 9, 18, 26, a);
-        if (quest == QUEST_MASTER) { // moon
-            RemakeFs_Circle(196, FS_QUEST_CARD_Y0 + 16, 8.0f, 1, 240, 238, 220, a);
-            RemakeFs_Circle(200, FS_QUEST_CARD_Y0 + 13, 7.0f, 1, skyR + 12, skyG + 12, skyB + 8, a);
-        } else if (quest == QUEST_BOSSRUSH) { // boss eyes
-            RemakeFs_Circle(150, FS_QUEST_CARD_Y0 + 20, 4.0f, 1, 255, 70, 60, a);
-            RemakeFs_Circle(170, FS_QUEST_CARD_Y0 + 20, 4.0f, 1, 255, 70, 60, a);
-        } else if (quest == QUEST_SPEEDRUN || quest == QUEST_SPEEDRUN_MASTER) { // hourglass
-            RemakeFs_Tri(148, FS_QUEST_CARD_Y0 + 8, 172, FS_QUEST_CARD_Y0 + 8, 160, FS_QUEST_CARD_Y0 + 24, 255, 214,
-                         130, a);
-            RemakeFs_Tri(148, FS_QUEST_CARD_Y0 + 40, 172, FS_QUEST_CARD_Y0 + 40, 160, FS_QUEST_CARD_Y0 + 24, 255, 214,
-                         130, a);
-        } else if (quest == QUEST_RANDOMIZER) { // scattered triforces
-            FileChoose_Triforce(this, 118, FS_QUEST_CARD_Y0 + 10, 4, a);
-            FileChoose_Triforce(this, 202, FS_QUEST_CARD_Y0 + 22, 3, a);
-            FileChoose_Triforce(this, 160, FS_QUEST_CARD_Y0 + 6, 5, a);
-        } else { // original / mod: sun
-            RemakeFs_Circle(196, FS_QUEST_CARD_Y0 + 16, 8.0f, 1, 255, 222, 130, a);
-        }
-    }
-    FileChoose_Triforce(this, 160, FS_QUEST_CARD_Y0 + 30, 5, a);
-    FileChoose_TextCentered(this, "THE LEGEND OF ZELDA", 160, FS_QUEST_CARD_Y0 + 52, 0.75f, 215, 222, 235, a);
-    FileChoose_TextCentered(this, name, 160, FS_QUEST_CARD_Y0 + 62, 1.15f, 255, 248, 230, a);
-    FileChoose_TextCentered(this, desc, 160, FS_QUEST_CARD_Y0 + 80, 0.75f, 220, 228, 240, a);
+    // Chevron arrows over the logo edges, as on the reference.
+    RemakeFs_Circle(58, 120, 11.0f, 1, 40, 60, 110, a * 200 / 255);
+    RemakeFs_Circle(58, 120, 11.0f, 0, 200, 215, 245, a);
+    FileChoose_TextCentered(this, "<", 58, 112, 1.3f, 235, 242, 255, a);
+    RemakeFs_Circle(262, 120, 11.0f, 1, 40, 60, 110, a * 200 / 255);
+    RemakeFs_Circle(262, 120, 11.0f, 0, 200, 215, 245, a);
+    FileChoose_TextCentered(this, ">", 262, 112, 1.3f, 235, 242, 255, a);
     if (total > 1) {
-        s32 i;
         for (i = 0; i < total; i++) {
             s32 cx = 160 + (i * 14) - ((total - 1) * 7);
-            FileChoose_Fill(this, cx - 3, FS_QUEST_CARD_Y1 - 14, cx + 3, FS_QUEST_CARD_Y1 - 8,
-                            i == position ? 255 : 110, i == position ? 214 : 116, i == position ? 130 : 90, a);
+            RemakeFs_Circle(cx, FS_QUEST_CARD_Y1 - 5, i == position ? 3.0f : 2.0f, 1,
+                            i == position ? 255 : 150, i == position ? 230 : 175,
+                            i == position ? 160 : 210, a);
         }
     }
-    FileChoose_TextCentered(this,
-                            FileChoose_Str("Tap arrows: change  |  Tap card: confirm",
-                                           "Ketuk panah: ganti  |  Ketuk kartu: konfirmasi"),
-                            160, FS_PANEL_Y1 - 12, 0.7f, 215, 222, 235, a);
 }
 
 // Name entry: gold-glass keyboard over the vanilla blue window. Every cell,
@@ -4532,6 +4456,43 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
         a = 255;
     }
     if (a <= 2) {
+        return;
+    }
+    if (FileChoose_QuestMode(this)) {
+        // Reference quest screen: blue sky, blue glass panel, and the real
+        // shield/sword logo + mode subtitle from the game assets in the
+        // centre. The logo is drawn into the game frame first; the HD panel
+        // queued over it is translucent in the middle so the logo shows
+        // through sharp, framed by opaque blue glass header/sides.
+        OPEN_DISPS(this->state.gfxCtx);
+        Gfx_SetupDL_39Opa(this->state.gfxCtx);
+        gDPPipeSync(POLY_OPA_DISP++);
+        gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+        CLOSE_DISPS(this->state.gfxCtx);
+        FileChoose_DrawQuestLogo(this, -11);
+        RemakeFs_Begin();
+        for (i = 0; i < SCREEN_HEIGHT; i += 8) {
+            s32 t = i * 70 / SCREEN_HEIGHT;
+            FileChoose_Fill(this, left, i, right, i + 8, 26 + t / 2, 44 + t / 2, 104 + t, a * 205 / 255);
+        }
+        // Blue glass panel: opaque frame, translucent centre over the logo.
+        FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_QUEST_CARD_Y0, 7.0f, 86, 128, 196, a);
+        FileChoose_Fill(this, FS_PANEL_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X0, FS_PANEL_Y1, 74, 116, 186, a);
+        FileChoose_Fill(this, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y0, FS_PANEL_X1, FS_PANEL_Y1, 74, 116, 186, a);
+        FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y1, FS_QUEST_CARD_X1, FS_PANEL_Y1, 74, 116, 186, a);
+        FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 110, 150,
+                        220, a * 72 / 255);
+        FileChoose_RBorder(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 170, 198, 240, a);
+        FileChoose_Border(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 30, 52,
+                          104, a);
+        FileChoose_Fill(this, FS_PANEL_X0 + 3, FS_PANEL_Y0 + 3, FS_PANEL_X1 - 3, FS_PANEL_Y0 + 4, 255, 255, 255,
+                        a * 90 / 255);
+        // Title like the reference, following Settings > General language.
+        FileChoose_Text(this, FileChoose_Str("Please select a quest.", "Silakan pilih quest."), FS_QUEST_CARD_X0 + 3,
+                        FS_PANEL_Y0 + 13, 1.05f, 24, 36, 72, a);
+        FileChoose_Text(this, FileChoose_Str("Please select a quest.", "Silakan pilih quest."), FS_QUEST_CARD_X0 + 2,
+                        FS_PANEL_Y0 + 12, 1.05f, 255, 255, 255, a);
+        FileChoose_DrawQuestPanel(this, a);
         return;
     }
     RemakeFs_Begin();
