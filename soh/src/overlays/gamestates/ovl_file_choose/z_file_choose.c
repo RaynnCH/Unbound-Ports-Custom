@@ -127,6 +127,21 @@ void FileChoose_DrawImageRGBA32(GraphicsContext* gfxCtx, s16 centerX, s16 center
     CLOSE_DISPS(gfxCtx);
 }
 
+// Same image scaled into a dstWidth x dstHeight rect centred at (centerX, centerY).
+static void FileChoose_DrawImageRGBA32Scaled(GraphicsContext* gfxCtx, s16 centerX, s16 centerY, const char* source,
+                                             u32 width, u32 height, s32 dstWidth, s32 dstHeight) {
+    OPEN_DISPS(gfxCtx);
+    gDPSetTileCustom(POLY_OPA_DISP++, G_IM_FMT_RGBA, G_IM_SIZ_32b, width, height, 0, G_TX_NOMIRROR | G_TX_CLAMP,
+                     G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    gDPSetTextureImage(POLY_OPA_DISP++, G_IM_FMT_RGBA, G_IM_SIZ_32b, width, source);
+    gDPLoadSync(POLY_OPA_DISP++);
+    gDPLoadTile(POLY_OPA_DISP++, G_TX_LOADTILE, 0, 0, (width - 1) << 2, (height - 1) << 2);
+    gSPTextureRectangle(POLY_OPA_DISP++, (centerX - dstWidth / 2) << 2, (centerY - dstHeight / 2) << 2,
+                        (centerX - dstWidth / 2 + dstWidth) << 2, (centerY - dstHeight / 2 + dstHeight) << 2,
+                        G_TX_RENDERTILE, 0, 0, (s32)(width * 1024 / dstWidth), (s32)(height * 1024 / dstHeight));
+    CLOSE_DISPS(gfxCtx);
+}
+
 void FileChoose_DrawTextRec(GraphicsContext* gfxCtx, s32 r, s32 g, s32 b, s32 a, f32 x, f32 y, f32 z, s32 s, s32 t,
                             f32 dx, f32 dy) {
     f32 unk;
@@ -2081,6 +2096,68 @@ static void FileChoose_DrawQuestLogo(FileChooseContext* this, s16 dy) {
     CLOSE_DISPS(this->state.gfxCtx);
 }
 
+
+// The real quest logo scaled into the gold-glass quest card (78..242 x
+// 54..170): shield/sword emblem, series/Ocarina text and the mode subtitle
+// from the game assets, at 68% of the native logo size centred on x=160.
+static void FileChoose_DrawQuestLogoInCard(FileChooseContext* this) {
+    s8 quest = this->questType[this->buttonIndex];
+    const char* shield = gTitleZeldaShieldLogoTex;
+    const char* subtitle = NULL;
+    OPEN_DISPS(this->state.gfxCtx);
+    gDPSetPrimColor(POLY_OPA_DISP++, 0, 0, 255, 255, 255, this->logoAlpha);
+    CLOSE_DISPS(this->state.gfxCtx);
+    if (quest >= QUEST_MOD) {
+        const char* logo = ModQuests_GetLogo(quest - QUEST_MOD);
+        const char* name = ModQuests_GetName(quest - QUEST_MOD);
+        if (logo != NULL) {
+            FileChoose_DrawImageRGBA32Scaled(this->state.gfxCtx, 160, 112, logo, 160, 160, 109, 109);
+            return;
+        }
+        FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 157, 94, 49, 5, 1505, 1638);
+        FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 156, 131, 65, 5, 1512,
+                                 1638);
+        FileChoose_DrawImageRGBA32Scaled(this->state.gfxCtx, 160, 112, shield, 160, 160, 109, 109);
+        if (name != NULL) {
+            Interface_DrawTextLine(this->state.gfxCtx, (char*)name,
+                                   160 - FileChoose_GetTextLineWidth(name) * 34 / 100, 140, 255, 255, 255,
+                                   this->logoAlpha, 0.68f, true);
+        }
+        return;
+    }
+    switch (quest) {
+        case QUEST_MASTER:
+            shield = gTitleZeldaShieldLogoMQTex;
+            subtitle = gTitleMasterQuestSubtitleTex;
+            break;
+        case QUEST_RANDOMIZER:
+            shield = ResourceMgr_GameHasOriginal() ? gTitleZeldaShieldLogoTex : gTitleZeldaShieldLogoMQTex;
+            subtitle = gTitleRandomizerSubtitleTex;
+            break;
+        case QUEST_BOSSRUSH:
+            shield = ResourceMgr_GameHasOriginal() ? gTitleZeldaShieldLogoTex : gTitleZeldaShieldLogoMQTex;
+            subtitle = gTitleBossRushSubtitleTex;
+            break;
+        case QUEST_SPEEDRUN_MASTER:
+            shield = gTitleZeldaShieldLogoMQTex;
+            break;
+        default:
+            break;
+    }
+    FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleTheLegendOfTextTex, 72, 8, 157, 94, 49, 5, 1505, 1638);
+    FileChoose_DrawTextureI8(this->state.gfxCtx, gTitleOcarinaOfTimeTMTextTex, 96, 8, 156, 131, 65, 5, 1512, 1638);
+    FileChoose_DrawImageRGBA32Scaled(this->state.gfxCtx, 160, 112, shield, 160, 160, 109, 109);
+    if (quest == QUEST_MASTER &&
+        (gSaveContext.language == LANGUAGE_JPN || ResourceMgr_GetGameVersion(0) == OOT_NTSC_JP_MQ)) {
+        FileChoose_DrawImageRGBA32Scaled(this->state.gfxCtx, 216, 146, gTitleUraLogoTex, 40, 40, 27, 27);
+    } else if (subtitle != NULL) {
+        FileChoose_DrawImageRGBA32Scaled(this->state.gfxCtx, 175, 143, subtitle, 128, 32, 87, 22);
+    } else if (quest == QUEST_SPEEDRUN || quest == QUEST_SPEEDRUN_MASTER) {
+        Interface_DrawTextLine(this->state.gfxCtx, quest == QUEST_SPEEDRUN_MASTER ? "Speedrun MQ" : "Speedrun", 140,
+                               140, 255, 255, 255, this->logoAlpha, 0.68f, true);
+    }
+}
+
 /**
  * Draw most window contents including buttons, labels, and icons.
  * Does not include anything from the keyboard and settings windows.
@@ -2167,7 +2244,9 @@ void FileChoose_DrawWindowContents(GameState* thisx) {
                                    this->stickRightPrompt.stickTexY, this->stickRightPrompt.z, 0, 0, 1.0f, 1.0f);
         }
 
-        FileChoose_DrawQuestLogo(this, 0);
+        if (!FileChoose_RemakeMode(this)) {
+            FileChoose_DrawQuestLogo(this, 0);
+        }
     } else if (this->configMode == CM_BOSS_RUSH_MENU) {
         FileChoose_DrawBossRushMenuWindowContents(this);
     } else if (this->configMode == CM_SETTINGS_MENU && IS_SPEEDRUN) {
@@ -3564,10 +3643,10 @@ static void FileChoose_HandleTap(FileChooseContext* this, s32 hit) {
 #define FS_KBD_ROW_H 19
 #define FS_KBD_BTN_Y 178
 #define FS_KBD_BTN_H 20
-#define FS_QUEST_CARD_X0 52
-#define FS_QUEST_CARD_X1 268
-#define FS_QUEST_CARD_Y0 48
-#define FS_QUEST_CARD_Y1 196
+#define FS_QUEST_CARD_X0 78
+#define FS_QUEST_CARD_X1 242
+#define FS_QUEST_CARD_Y0 54
+#define FS_QUEST_CARD_Y1 170
 #define FS_OPT_ROW_Y0 46
 #define FS_OPT_ROW_STEP 36
 #define FS_OPT_ROW_H 32
@@ -4337,12 +4416,10 @@ static void FileChoose_DrawOptionsPanel(FileChooseContext* this, s32 a) {
                             160, FS_PANEL_Y1 - 12, 0.7f, 215, 222, 235, a);
 }
 
-// Quest/mode select, like the reference screens: blue glass panel, the real
-// Zelda shield/sword logo with the mode subtitle in the middle (drawn from
-// the game assets by FileChoose_DrawQuestLogo, showing through the panel's
-// translucent centre), chevron arrows at the sides. Tap arrows to cycle,
-// tap the logo/card to confirm; A Decision / B Back chrome follows the
-// Settings > General language (Indonesian included).
+// Quest/mode select: the #69 gold-glass card and arrows, with the real
+// Zelda shield/sword logo + mode subtitle inside the card (drawn from the
+// game assets into the game frame, showing through the card's translucent
+// interior). Tap the arrows to cycle, tap the card to confirm.
 static void FileChoose_DrawQuestPanel(FileChooseContext* this, s32 a) {
     s8 quest = this->questType[this->buttonIndex];
     s32 total = 0, position = 0, q, i;
@@ -4354,21 +4431,40 @@ static void FileChoose_DrawQuestPanel(FileChooseContext* this, s32 a) {
             total++;
         }
     }
-    // Chevron arrows over the logo edges, as on the reference.
-    RemakeFs_Circle(58, 120, 11.0f, 1, 40, 60, 110, a * 200 / 255);
-    RemakeFs_Circle(58, 120, 11.0f, 0, 200, 215, 245, a);
-    FileChoose_TextCentered(this, "<", 58, 112, 1.3f, 235, 242, 255, a);
-    RemakeFs_Circle(262, 120, 11.0f, 1, 40, 60, 110, a * 200 / 255);
-    RemakeFs_Circle(262, 120, 11.0f, 0, 200, 215, 245, a);
-    FileChoose_TextCentered(this, ">", 262, 112, 1.3f, 235, 242, 255, a);
+    // Arrows
+    FileChoose_Fill(this, 44, 96, 72, 144, 24, 28, 38, a * 235 / 255);
+    FileChoose_Border(this, 44, 96, 72, 144, 190, 156, 80, a);
+    FileChoose_TextCentered(this, "<", 58, 108, 1.4f, 255, 214, 130, a);
+    FileChoose_Fill(this, 248, 96, 276, 144, 24, 28, 38, a * 235 / 255);
+    FileChoose_Border(this, 248, 96, 276, 144, 190, 156, 80, a);
+    FileChoose_TextCentered(this, ">", 262, 108, 1.4f, 255, 214, 130, a);
+    // Card (logo area = confirm): gold glow + border, translucent interior
+    // so the real logo drawn underneath stays bright.
+    {
+        s32 glow = a * (120 + this->highlightColor[3] * 135 / 200) / 255;
+        FileChoose_Fill(this, FS_QUEST_CARD_X0 - 2, FS_QUEST_CARD_Y0 - 2, FS_QUEST_CARD_X1 + 2, FS_QUEST_CARD_Y0, 236,
+                        200, 116, glow);
+        FileChoose_Fill(this, FS_QUEST_CARD_X0 - 2, FS_QUEST_CARD_Y1, FS_QUEST_CARD_X1 + 2, FS_QUEST_CARD_Y1 + 2, 236,
+                        200, 116, glow);
+        FileChoose_Fill(this, FS_QUEST_CARD_X0 - 2, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y1, 236, 200,
+                        116, glow);
+        FileChoose_Fill(this, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1 + 2, FS_QUEST_CARD_Y1, 236, 200,
+                        116, glow);
+    }
+    FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 18, 22, 34,
+                    a * 48 / 255);
+    FileChoose_Border(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 190, 156, 80, a);
     if (total > 1) {
         for (i = 0; i < total; i++) {
             s32 cx = 160 + (i * 14) - ((total - 1) * 7);
-            RemakeFs_Circle(cx, FS_QUEST_CARD_Y1 - 5, i == position ? 3.0f : 2.0f, 1,
-                            i == position ? 255 : 150, i == position ? 230 : 175,
-                            i == position ? 160 : 210, a);
+            FileChoose_Fill(this, cx - 3, FS_QUEST_CARD_Y1 - 14, cx + 3, FS_QUEST_CARD_Y1 - 8,
+                            i == position ? 255 : 110, i == position ? 214 : 116, i == position ? 130 : 90, a);
         }
     }
+    FileChoose_TextCentered(this,
+                            FileChoose_Str("Tap arrows: change  |  Tap card: confirm",
+                                           "Ketuk panah: ganti  |  Ketuk kartu: konfirmasi"),
+                            160, FS_PANEL_Y1 - 12, 0.7f, 215, 222, 235, a);
 }
 
 // Name entry: gold-glass keyboard over the vanilla blue window. Every cell,
@@ -4461,41 +4557,15 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
         return;
     }
     if (FileChoose_QuestMode(this)) {
-        // Reference quest screen: blue sky, blue glass panel, and the real
-        // shield/sword logo + mode subtitle from the game assets in the
-        // centre. The logo is drawn into the game frame first; the HD panel
-        // queued over it is translucent in the middle so the logo shows
-        // through sharp, framed by opaque blue glass header/sides.
+        // Real quest logo into the game frame first; the gold-glass overlay
+        // below leaves the card area open so it shows through inside the
+        // card, everything else exactly as the #69 panel.
         OPEN_DISPS(this->state.gfxCtx);
         Gfx_SetupDL_39Opa(this->state.gfxCtx);
         gDPPipeSync(POLY_OPA_DISP++);
         gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
         CLOSE_DISPS(this->state.gfxCtx);
-        FileChoose_DrawQuestLogo(this, -11);
-        RemakeFs_Begin();
-        for (i = 0; i < SCREEN_HEIGHT; i += 8) {
-            s32 t = i * 70 / SCREEN_HEIGHT;
-            FileChoose_Fill(this, left, i, right, i + 8, 26 + t / 2, 44 + t / 2, 104 + t, a * 205 / 255);
-        }
-        // Blue glass panel: opaque frame, translucent centre over the logo.
-        FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_QUEST_CARD_Y0, 7.0f, 86, 128, 196, a);
-        FileChoose_Fill(this, FS_PANEL_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X0, FS_PANEL_Y1, 74, 116, 186, a);
-        FileChoose_Fill(this, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y0, FS_PANEL_X1, FS_PANEL_Y1, 74, 116, 186, a);
-        FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y1, FS_QUEST_CARD_X1, FS_PANEL_Y1, 74, 116, 186, a);
-        FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 110, 150,
-                        220, a * 72 / 255);
-        FileChoose_RBorder(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 170, 198, 240, a);
-        FileChoose_Border(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y1, 30, 52,
-                          104, a);
-        FileChoose_Fill(this, FS_PANEL_X0 + 3, FS_PANEL_Y0 + 3, FS_PANEL_X1 - 3, FS_PANEL_Y0 + 4, 255, 255, 255,
-                        a * 90 / 255);
-        // Title like the reference, following Settings > General language.
-        FileChoose_Text(this, FileChoose_Str("Please select a quest.", "Silakan pilih quest."), FS_QUEST_CARD_X0 + 3,
-                        FS_PANEL_Y0 + 13, 1.05f, 24, 36, 72, a);
-        FileChoose_Text(this, FileChoose_Str("Please select a quest.", "Silakan pilih quest."), FS_QUEST_CARD_X0 + 2,
-                        FS_PANEL_Y0 + 12, 1.05f, 255, 255, 255, a);
-        FileChoose_DrawQuestPanel(this, a);
-        return;
+        FileChoose_DrawQuestLogoInCard(this);
     }
     RemakeFs_Begin();
     OPEN_DISPS(this->state.gfxCtx);
@@ -4511,7 +4581,13 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
     // Triforce emblems like the tabbed pause.
     for (i = 0; i < SCREEN_HEIGHT; i += 8) {
         s32 t = i * 18 / SCREEN_HEIGHT;
-        FileChoose_Fill(this, left, i, right, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 185 / 255);
+        if (FileChoose_QuestMode(this) && i + 8 > FS_QUEST_CARD_Y0 && i < FS_QUEST_CARD_Y1) {
+            // Leave the quest card open so the real logo stays bright.
+            FileChoose_Fill(this, left, i, FS_QUEST_CARD_X0, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 185 / 255);
+            FileChoose_Fill(this, FS_QUEST_CARD_X1, i, right, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 185 / 255);
+        } else {
+            FileChoose_Fill(this, left, i, right, i + 8, 8 + t / 3, 10 + t / 3, 18 + t, a * 185 / 255);
+        }
     }
     for (i = 0; i < 8; i++) {
         s32 va = a * (8 - i) * 8 / 255;
@@ -4524,8 +4600,18 @@ static void FileChoose_DrawRemakeOverlay(FileChooseContext* this) {
     FileChoose_Triforce(this, left + 14, 6, 4, a);
     FileChoose_Triforce(this, right - 14, 6, 4, a);
 
-    // Glass panel with gold trim.
-    FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 14, 18, 28, a * 242 / 255);
+    // Glass panel with gold trim. In quest mode the panel is drawn around
+    // the card so the real logo inside it is not covered.
+    if (FileChoose_QuestMode(this)) {
+        FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_QUEST_CARD_Y0, 7.0f, 14, 18, 28,
+                         a * 242 / 255);
+        FileChoose_Fill(this, FS_PANEL_X0, FS_QUEST_CARD_Y0, FS_QUEST_CARD_X0, FS_PANEL_Y1, 14, 18, 28, a * 242 / 255);
+        FileChoose_Fill(this, FS_QUEST_CARD_X1, FS_QUEST_CARD_Y0, FS_PANEL_X1, FS_PANEL_Y1, 14, 18, 28, a * 242 / 255);
+        FileChoose_Fill(this, FS_QUEST_CARD_X0, FS_QUEST_CARD_Y1, FS_QUEST_CARD_X1, FS_PANEL_Y1, 14, 18, 28,
+                         a * 242 / 255);
+    } else {
+        FileChoose_RRect(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 14, 18, 28, a * 242 / 255);
+    }
     FileChoose_RBorder(this, FS_PANEL_X0, FS_PANEL_Y0, FS_PANEL_X1, FS_PANEL_Y1, 7.0f, 190, 156, 80, a);
     FileChoose_Border(this, FS_PANEL_X0 + 2, FS_PANEL_Y0 + 2, FS_PANEL_X1 - 2, FS_PANEL_Y1 - 2, 110, 92, 48,
                       a * 160 / 255);
