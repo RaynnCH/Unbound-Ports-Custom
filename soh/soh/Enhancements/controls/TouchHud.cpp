@@ -406,6 +406,7 @@ extern "C" void TouchHud_SetRegularHudVisible(int visible) {
     if (regularHudVisible.exchange(visible != 0) != (visible != 0)) Reset();
 }
 #ifdef __ANDROID__
+extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_nativeDialogResult(JNIEnv*, jobject, jint) {}
 extern "C" JNIEXPORT void JNICALL Java_com_dishii_soh_MainActivity_setRegularHudVisible(JNIEnv*, jobject, jboolean visible) {
     TouchHud_SetRegularHudVisible(visible);
 }

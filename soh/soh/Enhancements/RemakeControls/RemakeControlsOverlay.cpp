@@ -16,6 +16,7 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "soh/cvar_prefixes.h"
 #include "soh/OTRGlobals.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -515,9 +516,8 @@ void DrawCornerItem() {
     {
         // The ZR tag is a static-preset label: with Auto on the live
         // C-Up binding wins, so C-Up bound elsewhere never reads ZR.
-        const char* triggerLabel = (!HudIconsFollowBinding() && HudRemake_ZrTag())
-                                       ? "ZR"
-                                       : BindingLabel(BTN_CUP, family, kTrigger[family]);
+        // Corner item is always RT / R2 / ZR by family, never RS (camera).
+        const char* triggerLabel = kTrigger[family];
         const bool wide = strlen(triggerLabel) > 2;
         const float bw = size * (wide ? 0.34f : 0.28f);
         const float bh = size * 0.24f;
@@ -1388,7 +1388,7 @@ bool DrawShowSongsTouchButton(ImDrawList* dl, ImGuiViewport* vp, float W, float 
     // clear zone: Classic keeps right-middle, the integrated layouts use
     // top-centre, clear of hearts, triggers, D-pad and face clusters.
     if (px == 0.90f && py == 0.38f) {
-        const int touchStyle = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0);
+        const int touchStyle = std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0), 0, 4);
         if (touchStyle >= 1 && touchStyle <= 4) {
             px = 0.50f;
             py = 0.145f;
@@ -2487,7 +2487,7 @@ void RemakeControlsOverlay_Draw() {
         char sortKey[16];
         snprintf(sortKey, sizeof(sortKey), "%s", BindingLabel(BTN_CDOWN, ButtonFamily(), "Y"));
         if (HudIconsFollowBinding() && TouchHud_IsActive()) {
-            const int touchStyle = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0);
+            const int touchStyle = std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0), 0, 4);
             static const char* names[TouchHud::BindingCount] = { "A", "X", "LB", "Y", "D-Right", "C-Up", "LT", "B",
                                                                  "RB", "D-Up", "D-Down", "D-Left", "D-Right",
                                                                  "Start", "RT", "Map" };
@@ -2676,7 +2676,7 @@ Glyph ResolveLiveGlyph(CONTROLLERBUTTONS_T mask) {
         }
     }
     if (TouchHud_IsActive()) {
-        const int touchStyle = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0);
+        const int touchStyle = std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0), 0, 4);
         // Manual Jump touch assignment is dynamic (JumpButton choice), not
         // a BindingCvar slot, so the loop below never found it and Jump
         // read "?" in the preview/strip even while touch jump worked.
@@ -2886,7 +2886,7 @@ int CollectPhysicalKeys(CONTROLLERBUTTONS_T mask, int family, PhysicalKey* out, 
         }
     }
     if (TouchHud_IsActive()) {
-        const int touchStyle = CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0);
+        const int touchStyle = std::clamp(CVarGetInteger(CVAR_SETTING("TouchControls.Style"), 0), 0, 4);
         for (int i = 0; i < TouchHud::BindingCount; i++) {
             const int action = CVarGetInteger(TouchHud::BindingCvar(touchStyle, i),
                                               TouchHud::DefaultAction(touchStyle, i));

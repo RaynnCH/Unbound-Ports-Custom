@@ -287,7 +287,7 @@ void* KaleidoScope_LowerFloorTexture(int index) {
 }
 
 void* KaleidoScope_LowerPageTile(int items, int tile) {
-    void** page = (items == 2 ? sEquipmentTexs : items ? sSelectItemTexs : sMapTexs)[gSaveContext.language];
+    void** page = (items == 2 ? sEquipmentTexs : items ? sSelectItemTexs : sMapTexs)[gSaveContext.language < LANGUAGE_MAX ? gSaveContext.language : LANGUAGE_ENG];
     return page[tile];
 }
 #endif
@@ -1683,7 +1683,7 @@ static void KaleidoScope_DrawMapPageContents(PlayState* play, GraphicsContext* g
     }
 
     OPEN_DISPS(gfxCtx);
-    POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapTexs[gSaveContext.language]);
+    POLY_OPA_DISP = KaleidoScope_DrawPageSections(POLY_OPA_DISP, pauseCtx->mapPageVtx, sMapTexs[KaleidoScope_SafeLanguage()]);
     CLOSE_DISPS(gfxCtx);
 
     if (sInDungeonScene) {
@@ -3656,7 +3656,7 @@ void KaleidoScope_InitVertices(PlayState* play, GraphicsContext* gfxCtx) {
     }
 
     for (phi_t3 = 1; phi_t3 < ARRAY_COUNT(gSaveContext.equips.buttonItems); phi_t3++, phi_t2 += 4) {
-        if (gSaveContext.equips.cButtonSlots[phi_t3 - 1] != ITEM_NONE &&
+        if (gSaveContext.equips.cButtonSlots[phi_t3 - 1] < 24 &&
             ((phi_t3 < 4) || RemakeControls_DpadEquipsActive() || ControllerHud_DpadEquipsEnabled())) {
             phi_t4 = gSaveContext.equips.cButtonSlots[phi_t3 - 1] * 4;
 
@@ -6269,7 +6269,7 @@ void KaleidoScope_TabbedRemakeDrawBackdrop(PlayState* play, u8 alpha) {
     s32 r = OTRGetRectDimensionFromRightEdge(SCREEN_WIDTH);
     s32 y;
     s32 i;
-    bool blur = CVarGetInteger(CVAR_ENHANCEMENT("PauseBackgroundBlur"), 1) != 0 && gPauseFrameBuffer >= 0 &&
+    bool blur = CVarGetInteger(CVAR_ENHANCEMENT("PauseBackgroundBlur"), 0) != 0 && gPauseFrameBuffer >= 0 &&
                 gN64ResFrameBuffer >= 0;
 
     OPEN_DISPS(play->state.gfxCtx);
@@ -7611,7 +7611,7 @@ void KaleidoScope_Draw(PlayState* play) {
             // With blur on, the page background must not be opaque or it
             // completely covers the blurred backdrop it sits on (the blur
             // then only costs a downsample+upsample and shows nothing).
-            if (CVarGetInteger(CVAR_ENHANCEMENT("PauseBackgroundBlur"), 1) != 0 && gPauseFrameBuffer >= 0 &&
+            if (CVarGetInteger(CVAR_ENHANCEMENT("PauseBackgroundBlur"), 0) != 0 && gPauseFrameBuffer >= 0 &&
                 gN64ResFrameBuffer >= 0) {
                 bgAlpha = (u16)(bgAlpha * 205 / 255);
             }

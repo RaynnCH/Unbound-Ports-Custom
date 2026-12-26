@@ -39,6 +39,8 @@ extern "C" {
 #include "variables.h"
 }
 
+void RemakeHud_DrawIconPreview();
+
 namespace SohGui {
 
 extern std::shared_ptr<SohMenu> mSohMenu;
@@ -317,6 +319,7 @@ extern "C" MessageTableEntry* sNesMessageEntryTablePtr;
 extern "C" MessageTableEntry* sGerMessageEntryTablePtr;
 extern "C" MessageTableEntry* sFraMessageEntryTablePtr;
 extern "C" MessageTableEntry* sJpnMessageEntryTablePtr;
+extern "C" MessageTableEntry* sIndMessageEntryTablePtr;
 
 static const std::array<MessageTableEntry**, LANGUAGE_MAX> messageTables = {
     &sNesMessageEntryTablePtr, &sGerMessageEntryTablePtr, &sFraMessageEntryTablePtr, &sJpnMessageEntryTablePtr
@@ -331,6 +334,11 @@ void SohMenu::UpdateLanguageMap(std::map<int32_t, const char*>& languageMap) {
         } else {
             languageMap.erase(i);
         }
+    }
+    if (sNesMessageEntryTablePtr != NULL) {
+        languageMap[LANGUAGE_INDONESIAN_SETTING] = "Indonesian";
+    } else {
+        languageMap.erase(LANGUAGE_INDONESIAN_SETTING);
     }
 }
 
@@ -785,6 +793,58 @@ void SohMenu::AddMenuSettings() {
     path.sidebarName = "Controls";
     path.column = SECTION_COLUMN_1;
     AddSidebarEntry("Settings", "Controls", 2);
+    AddWidget(path, "Button Icons", WIDGET_SEPARATOR_TEXT);
+    static const std::map<int32_t, const char*> buttonIconStyles = { { 0, "Original (N64)" },
+                                                                    { 1, "Xbox" },
+                                                                    { 2, "PlayStation" },
+                                                                    { 3, "Switch" },
+                                                                    { 4, "ReDemake" } };
+    AddWidget(path, "Button Icon Style", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeHudStyle"))
+        .RaceDisable(false)
+        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(buttonIconStyles).Tooltip(
+            "Which controller the button icons look like, everywhere at once: the diamond prompt, the bottom "
+            "hint strip, ocarina note discs, the corner item, pause and dialog icons. Xbox uses coloured "
+            "letters, PlayStation uses cross / circle / square / triangle shapes, Switch uses Switch letters, "
+            "ReDemake uses light keys with the A/X pair, Original keeps the N64 discs. The glyph always "
+            "follows the physical button really bound to the action. Applies immediately, no restart."));
+    static const std::map<int32_t, const char*> redemakeIconLayouts = { { 0, "Light Keys (Xbox Letters)" },
+                                                                        { 1, "Xbox Colours" },
+                                                                        { 2, "PlayStation Shapes" },
+                                                                        { 3, "Switch Letters" } };
+    AddWidget(path, "ReDemake Icon Layout", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeHudLayout"))
+        .RaceDisable(false)
+        .PreFunc([](WidgetInfo& info) { info.isHidden = CVarGetInteger(CVAR_ENHANCEMENT("RemakeHudStyle"), 0) != 4; })
+        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(redemakeIconLayouts).Tooltip(
+            "Only for the ReDemake icon style: light keys with Xbox letters, or the same ReDemake layout drawn "
+            "in Xbox colours, PlayStation shapes or Switch letters. Applies immediately."));
+    static const std::map<int32_t, const char*> glyphThemes = { { 0, "Black" }, { 1, "White" } };
+    AddWidget(path, "HUD Glyph Theme", WIDGET_CVAR_COMBOBOX)
+        .CVar(CVAR_ENHANCEMENT("HudRemakeGlyphTheme"))
+        .RaceDisable(false)
+        .Options(ComboboxOptions().DefaultIndex(0).ComboMap(glyphThemes).Tooltip(
+            "Black or white base for the HUD/UI glyph discs and pills. The family colours and shapes from "
+            "Button Icon Style stay visible on top of either theme. HUD/UI only: touch buttons keep their "
+            "position and only their label follows the icon style. Applies immediately."));
+    AddWidget(path, "HUD Icons Follow Binding (Auto)", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("HudIconsFollowBinding"))
+        .RaceDisable(false)
+        .Options(CheckboxOptions().DefaultValue(true).Tooltip(
+            "On (default): every HUD/UI icon shows the physical button really bound to the action, everywhere "
+            "at once - diamond prompt, bottom strip, dialog, pause (Tabbed remake chips/footers, assign "
+            "chips), song menu, corner item, C slots, ocarina discs and Restoration/WindWaker labels. "
+            "Example: bind B to X and the HUD shows X; bind C-Left to the right shoulder and it shows RB / R1 / "
+            "R in the chosen Button Icon Style. Original (N64) keeps its discs and follows the binding too; "
+            "Original with Auto off stays fully vanilla. An unbound action reads ?. Only the first gamepad "
+            "binding is shown (touch/keyboard fill in when there is none); Move/Change View are the sticks "
+            "(LS/RS) and cannot be renamed. Off: static preset icons instead (A/X pair in ReDemake, A/B "
+            "elsewhere), whatever the binding says. The preview below shows every button as it resolves now "
+            "and warns about binding conflicts. Applies immediately, no restart."));
+    AddWidget(path, "Button Icon Preview", WIDGET_CUSTOM)
+        .RaceDisable(false)
+        .CustomFunction([](WidgetInfo&) { RemakeHud_DrawIconPreview(); })
+        .HideInSearch(true);
     AddWidget(path, "Clear Devices", WIDGET_BUTTON)
         .Callback([](WidgetInfo& info) {
             SohGui::mModalWindow->RegisterPopup(
