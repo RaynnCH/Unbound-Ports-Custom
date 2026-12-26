@@ -205,6 +205,11 @@ void Init() {
             }
             next |= (family & 7) << 25;
         }
+        // Bit 29: Indonesian (Settings > General > Language) so the touch
+        // chrome pill reads Kembali instead of Back.
+        if (CVarGetInteger(CVAR_SETTING("Languages"), 0) == 4) {
+            next |= 1 << 29;
+        }
         // A tap must not leak into the next context (pause -> journal -> save prompt -> game).
         const int touchCtxNow =
             (journal && touchEnabled) ? 2 : (savePrompt ? 3 : (pauseTouch ? 1 : (fileTouch ? 4 : 0)));

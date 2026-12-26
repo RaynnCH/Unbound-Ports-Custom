@@ -3624,7 +3624,18 @@ static void FileChoose_Text(FileChooseContext* this, const char* text, s32 x, s3
     if (a <= 2) {
         return;
     }
+    // The overlay fills run under G_CC_PRIMITIVE; Interface_DrawTextLine does
+    // not set a combiner, so glyph quads would render as solid blocks.
+    // Modulate the font texel for the text, then restore primitive for fills.
+    OPEN_DISPS(this->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+    CLOSE_DISPS(this->state.gfxCtx);
     Interface_DrawTextLine(this->state.gfxCtx, (char*)text, x, y, r, g, b, a > 255 ? 255 : a, scale, true);
+    OPEN_DISPS(this->state.gfxCtx);
+    gDPPipeSync(POLY_OPA_DISP++);
+    gDPSetCombineMode(POLY_OPA_DISP++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    CLOSE_DISPS(this->state.gfxCtx);
 }
 
 static void FileChoose_TextCentered(FileChooseContext* this, const char* text, s32 cx, s32 y, f32 scale, s32 r,
@@ -4131,8 +4142,10 @@ void FileChoose_Main(GameState* thisx) {
 
     // Controller icon style: the "A Decision / B Back" image is replaced by icons and text drawn by the overlay
     RemakeHud_BeginFrame();
-    bool remakeControlsText = false;
-    if (((this->configMode <= CM_NAME_ENTRY_TO_MAIN) || (this->configMode >= CM_UNUSED_DELAY)) &&
+    // One chrome only: while the touch OK/Back pills are up (native touch
+    // menus + interactive file select) the in-game A/B footer stays hidden.
+    bool remakeControlsText = TouchMenu_Enabled() && FileChoose_Interactive(this);
+    if (!remakeControlsText && ((this->configMode <= CM_NAME_ENTRY_TO_MAIN) || (this->configMode >= CM_UNUSED_DELAY)) &&
         RemakeHud_IconsActive()) {
         const int a = this->controlsAlpha;
         remakeControlsText = RemakeHud_Icon(0, 96, 204, 16, a) != 0;
@@ -4147,8 +4160,8 @@ void FileChoose_Main(GameState* thisx) {
 
     if (!remakeControlsText && FileChoose_Indonesian() &&
         ((this->configMode <= CM_NAME_ENTRY_TO_MAIN) || (this->configMode >= CM_UNUSED_DELAY))) {
-        Interface_DrawTextLine(this->state.gfxCtx, (char*)"A Keputusan    B Kembali", 96, 206, helpTextColor.r,
-                               helpTextColor.g, helpTextColor.b, this->controlsAlpha, 0.85f, true);
+        FileChoose_Text(this, "A Keputusan    B Kembali", 96, 206, 0.85f, helpTextColor.r, helpTextColor.g,
+                        helpTextColor.b, this->controlsAlpha);
         remakeControlsText = true; // skip the English controls texture below
     }
     // do not draw controls text in the options menu

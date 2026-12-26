@@ -328,7 +328,7 @@ final class IntegratedTouchView extends View {
     // Aksi yang dikirim (1=Back, 2=OK) tidak berubah.
     private void layoutChrome() {
         float h = 52*unit, gap = 10*unit, bottomEdge = getHeight()-bottom;
-        float okW = 84*unit, backW = 104*unit;
+        float okW = 84*unit, backW = (state & (1 << 29)) != 0 ? 128*unit : 104*unit;
         float rightEdge = getWidth()-right;
         chromeBack.set(rightEdge-backW, bottomEdge-h, rightEdge, bottomEdge);
         chromeOk.set(rightEdge-backW-gap-okW, bottomEdge-h, rightEdge-backW-gap, bottomEdge);
@@ -345,7 +345,8 @@ final class IntegratedTouchView extends View {
         drawChromeButton(canvas, chromeOk, chromeIcon(TouchBindings.ACTION_A, "A"), "OK", okColor,
                 chromeAction == 2);
         drawChromeButton(canvas, chromeBack,
-                chromeIcon(mode == 4 ? TouchBindings.EXTRA_L : TouchBindings.SWORD_B, "B"), "Back",
+                chromeIcon(mode == 4 ? TouchBindings.EXTRA_L : TouchBindings.SWORD_B, "B"),
+                (state & (1 << 29)) != 0 ? "Kembali" : "Back",
                 backColor, chromeAction == 1);
     }
     private String chromeIcon(int action, String fallback) {
