@@ -10,6 +10,7 @@
 #include <ship/Context.h>
 
 #include "soh/cvar_prefixes.h"
+#include "soh/OTRGlobals.h" // BTN_CUSTOM_MAP / BTN_CUSTOM_JUMP carriers
 #include "soh/Enhancements/controls/TouchHudBindings.h"
 #include "soh/Enhancements/QuestLog/QuestLog.h"
 #include "soh/Enhancements/RemakeControls/RemakeControls.h"
@@ -21,6 +22,7 @@ extern "C" {
 int OcarinaSongMenu_IsOpen(void);
 int OcarinaSongMenu_IsPerforming(void);
 int RemakeGamepadPreset_LiveSdlButtonFor(int bitmask);
+void SohGui_ToggleMenuFromPause(void); // same SoH (debug/settings) menu toggle as Esc / pause Settings
 }
 
 namespace {
@@ -89,6 +91,19 @@ uint32_t sSuppressed = 0;
 bool sWasUi = false;
 bool sWasActive = false;
 bool sInitialized = false;
+uint32_t sPrevButtons = 0; // raw carriers last frame, for B / Select press edges
+
+// View/Select rides BTN_CUSTOM_MAP: tap = Map pulse, hold = Journal
+// (queued through pause, where the Journal lives). Start: tap = Pause
+// pulse, hold = SoH debug/settings menu. Carriers are swallowed so a hold
+// never also fires the tap action.
+constexpr uint32_t kHoldMs = 450;
+bool sSelectDown = false, sSelectHoldFired = false;
+uint32_t sSelectDownSince = 0;
+bool sStartDown = false, sStartHoldFired = false;
+uint32_t sStartDownSince = 0;
+bool sJournalQueued = false;
+uint32_t sJournalQueuedSince = 0;
 
 } // namespace
 
@@ -118,18 +133,98 @@ extern "C" uint32_t RemakeInputRouter_Route(uint32_t buttons) {
         sWasUi = ui;
     }
     sSuppressed &= buttons; // released carriers clear their latch
+    const uint32_t prevButtons = sPrevButtons;
+    sPrevButtons = buttons;
     if (!active) {
+        sSelectDown = sStartDown = false;
+        sSelectHoldFired = sStartHoldFired = false;
+        sJournalQueued = false;
         return buttons;
     }
     uint32_t cur = buttons & ~sSuppressed;
+    const bool ocarina = OcarinaPlaying();
+
+    const bool selectHeld = (buttons & BTN_CUSTOM_MAP) != 0;
+    cur &= ~BTN_CUSTOM_MAP;
+    if (selectHeld && !sSelectDown) {
+        sSelectDown = true; sSelectHoldFired = false; sSelectDownSince = SDL_GetTicks();
+    } else if (selectHeld && !sSelectHoldFired && SDL_GetTicks() - sSelectDownSince >= kHoldMs) {
+        sSelectHoldFired = true;
+        if (QuestLog_IsOpen()) QuestLog_Close();
+        else if (gPlayState != nullptr && gPlayState->pauseCtx.state == 6) QuestLog_OpenFromPause();
+        else { sJournalQueued = true; sJournalQueuedSince = SDL_GetTicks(); }
+    } else if (!selectHeld && sSelectDown) {
+        sSelectDown = false;
+        if (!sSelectHoldFired && !ui && !ocarina) cur |= BTN_CUSTOM_MAP;
+        sSelectHoldFired = false;
+    }
+    if (sJournalQueued && SDL_GetTicks() - sJournalQueuedSince > 2500) sJournalQueued = false;
+    if (sJournalQueued && gPlayState != nullptr && gPlayState->pauseCtx.state == 6) {
+        sJournalQueued = false;
+        QuestLog_OpenFromPause();
+    }
+    const bool startHeld = (buttons & BTN_START) != 0;
+    cur &= ~BTN_START;
+    if (startHeld && !sStartDown) {
+        sStartDown = true; sStartHoldFired = false; sStartDownSince = SDL_GetTicks();
+    } else if (startHeld && !sStartHoldFired && SDL_GetTicks() - sStartDownSince >= kHoldMs) {
+        sStartHoldFired = true;
+        SohGui_ToggleMenuFromPause();
+    } else if (!startHeld && sStartDown) {
+        sStartDown = false;
+        if (!sStartHoldFired) cur |= BTN_START;
+        sStartHoldFired = false;
+    }
+    if (sJournalQueued && !ui && !ocarina) cur |= BTN_START; // open pause for queued Journal
+
     if (ui) {
         const bool back = (cur & BTN_L) != 0;
+        if (QuestLog_IsOpen() && back && (prevButtons & BTN_L) == 0) QuestLog_Close();
+        const bool attack = (cur & BTN_B) != 0;
+        const bool paused = gPlayState != nullptr && gPlayState->pauseCtx.state != 0 &&
+                            !QuestLog_IsOpen() && !OcarinaSongMenu_IsOpen() && !RemakeControls_IsCarouselOpen();
         cur &= ~(BTN_B | BTN_L);
-        if (back) {
+        if (back) cur |= BTN_B;
+        if (paused) {
+            if (attack) cur |= BTN_A; // X = equip/assign in pause (A stays OK)
+            if (cur & BTN_CLEFT) { cur &= ~BTN_CLEFT; cur |= BTN_L; } // LB = previous tab (RB/BTN_R = next)
+        }
+        // Y is jump + carousel sort: the sort reads BTN_CDOWN, but the
+        // Manual Jump carrier must never fire from pause/dialog/carousel.
+        cur &= ~BTN_CUSTOM_JUMP;
+        return cur;
+    }
+
+    // Physical B press edge (BTN_L carrier, not latched from a transition).
+    const bool backPressed = (cur & BTN_L) != 0 && (prevButtons & BTN_L) == 0;
+    if (ocarina) {
+        // X (BTN_B carrier) is attack-only and must not put the ocarina
+        // away; physical B does, as a one-frame BTN_B pulse (the same exit
+        // the touch Back button sends).
+        cur &= ~(BTN_B | BTN_L);
+        if (backPressed) {
             cur |= BTN_B;
         }
+        return cur;
     }
-    // Gameplay: carriers pass through as-is (X attacks via BTN_B, B puts
-    // away via BTN_L), minus any latch still held from the transition.
+
+    if (backPressed && gPlayState != nullptr) {
+        // Dodge/backflip is vanilla A + direction while Z-targeting, and
+        // put away is the A context action when the sword/item is out.
+        // Physical B therefore pulses A for one frame, but only in those
+        // two cases, so it can never talk/grab/roll by accident. Direction
+        // is last frame's stick (padmgr is still building this frame's).
+        const Input& prevInput = gPlayState->state.input[0];
+        const bool directionHeld = prevInput.cur.stick_x > 40 || prevInput.cur.stick_x < -40 ||
+                                   prevInput.cur.stick_y > 40 || prevInput.cur.stick_y < -40;
+        const bool dodge = (cur & BTN_Z) != 0 && directionHeld;
+        const bool putAway = gPlayState->interfaceCtx.unk_1F0 == DO_ACTION_PUTAWAY;
+        if (dodge || putAway) {
+            cur |= BTN_A; // held B does not repeat: next frame A is gone again
+        }
+    }
+    // Gameplay otherwise passes through (X attacks via BTN_B, LT lock-on
+    // via BTN_Z, RT/D-Up main item, D-pad pinned items, RB shield),
+    // minus any latch still held from the transition.
     return cur;
 }

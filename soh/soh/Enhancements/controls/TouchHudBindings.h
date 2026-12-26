@@ -39,11 +39,13 @@ inline int DefaultAction(int style, int index) {
         if (index == 8) return ItemRight;
     }
     if ((style == 1 || style == 3 || style == 4) && index == 15) return ToggleMap;
-    if (style == 4) { // ReDemake: Xbox-like face buttons, RT (use item) on the 'fairy' slot, no C-up button.
-        // Xbox/PlayStation default mapping: LT target, LB/RB quick-select items,
-        // RT use item, A actions, X attack, Y jump (manual-jump binding), B put away.
+    if (style == 4) { // ReDemake: Xbox-like face buttons, RT (main item) on the 'fairy' slot, no C-up button.
+        // Final default mapping: LT lock-on (shield auto), LB hold = item carousel
+        // (D-Left/Right pick prev/next), RB shield, RT and D-Pad Up main item,
+        // D-Left/Right/Down pinned items, A actions/roll/sprint, X attack,
+        // Y jump (manual-jump binding), B Back/put away, Map bottom bar.
         constexpr int rd[BindingCount] = {ActionA, SwordB, ItemLeft, ManualJump, ItemRight, Disabled, Target, ExtraL,
-                                          ItemRight, DpadUp, DpadDown, DpadLeft, DpadRight, Pause, ItemDown, ToggleMap};
+                                          Shield, DpadUp, DpadDown, DpadLeft, DpadRight, Pause, FirstPerson, ToggleMap};
         return rd[index];
     }
     if (style == 2) {

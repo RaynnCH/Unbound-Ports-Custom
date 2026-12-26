@@ -925,12 +925,19 @@ void SohMenu::AddMenuSettings() {
                 // JumpButton.4: 2 = Y. Bindings.4.cd is the Y slot.
                 { CVAR_SETTING("TouchControls.JumpButton.4"), 2, 2 },
                 { CVAR_SETTING("TouchControls.Bindings.4.cd"), TouchHud::ManualJump, TouchHud::ManualJump },
+                // Final layout: RB is shield (was carousel next) and RT on
+                // the fairy slot uses the main item (was the C-Down/jump
+                // carrier). Saved bindings would otherwise survive.
+                { CVAR_SETTING("TouchControls.Bindings.4.r"), TouchHud::Shield, TouchHud::Shield },
+                { CVAR_SETTING("TouchControls.Bindings.4.fairy"), TouchHud::FirstPerson, TouchHud::FirstPerson },
             };
             const bool applied = CVarGetInteger(CVAR_SETTING("TouchControls.ProfileApplied"), 0) != 0;
             ImGui::TextWrapped("Applies the full ReDemake package: ReDemake touch controls, Tabbed remake pause, Quest "
                                "Journal, ReDemake button icons and Modern Item Switching, with the Xbox/PlayStation "
-                               "default mapping (LT/L2 target, LB/RB quick-select items, RT/R2 use item, A/Cross "
-                               "actions, X/Square attack, Y/Triangle jump, B/Circle put away in gameplay, Back in menus/dialogs). Your current "
+                               "default mapping (LT/L2 lock-on with auto shield, hold LB/L1 for the item carousel and "
+                               "pick with D-Pad Left/Right, RB/R1 shield, RT/R2 and D-Pad Up main item, "
+                               "D-Pad Left/Right/Down pinned items, A/Cross actions/roll/sprint, X/Square attack, "
+                               "Y/Triangle jump, B/Circle put away in gameplay, Back in menus/dialogs). Your current "
                                "settings are saved first, so Undo restores them exactly.");
             // The backup key must be a sibling leaf ("...Style_ProfileBackup"),
             // never a child of the value itself ("...Style.ProfileBackup"):

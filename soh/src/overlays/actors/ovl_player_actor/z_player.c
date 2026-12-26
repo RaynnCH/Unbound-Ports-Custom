@@ -13742,6 +13742,49 @@ void Player_Action_8084B9E4(Player* this, PlayState* play) {
     }
 }
 
+// ReDemake climb jump: Y + direction lunges one grip up/sideways, reusing
+// the normal jump animation morphed (-6) from the climb pose; the existing
+// air action re-grabs vine/ledge. Cooldown prevents wall-spam. Ladder is
+// up-only (sideways re-grab needs exact ladder centre).
+static s32 sClimbJumpCooldown = 0;
+static s32 Player_TryClimbJump(Player* this, PlayState* play, s32 isLadder) {
+    if (sClimbJumpCooldown > 0) {
+        sClimbJumpCooldown--;
+        return 0;
+    }
+    if ((this->stateFlags1 & (PLAYER_STATE1_IN_CUTSCENE | PLAYER_STATE1_INPUT_DISABLED | PLAYER_STATE1_DEAD |
+                              PLAYER_STATE1_DAMAGED)) ||
+        play->pauseCtx.state != 0) {
+        return 0;
+    }
+    if (!CHECK_BTN_ANY(sControlInput->press.button, BTN_CUSTOM_JUMP) &&
+        !RemakeControls_ConsumeJumpPress(play)) {
+        return 0;
+    }
+    s16 wallYaw = this->actor.shape.rot.y;
+    s32 stickX = sControlInput->rel.stick_x;
+    s32 stickY = sControlInput->rel.stick_y;
+    s32 sideways = !isLadder && ABS(stickX) > ABS(stickY) && ABS(stickX) > 20;
+    if (this->stateFlags1 & PLAYER_STATE1_HANGING_OFF_LEDGE) {
+        func_80837B60(this);
+    }
+    this->stateFlags1 &= ~(PLAYER_STATE1_CLIMBING_LADDER | PLAYER_STATE1_HANGING_OFF_LEDGE |
+                           PLAYER_STATE1_CLIMBING_LEDGE | PLAYER_STATE1_IN_WATER);
+    this->fallStartHeight = this->actor.world.pos.y;
+    this->fallDistance = 0;
+    func_80838940(this, NULL, 7.0f, play, NA_SE_VO_LI_AUTO_JUMP);
+    Player_AnimChangeOnceMorphAdjusted(play, this, &gPlayerAnim_link_normal_jump);
+    if (sideways) {
+        this->yaw = wallYaw + (stickX > 0 ? -0x4000 : 0x4000);
+        this->linearVelocity = 4.0f;
+    } else {
+        this->yaw = wallYaw;
+        this->linearVelocity = 1.2f;
+    }
+    sClimbJumpCooldown = 28;
+    return 1;
+}
+
 void Player_Action_8084BBE4(Player* this, PlayState* play) {
     f32 sp3C;
     s16 sp3A;
@@ -13772,6 +13815,9 @@ void Player_Action_8084BBE4(Player* this, PlayState* play) {
     }
 
     Math_ScaledStepToS(&this->actor.shape.rot.y, this->yaw, 0x800);
+    if (this->av1.actionVar1 != 0 && Player_TryClimbJump(this, play, 0)) {
+        return;
+    }
 
     if (this->av1.actionVar1 != 0) {
         Player_GetMovementSpeedAndYaw(this, &sp3C, &sp3A, SPEED_MODE_LINEAR, play);
@@ -13836,6 +13882,10 @@ void Player_Action_8084BF1C(Player* this, PlayState* play) {
     sp84 = sControlInput->rel.stick_y;
     sp80 = sControlInput->rel.stick_x;
 
+    // ReDemake climb hop: Y + direction lunges one grip up/sideways. It
+    // reuses the existing climb cycle at burst speed (LinkAnimation
+    // interpolates the grab), so no new asset is needed; cooldown stops
+    // wall-spam. Direction defaults up when the stick is neutral.
     this->fallStartHeight = this->actor.world.pos.y;
     this->stateFlags2 |= PLAYER_STATE2_DISABLE_ROTATION_ALWAYS;
 

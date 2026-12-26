@@ -205,9 +205,13 @@ extern "C" const char* ItemAssign_TargetLabel(int target) {
 
 extern "C" int ItemAssign_TargetForPress(unsigned int pressButton, int dpadAssignAllowed) {
     if (RemakeOn()) {
-        // C-Up is the RT carrier (use focused item); in pause it assigns the focus.
-        // C-Left/C-Down/C-Right are carousel/jump carriers and never assign.
+        // C-Up is the RT carrier and D-Pad Up is the same main item; in
+        // pause both assign the focus. C-Left/C-Down/C-Right are
+        // carousel/jump carriers and never assign.
         if (dpadAssignAllowed) {
+            if (pressButton & BTN_DUP) {
+                return 0;
+            }
             if (pressButton & BTN_DDOWN) {
                 return 4;
             }

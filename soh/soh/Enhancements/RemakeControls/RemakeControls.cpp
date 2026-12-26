@@ -1,6 +1,7 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 
 #include "soh/cvar_prefixes.h"
+#include "soh/OTRGlobals.h" // BTN_CUSTOM_MODIFIER1 (R3 Navi carrier)
 
 #include "RemakeControls.h"
 #include "soh/Enhancements/controls/ItemAssign.h"
@@ -197,11 +198,13 @@ bool RemakeControls_IsCornerHidden() {
     return sCornerHidden;
 }
 
-// N64 buttons used as "carriers" (see the summary table):
-//   ZR -> C-up    : use focused item
-//   L  -> C-esquerdo: item anterior
-//   R  -> C-right   : next item
-//   X  -> C-down    : jump (see RemakeControls_ConsumeJumpPress; the jump itself is in z_player.c)
+// N64 buttons used as "carriers" (final ReDemake layout, Xbox names):
+//   RT -> C-up      : use main (focused) item; D-Pad Up does the same
+//   LB -> C-left    : hold = item carousel, D-Left/Right pick previous/next
+//   RB -> R         : shield manual (no carrier; C-right is cleared by the preset)
+//   Y  -> C-down    : jump (see RemakeControls_ConsumeJumpPress; the jump itself is in z_player.c)
+//   R3 -> Modifier1 : Navi / first person, presented to the game as C-up
+//   D-Left/Right/Down keep their pinned item slots (C-left/right/down items)
 static const u16 kRemakeCarrierButtons = BTN_CUP | BTN_CLEFT | BTN_CRIGHT | BTN_CDOWN;
 
 #ifndef AGE_REQ_NONE
@@ -406,9 +409,10 @@ extern "C" s32 RemakeControls_UpdateCarousel(PlayState* play, s32 isPaused) {
         return 0;
     }
 
-    // Reads raw physical input directly: L/R arrive here as C-left/C-right.
-    // Like the original: L (C-Left) or R (C-Right) opens the carousel and, once it is open, L picks the previous
-    // item and R the next one. Added: D-Pad left / right also pick the previous / next item while it is open.
+    // Reads raw physical input directly: LB arrives here as C-left (touch
+    // may still send C-right). Holding LB opens the carousel; while it is
+    // open D-Pad Left / Right pick the previous / next item (RB is shield
+    // now, so it never cycles). Releasing LB closes it on the focused item.
     const Input* input = &play->state.input[0];
     const bool prevPress = CHECK_BTN_ANY(input->press.button, BTN_CLEFT) ||
                            (sCarouselOpen && CHECK_BTN_ANY(input->press.button, BTN_DLEFT));
@@ -579,16 +583,23 @@ extern "C" void RemakeControls_ModifyPlayerInput(Input* input) {
         return;
     }
 
-    // ZL (Z) aims and also raises the shield, like Z+R in the original.
-    if (CHECK_BTN_ANY(input->cur.button, BTN_Z)) {
-        input->cur.button |= BTN_R;
-    }
-    if (CHECK_BTN_ANY(input->press.button, BTN_Z)) {
-        input->press.button |= BTN_R;
-    }
-
     if (gPlayState == nullptr) {
         return;
+    }
+
+    // LT (Z) lock-on also raises the shield, like Z+R in the original, but
+    // only when a shield is actually equipped: vanilla R without a shield
+    // is crouch, which must not trigger just from locking on. RB stays the
+    // manual shield/crouch button. Sprint's block-shield option reads the
+    // shielding state, so it keeps working unchanged.
+    Player* player = GET_PLAYER(gPlayState);
+    if (player != nullptr && player->currentShield != PLAYER_SHIELD_NONE) {
+        if (CHECK_BTN_ANY(input->cur.button, BTN_Z)) {
+            input->cur.button |= BTN_R;
+        }
+        if (CHECK_BTN_ANY(input->press.button, BTN_Z)) {
+            input->press.button |= BTN_R;
+        }
     }
 
     // X (C-down) is jump: records the press before the carriers are consumed.
@@ -598,17 +609,19 @@ extern "C" void RemakeControls_ModifyPlayerInput(Input* input) {
     }
 
     const bool touchUse = sTouchUse.exchange(false);
-    const bool useHeld = CHECK_BTN_ANY(input->cur.button, BTN_CUP) || touchUse;
-    const bool usePress = CHECK_BTN_ANY(input->press.button, BTN_CUP) || touchUse;
+    // RT (C-up carrier) and D-Pad Up both use the main (focused) item.
+    const bool useHeld = CHECK_BTN_ANY(input->cur.button, BTN_CUP | BTN_DUP) || touchUse;
+    const bool usePress = CHECK_BTN_ANY(input->press.button, BTN_CUP | BTN_DUP) || touchUse;
 
-    // D-Pad up calls Navi: the original game uses C-up for that, so it becomes a plain C-up.
-    const bool naviHeld = CHECK_BTN_ANY(input->cur.button, BTN_DUP);
-    const bool naviPress = CHECK_BTN_ANY(input->press.button, BTN_DUP);
+    // R3 (Modifier1 carrier) is Navi / first person: the game sees the
+    // plain C-up it expects. D-Pad Up is the main item now, never Navi.
+    const bool naviHeld = CHECK_BTN_ANY(input->cur.button, BTN_CUSTOM_MODIFIER1);
+    const bool naviPress = CHECK_BTN_ANY(input->press.button, BTN_CUSTOM_MODIFIER1);
 
-    // Consumes the carriers: the game cannot react to them as real C buttons.
-    // D-Pad up also exits, so it is never treated as an item slot.
-    input->cur.button &= ~(kRemakeCarrierButtons | BTN_DUP);
-    input->press.button &= ~(kRemakeCarrierButtons | BTN_DUP);
+    // Consumes the carriers: the game cannot react to them as real C
+    // buttons, and D-Pad Up / Modifier1 never reach it as item slots.
+    input->cur.button &= ~(kRemakeCarrierButtons | BTN_DUP | BTN_CUSTOM_MODIFIER1);
+    input->press.button &= ~(kRemakeCarrierButtons | BTN_DUP | BTN_CUSTOM_MODIFIER1);
 
     if (naviHeld) {
         input->cur.button |= BTN_CUP;
@@ -619,7 +632,7 @@ extern "C" void RemakeControls_ModifyPlayerInput(Input* input) {
 
     ValidateFocusedItem(gPlayState);
 
-    // ZR uses the focused item: the game sees a plain C-left.
+    // Main item: the game sees a plain C-left (the focused slot).
     if (useHeld) {
         input->cur.button |= BTN_CLEFT;
     }
