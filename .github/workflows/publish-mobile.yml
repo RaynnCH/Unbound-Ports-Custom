@@ -17,7 +17,7 @@ on:
         required: true
         type: string
       android_hotfix:
-        description: Replace Android, its matching SDK and checksums on the existing release only
+        description: Replace Android and checksums on the existing release only
         type: boolean
         default: false
       publish:
@@ -60,7 +60,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_NOTES: ${{ inputs.notes }}
-          RELEASE_COMMIT: ${{ steps.build.outputs.commit }}
           PRIVATE_VALUES: ${{ secrets.RELEASE_PRIVACY_VALUES }}
         run: python3 scripts/publish-mobile.py verify
       - uses: actions/upload-artifact@v4
