@@ -2,15 +2,14 @@ name: Mobile builds
 
 on:
   push:
-    branches: [main]
-    tags: ['v*']
+    branches: [custom/unboundr, 'build/unboundr-*', 'redemake/**']
     paths-ignore: ['**/*.md']
   workflow_dispatch:
     inputs:
       android_only:
         description: Build only Android for an Android hotfix
         type: boolean
-        default: false
+        default: true
       android_vulkan:
         description: Include the experimental Android Vulkan renderer
         type: boolean
@@ -25,7 +24,7 @@ concurrency:
 
 jobs:
   support:
-    if: github.repository == 'linkzenic/Unbound-Ports'
+    if: github.repository == 'RaynnCH/Unbound-Ports-Custom'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -33,6 +32,18 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+      - name: Checkout private ReDemake source
+        uses: actions/checkout@v4
+        with:
+          repository: RaynnCH/Source-redemake
+          ssh-key: ${{ secrets.REDEMAKE_SOURCE_KEY }}
+          path: .redemake-source
+          persist-credentials: false
+      - name: Apply private ReDemake overlay
+        shell: bash
+        run: |
+          bash .redemake-source/apply-overlay.sh "${GITHUB_REF_NAME}"
+          rm -rf .redemake-source
       - name: Check source privacy and controller regressions
         run: |
           cmake -P CMake/ControllerHudInputSupport.cmake
@@ -48,11 +59,19 @@ jobs:
           python3 tests/controller_hud/dual_screen_renderer.py --scratch "$RUNNER_TEMP/dual-renderer"
           python3 tests/renderer_model_references/run.py --scratch "$RUNNER_TEMP/model-references"
           python3 tests/controller_hud/dual_screen_input.py --scratch "$RUNNER_TEMP/dual-input"
+      # Fast build: soh.o2r only changes when the asset sources change.
+      - uses: actions/cache@v4
+        id: support-cache
+        with:
+          path: build-host-tools/soh/soh.o2r
+          key: unbound-support-${{ hashFiles('soh/assets/**', 'torch/**', 'CMakeLists.txt', 'soh/CMakeLists.txt') }}
       - name: Install host dependencies
+        if: steps.support-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y $(cat .github/ci/apt-deps.txt)
       - name: Generate ROM-free support archive
+        if: steps.support-cache.outputs.cache-hit != 'true'
         run: |
           cmake -S . -B build-host-tools -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-host-tools --target GenerateSohOtr --parallel 4
@@ -71,11 +90,27 @@ jobs:
       CCACHE_DIR: /tmp/unbound-ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_NOHASHDIR: 'true'
+      # The NDK is pinned: identify the compiler by version so a runner image refresh keeps the cache.
+      CCACHE_COMPILERCHECK: string:ndk-26.0.10792818
+      CCACHE_COMPRESS: 'true'
+      CCACHE_MAXSIZE: 5G
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           submodules: recursive
+      - name: Checkout private ReDemake source
+        uses: actions/checkout@v4
+        with:
+          repository: RaynnCH/Source-redemake
+          ssh-key: ${{ secrets.REDEMAKE_SOURCE_KEY }}
+          path: .redemake-source
+          persist-credentials: false
+      - name: Apply private ReDemake overlay
+        shell: bash
+        run: |
+          bash .redemake-source/apply-overlay.sh "${GITHUB_REF_NAME}"
+          rm -rf .redemake-source
       - uses: actions/download-artifact@v4
         with:
           name: Unbound-Support
@@ -95,10 +130,18 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" "cmake;3.31.5" "platforms;android-31" "build-tools;35.0.0"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > Android/local.properties
+      - uses: actions/cache@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
+        with:
+          path: ${{ runner.temp }}/unbound-shaderc
+          key: unbound-shaderc-ndk26-${{ hashFiles('scripts/build-android-shaderc.sh') }}
       - name: Build Android Vulkan shader compiler
         if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
         run: |
-          shaderc=$(bash scripts/build-android-shaderc.sh "$ANDROID_HOME/ndk/26.0.10792818" "$RUNNER_TEMP/unbound-shaderc")
+          shaderc="$RUNNER_TEMP/unbound-shaderc/libs/c++_shared/arm64-v8a/libshaderc.a"
+          if [ ! -s "$shaderc" ]; then
+            shaderc=$(bash scripts/build-android-shaderc.sh "$ANDROID_HOME/ndk/26.0.10792818" "$RUNNER_TEMP/unbound-shaderc")
+          fi
           echo "UNBOUND_VULKAN_SHADERC=$shaderc" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v4
         with:
@@ -118,9 +161,107 @@ jobs:
           install -d -m 700 "$HOME/.android"
           umask 077
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+      - name: Add Android TV (leanback) support
+        shell: bash
+        run: |
+          python3 - <<'PYEOF'
+          #!/usr/bin/env python3
+          """Add Android TV (leanback) support to the APK manifest, idempotently.
+
+          Safe on phones: leanback is declared required=false, the phone LAUNCHER
+          category stays, and touchscreen stays optional. Run from repo root.
+          """
+          import pathlib
+          import re
+          import sys
+
+          root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+          manifest_path = root / "Android/app/src/main/AndroidManifest.xml"
+          banner_path = root / "Android/app/src/main/res/drawable/tv_banner.xml"
+          xml = manifest_path.read_text()
+
+          # 1. Leanback feature, optional so phones/tablets are not filtered out.
+          if "android.software.leanback" not in xml:
+              xml = xml.replace(
+                  "<!-- Touchscreen support -->",
+                  "<!-- Android TV support (optional: phones must not be filtered out) -->\n"
+                  "    <uses-feature\n"
+                  '        android:name="android.software.leanback"\n'
+                  '        android:required="false" />\n\n'
+                  "    <!-- Touchscreen support -->",
+                  1,
+              )
+
+          # 2. Touchscreen must stay optional or TV boxes without touch are excluded.
+          xml = re.sub(
+              r'(android:name="android\.hardware\.touchscreen"\s*\n\s*android:required=")true(")',
+              r"\g<1>false\g<2>",
+              xml,
+          )
+          assert 'android:name="android.hardware.touchscreen"' in xml
+
+          # 3. TV banner + game flag on <application>.
+          if "android:banner=" not in xml:
+              xml = xml.replace(
+                  'android:appCategory="game"',
+                  'android:appCategory="game"\n'
+                  '        android:isGame="true"\n'
+                  '        android:banner="@drawable/tv_banner"',
+                  1,
+              )
+
+          # 4. Leanback launcher category next to the phone launcher category.
+          if "LEANBACK_LAUNCHER" not in xml:
+              xml = xml.replace(
+                  '<category android:name="android.intent.category.LAUNCHER" />',
+                  '<category android:name="android.intent.category.LAUNCHER" />\n'
+                  '                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />',
+                  1,
+              )
+
+          for needle in ("android.software.leanback", "LEANBACK_LAUNCHER", "@drawable/tv_banner"):
+              assert needle in xml, f"manifest patch failed: {needle} missing"
+          manifest_path.write_text(xml)
+
+          # 5. 320x180-style banner drawable: warm dark background, launcher art centred.
+          if not banner_path.exists():
+              banner_path.write_text(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  "<!-- Android TV banner (shown in the TV launcher row). -->\n"
+                  '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                  "    <item>\n"
+                  "        <shape android:shape=\"rectangle\">\n"
+                  "            <gradient\n"
+                  '                android:startColor="#2A1A08"\n'
+                  '                android:endColor="#5A3A10"\n'
+                  '                android:angle="270" />\n'
+                  "        </shape>\n"
+                  "    </item>\n"
+                  "    <item\n"
+                  '        android:left="110dp"\n'
+                  '        android:right="110dp"\n'
+                  '        android:top="30dp"\n'
+                  '        android:bottom="30dp">\n'
+                  "        <bitmap\n"
+                  '            android:src="@mipmap/ic_launcher"\n'
+                  '            android:gravity="center" />\n'
+                  "    </item>\n"
+                  "</layer-list>\n"
+              )
+
+          print("OK android TV leanback manifest patch applied")
+          PYEOF
       - name: Build update-compatible ARM64 APK
         working-directory: Android
-        run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=2
+        run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=4
+      - name: Verify Android TV leanback in APK
+        shell: bash
+        run: |
+          apk=$(ls Android/app/build/outputs/apk/debug/*.apk | head -n1)
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -q "android.software.leanback" "$RUNNER_TEMP/badging.txt"
+          grep -q "leanback-launchable-activity" "$RUNNER_TEMP/badging.txt"
+          grep -E "leanback|launchable-activity|native-code" "$RUNNER_TEMP/badging.txt" || true
       - name: Check identity, signing and privacy
         env:
           PRIVATE_VALUES: ${{ secrets.RELEASE_PRIVACY_VALUES }}
@@ -135,13 +276,13 @@ jobs:
           key: unbound-arm64-ccache-ndk26-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         with:
-          name: Unbound-Android
+          name: unboundr-android-${{ github.run_number }}_armv64
           path: dist/*
           if-no-files-found: error
           retention-days: 14
 
   apple:
-    if: github.event_name != 'workflow_dispatch' || !inputs.android_only
+    if: github.repository == 'linkzenic/Unbound-Ports' && (github.event_name != 'workflow_dispatch' || !inputs.android_only)
     needs: support
     runs-on: macos-15
     timeout-minutes: 120
