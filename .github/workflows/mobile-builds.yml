@@ -32,6 +32,10 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+      - name: Check public source privacy
+        # Before the private overlay: overlay deletions would otherwise
+        # read as missing tracked files, and private source is not public.
+        run: python3 scripts/verify-release-privacy.py --source "$PWD" --report "$RUNNER_TEMP/source-privacy.json"
       - name: Checkout private ReDemake source
         uses: actions/checkout@v4
         with:
@@ -44,11 +48,10 @@ jobs:
         run: |
           bash .redemake-source/apply-overlay.sh "${GITHUB_REF_NAME}"
           rm -rf .redemake-source
-      - name: Check source privacy and controller regressions
+      - name: Check controller regressions
         run: |
           cmake -P CMake/ControllerHudInputSupport.cmake
           cmake -P CMake/DualScreenRenderSupport.cmake
-          python3 scripts/verify-release-privacy.py --source "$PWD" --report "$RUNNER_TEMP/source-privacy.json"
           python3 tests/controller_hud/mixed_controllers.py --scratch "$RUNNER_TEMP/controllers"
           python3 tests/controller_hud/touch_items.py --scratch "$RUNNER_TEMP/items"
           python3 tests/controller_hud/gyro_defaults.py --scratch "$RUNNER_TEMP/gyro-defaults"
@@ -277,7 +280,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: unboundr-android-${{ github.run_number }}_armv64
-          path: dist/*
+          path: |
+            dist/*.apk
+            dist/*.apk.sha256
+            dist/Unbound-Android-ModSdk.zip
+            dist/Unbound-Android-ModSdk.zip.sha256
+            dist/privacy-*.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: redemake-o2r-${{ github.run_number }}
+          path: |
+            dist/redemake.o2r
+            dist/redemake.o2r.sha256
           if-no-files-found: error
           retention-days: 14
 
