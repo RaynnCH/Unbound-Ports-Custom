@@ -475,3 +475,5 @@ AGENTS.md
 # Generic ModSDK batch 2 build (private 319daf2)
 # ReDemake private source checkout
 .redemake-private/
+
+# Build generic hooks batch from private source
