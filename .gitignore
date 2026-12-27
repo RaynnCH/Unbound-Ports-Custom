@@ -472,3 +472,4 @@ AGENTS.md
 
 # Private ReDemake source checkout (CI only, never committed)
 .redemake-source/
+# Generic ModSDK batch 2 build (private 319daf2)
