@@ -1,1 +1,474 @@
-IyBDYWNoZSBmaWxlcwpfX3B5Y2FjaGVfXy8KLnB5YwouRFNfU3RvcmUKLmNhY2hlLyoKCiMgVGV4dCBlZGl0b3IgcmVtbmFudHMKLnZzY29kZS8qCiEudnNjb2RlL3Rhc2tzLmpzb24KCi52cy8KLmlkZWEvCmNtYWtlLWJ1aWxkLSoqCnZlbnYvCi5jYWNoZS8KCiMgUHJvamVjdC1zcGVjaWZpYyBpZ25vcmVzCmJ1aWxkLwpleHBlY3RlZC8Kbm90ZXMvCmJhc2Vyb20vCmRvY3MvZG94eWdlbi8KKi5lbGYKKi5zcmEKKi56NjQKKi5uNjQKKi52NjQKKi5tYXAKKi5kdW1wCm91dC50eHQKKi5zbG4KKi52Y3hwcm9qCioudmN4cHJvai51c2VyCioudmN4cHJvai5maWx0ZXJzCgojIFRvb2wgYXJ0aWZhY3RzCnRvb2xzL21pcHNwcm83LjJfY29tcGlsZXIvCnRvb2xzL292ZXJsYXloZWxwZXJzL2JhdGNoZGlzYXNtL291dHB1dC8qCnRvb2xzL292ZXJsYXloZWxwZXJzL2JhdGNoZGlzYXNtL291dHB1dDIvKgp0b29scy9vdmVybGF5aGVscGVycy9iYXRjaGRpc2FzbS9taXBzZGlzYXNtLyoKdG9vbHMvZGlzYXNtL291dHB1dC8qCnRvb2xzL2FzbXNwbGl0dGVyL2FzbS8qCnRvb2xzL2FzbXNwbGl0dGVyL2MvKgpjdHguYwp0b29scy8qZFNZTS8KZ3JhcGhzLwoubmV0Y29yZWRiZ19oaXN0CgojIEFzc2V0cwoqLnBuZwoqLmpwZwoqLm1kbGkKKi5hbm1pCioub2JqCioubXRsCiouZmJ4CiEqX2N1c3RvbSoKLmV4dHJhY3RlZC1hc3NldHMuanNvbgoKIU9UUkV4cG9ydGVyL2Fzc2V0cy8qKi8qLnBuZwoKIyBEb2NzCiFkb2NzL3R1dG9yaWFsLwoKIyBQZXItdXNlciBjb25maWd1cmF0aW9uCi5weXRob24tdmVyc2lvbgoKCiMjIElnbm9yZSBWaXN1YWwgU3R1ZGlvIHRlbXBvcmFyeSBmaWxlcywgYnVpbGQgcmVzdWx0cywgYW5kCiMjIGZpbGVzIGdlbmVyYXRlZCBieSBwb3B1bGFyIFZpc3VhbCBTdHVkaW8gYWRkLW9ucy4KIyMKIyMgR2V0IGxhdGVzdCBmcm9tIGh0dHBzOi8vZ2l0aHViLmNvbS9naXRodWIvZ2l0aWdub3JlL2Jsb2IvbWFzdGVyL1Zpc3VhbFN0dWRpby5naXRpZ25vcmUKCiMgVXNlci1zcGVjaWZpYyBmaWxlcwoqLnN1bwoqLnVzZXIKKi51c2Vyb3NzY2FjaGUKKi5zbG4uZG9jc3RhdGVzCgojIFVzZXItc3BlY2lmaWMgZmlsZXMgKE1vbm9EZXZlbG9wL1hhbWFyaW4gU3R1ZGlvKQoqLnVzZXJwcmVmcwoKIyBCdWlsZCByZXN1bHRzCltEZF1lYnVnLwpbRGRdZWJ1Z1B1YmxpYy8KW1JyXWVsZWFzZS8KW1JyXWVsZWFzZXMvCng2NC8KeDg2LwpibGQvCltCYl1pbi8KW09vXWJqLwpbTGxdb2cvCgojIFZpc3VhbCBTdHVkaW8gMjAxNS8yMDE3IGNhY2hlL29wdGlvbnMgZGlyZWN0b3J5Ci52cy8KIyBVbmNvbW1lbnQgaWYgeW91IGhhdmUgdGFza3MgdGhhdCBjcmVhdGUgdGhlIHByb2plY3QncyBzdGF0aWMgZmlsZXMgaW4gd3d3cm9vdAojd3d3cm9vdC8KCiMgVmlzdWFsIFN0dWRpbyAyMDE3IGF1dG8gZ2VuZXJhdGVkIGZpbGVzCkdlbmVyYXRlZFwgRmlsZXMvCgojIE1TVGVzdCB0ZXN0IFJlc3VsdHMKW1R0XWVzdFtScl1lc3VsdCovCltCYl11aWxkW0xsXW9nLioKCiMgTlVOSVQKKi5WaXN1YWxTdGF0ZS54bWwKVGVzdFJlc3VsdC54bWwKCiMgQnVpbGQgUmVzdWx0cyBvZiBhbiBBVEwgUHJvamVjdApbRGRdZWJ1Z1BTLwpbUnJdZWxlYXNlUFMvCmRsbGRhdGEuYwoKIyBCZW5jaG1hcmsgUmVzdWx0cwpCZW5jaG1hcmtEb3ROZXQuQXJ0aWZhY3RzLwoKIyAuTkVUIENvcmUKcHJvamVjdC5sb2NrLmpzb24KcHJvamVjdC5mcmFnbWVudC5sb2NrLmpzb24KYXJ0aWZhY3RzLwoqKi9Qcm9wZXJ0aWVzL2xhdW5jaFNldHRpbmdzLmpzb24KCiMgU3R5bGVDb3AKU3R5bGVDb3BSZXBvcnQueG1sCgojIEZpbGVzIGJ1aWx0IGJ5IFZpc3VhbCBTdHVkaW8KKl9pLmMKKl9wLmMKKl9pLmgKKi5pbGsKKi5tZXRhCioub2JqCiouaW9iagoqLnBjaAoqLnBkYgoqLmlwZGIKKi5wZ2MKKi5wZ2QKKi5yc3AKKi5zYnIKKi50bGIKKi50bGkKKi50bGgKKi50bXAKKi50bXBfcHJvagoqLmxvZwoqLnZzcHNjYwoqLnZzc3NjYwouYnVpbGRzCioucGlkYgoqLnN2Y2xvZwoqLnNjYwoKIyBDaHV0enBhaCBUZXN0IGZpbGVzCl9DaHV0enBhaCoKCiMgVmlzdWFsIEMrKyBjYWNoZSBmaWxlcwppcGNoLwoqLmFwcwoqLm5jYgoqLm9wZW5kYgoqLm9wZW5zZGYKKi5zZGYKKi5jYWNoZWZpbGUKKi5WQy5kYgoqLlZDLlZDLm9wZW5kYgoKIyBWaXN1YWwgU3R1ZGlvIHByb2ZpbGVyCioucHNlc3MKKi52c3AKKi52c3B4Ciouc2FwCgojIFZpc3VhbCBTdHVkaW8gVHJhY2UgRmlsZXMKKi5lMmUKCiMgVEZTIDIwMTIgTG9jYWwgV29ya3NwYWNlCiR0Zi8KCiMgR3VpZGFuY2UgQXV0b21hdGlvbiBUb29sa2l0CiouZ3BTdGF0ZQoKIyBSZVNoYXJwZXIgaXMgYSAuTkVUIGNvZGluZyBhZGQtaW4KX1JlU2hhcnBlciovCiouW1JyXWVbU3NdaGFycGVyCiouRG90U2V0dGluZ3MudXNlcgoKIyBKdXN0Q29kZSBpcyBhIC5ORVQgY29kaW5nIGFkZC1pbgouSnVzdENvZGUKCiMgVGVhbUNpdHkgaXMgYSBidWlsZCBhZGQtaW4KX1RlYW1DaXR5KgoKIyBEb3RDb3ZlciBpcyBhIENvZGUgQ292ZXJhZ2UgVG9vbAoqLmRvdENvdmVyCgojIEF4b0NvdmVyIGlzIGEgQ29kZSBDb3ZlcmFnZSBUb29sCi5heG9Db3Zlci8qCiEuYXhvQ292ZXIvc2V0dGluZ3MuanNvbgoKIyBWaXN1YWwgU3R1ZGlvIGNvZGUgY292ZXJhZ2UgcmVzdWx0cwoqLmNvdmVyYWdlCiouY292ZXJhZ2V4bWwKCiMgTkNydW5jaApfTkNydW5jaF8qCi4qY3J1bmNoKi5sb2NhbC54bWwKbkNydW5jaFRlbXBfKgoKIyBNaWdodHlNb29zZQoqLm1tLioKQXV0b1Rlc3QuTmV0LwoKIyBXZWIgd29ya2JlbmNoIChzYXNzKQouc2Fzcy1jYWNoZS8KCiMgSW5zdGFsbHNoaWVsZCBvdXRwdXQgZm9sZGVyCltFZV14cHJlc3MvCgojIERvY1Byb2plY3QgaXMgYSBkb2N1bWVudGF0aW9uIGdlbmVyYXRvciBhZGQtaW4KRG9jUHJvamVjdC9idWlsZGhlbHAvCkRvY1Byb2plY3QvSGVscC8qLkh4VApEb2NQcm9qZWN0L0hlbHAvKi5IeEMKRG9jUHJvamVjdC9IZWxwLyouaGhjCkRvY1Byb2plY3QvSGVscC8qLmhoawpEb2NQcm9qZWN0L0hlbHAvKi5oaHAKRG9jUHJvamVjdC9IZWxwL0h0bWwyCkRvY1Byb2plY3QvSGVscC9odG1sCgojIENsaWNrLU9uY2UgZGlyZWN0b3J5CnB1Ymxpc2gvCgojIFB1Ymxpc2ggV2ViIE91dHB1dAoqLltQcF11Ymxpc2gueG1sCiouYXp1cmVQdWJ4bWwKIyBOb3RlOiBDb21tZW50IHRoZSBuZXh0IGxpbmUgaWYgeW91IHdhbnQgdG8gY2hlY2tpbiB5b3VyIHdlYiBkZXBsb3kgc2V0dGluZ3MsCiMgYnV0IGRhdGFiYXNlIGNvbm5lY3Rpb24gc3RyaW5ncyAod2l0aCBwb3RlbnRpYWwgcGFzc3dvcmRzKSB3aWxsIGJlIHVuZW5jcnlwdGVkCioucHVieG1sCioucHVibGlzaHByb2oKCiMgTWljcm9zb2Z0IEF6dXJlIFdlYiBBcHAgcHVibGlzaCBzZXR0aW5ncy4gQ29tbWVudCB0aGUgbmV4dCBsaW5lIGlmIHlvdSB3YW50IHRvCiMgY2hlY2tpbiB5b3VyIEF6dXJlIFdlYiBBcHAgcHVibGlzaCBzZXR0aW5ncywgYnV0IHNlbnNpdGl2ZSBpbmZvcm1hdGlvbiBjb250YWluZWQKIyBpbiB0aGVzZSBzY3JpcHRzIHdpbGwgYmUgdW5lbmNyeXB0ZWQKUHVibGlzaFNjcmlwdHMvCgojIE51R2V0IFBhY2thZ2VzCioubnVwa2cKIyBUaGUgcGFja2FnZXMgZm9sZGVyIGNhbiBiZSBpZ25vcmVkIGJlY2F1c2Ugb2YgUGFja2FnZSBSZXN0b3JlCioqL1tQcF1hY2thZ2VzLyoKIyBleGNlcHQgYnVpbGQvLCB3aGljaCBpcyB1c2VkIGFzIGFuIE1TQnVpbGQgdGFyZ2V0LgohKiovW1BwXWFja2FnZXMvYnVpbGQvCiMgVW5jb21tZW50IGlmIG5lY2Vzc2FyeSBob3dldmVyIGdlbmVyYWxseSBpdCB3aWxsIGJlIHJlZ2VuZXJhdGVkIHdoZW4gbmVlZGVkCiMhKiovW1BwXWFja2FnZXMvcmVwb3NpdG9yaWVzLmNvbmZpZwojIE51R2V0IHYzJ3MgcHJvamVjdC5qc29uIGZpbGVzIHByb2R1Y2VzIG1vcmUgaWdub3JhYmxlIGZpbGVzCioubnVnZXQucHJvcHMKKi5udWdldC50YXJnZXRzCgojIE1pY3Jvc29mdCBBenVyZSBCdWlsZCBPdXRwdXQKY3N4LwoqLmJ1aWxkLmNzZGVmCgojIE1pY3Jvc29mdCBBenVyZSBFbXVsYXRvcgplY2YvCnJjZi8KCiMgV2luZG93cyBTdG9yZSBhcHAgcGFja2FnZSBkaXJlY3RvcmllcyBhbmQgZmlsZXMKQXBwUGFja2FnZXMvCkJ1bmRsZUFydGlmYWN0cy8KUGFja2FnZS5TdG9yZUFzc29jaWF0aW9uLnhtbApfcGtnaW5mby50eHQKKi5hcHB4CgojIFZpc3VhbCBTdHVkaW8gY2FjaGUgZmlsZXMKIyBmaWxlcyBlbmRpbmcgaW4gLmNhY2hlIGNhbiBiZSBpZ25vcmVkCiouW0NjXWFjaGUKIyBidXQga2VlcCB0cmFjayBvZiBkaXJlY3RvcmllcyBlbmRpbmcgaW4gLmNhY2hlCiEqLltDY11hY2hlLwoKIyBPdGhlcnMKQ2xpZW50QmluLwp+JCoKKn4KKi5kYm1kbAoqLmRicHJvai5zY2hlbWF2aWV3CiouamZtCioucGZ4CioucHVibGlzaHNldHRpbmdzCm9ybGVhbnMuY29kZWdlbi5jcwoKIyBJbmNsdWRpbmcgc3Ryb25nIG5hbWUgZmlsZXMgY2FuIHByZXNlbnQgYSBzZWN1cml0eSByaXNrCiMgKGh0dHBzOi8vZ2l0aHViLmNvbS9naXRodWIvZ2l0aWdub3JlL3B1bGwvMjQ4MyNpc3N1ZS0yNTk0OTA0MjQpCiMqLnNuawoKIyBTaW5jZSB0aGVyZSBhcmUgbXVsdGlwbGUgd29ya2Zsb3dzLCB1bmNvbW1lbnQgbmV4dCBsaW5lIHRvIGlnbm9yZSBib3dlcl9jb21wb25lbnRzCiMgKGh0dHBzOi8vZ2l0aHViLmNvbS9naXRodWIvZ2l0aWdub3JlL3B1bGwvMTUyOSNpc3N1ZWNvbW1lbnQtMTA0MzcyNjIyKQojYm93ZXJfY29tcG9uZW50cy8KCiMgUklBL1NpbHZlcmxpZ2h0IHByb2plY3RzCkdlbmVyYXRlZF9Db2RlLwoKIyBCYWNrdXAgJiByZXBvcnQgZmlsZXMgZnJvbSBjb252ZXJ0aW5nIGFuIG9sZCBwcm9qZWN0IGZpbGUKIyB0byBhIG5ld2VyIFZpc3VhbCBTdHVkaW8gdmVyc2lvbi4gQmFja3VwIGZpbGVzIGFyZSBub3QgbmVlZGVkLAojIGJlY2F1c2Ugd2UgaGF2ZSBnaXQgOy0pCl9VcGdyYWRlUmVwb3J0X0ZpbGVzLwpCYWNrdXAqLwpVcGdyYWRlTG9nKi5YTUwKVXBncmFkZUxvZyouaHRtClNlcnZpY2VGYWJyaWNCYWNrdXAvCioucnB0cHJvai5iYWsKCiMgU1FMIFNlcnZlciBmaWxlcwoqLm1kZgoqLmxkZgoqLm5kZgoKIyBCdXNpbmVzcyBJbnRlbGxpZ2VuY2UgcHJvamVjdHMKKi5yZGwuZGF0YQoqLmJpbS5sYXlvdXQKKi5iaW1fKi5zZXR0aW5ncwoqLnJwdHByb2oucnN1c2VyCgojIE1pY3Jvc29mdCBGYWtlcwpGYWtlc0Fzc2VtYmxpZXMvCgojIEdob3N0RG9jIHBsdWdpbiBzZXR0aW5nIGZpbGUKKi5HaG9zdERvYy54bWwKCiMgTm9kZS5qcyBUb29scyBmb3IgVmlzdWFsIFN0dWRpbwoubnR2c19hbmFseXNpcy5kYXQKbm9kZV9tb2R1bGVzLwoKIyBWaXN1YWwgU3R1ZGlvIDYgYnVpbGQgbG9nCioucGxnCgojIFZpc3VhbCBTdHVkaW8gNiB3b3Jrc3BhY2Ugb3B0aW9ucyBmaWxlCioub3B0CgojIFZpc3VhbCBTdHVkaW8gNiBhdXRvLWdlbmVyYXRlZCB3b3Jrc3BhY2UgZmlsZSAoY29udGFpbnMgd2hpY2ggZmlsZXMgd2VyZSBvcGVuIGV0Yy4pCioudmJ3CgojIFZpc3VhbCBTdHVkaW8gTGlnaHRTd2l0Y2ggYnVpbGQgb3V0cHV0CioqLyouSFRNTENsaWVudC9HZW5lcmF0ZWRBcnRpZmFjdHMKKiovKi5EZXNrdG9wQ2xpZW50L0dlbmVyYXRlZEFydGlmYWN0cwoqKi8qLkRlc2t0b3BDbGllbnQvTW9kZWxNYW5pZmVzdC54bWwKKiovKi5TZXJ2ZXIvR2VuZXJhdGVkQXJ0aWZhY3RzCioqLyouU2VydmVyL01vZGVsTWFuaWZlc3QueG1sCl9QdnRfRXh0ZW5zaW9ucwoKIyBQYWtldCBkZXBlbmRlbmN5IG1hbmFnZXIKLnBha2V0L3Bha2V0LmV4ZQpwYWtldC1maWxlcy8KCiMgRkFLRSAtIEYjIE1ha2UKLmZha2UvCgojIEpldEJyYWlucyBSaWRlcgouaWRlYS8KKi5zbG4uaW1sCgojIENvZGVSdXNoCi5jci8KCiMgUHl0aG9uIFRvb2xzIGZvciBWaXN1YWwgU3R1ZGlvIChQVFZTKQpfX3B5Y2FjaGVfXy8KKi5weWMKCiMgQ2FrZSAtIFVuY29tbWVudCBpZiB5b3UgYXJlIHVzaW5nIGl0CiMgdG9vbHMvKioKIyAhdG9vbHMvcGFja2FnZXMuY29uZmlnCgojIFRhYnMgU3R1ZGlvCioudHNzCgojIFRlbGVyaWsncyBKdXN0TW9jayBjb25maWd1cmF0aW9uIGZpbGUKKi5qbWNvbmZpZwoKIyBCaXpUYWxrIGJ1aWxkIG91dHB1dAoqLmJ0cC5jcwoqLmJ0bS5jcwoqLm9keC5jcwoqLnhzZC5jcwoKIyBPcGVuQ292ZXIgVUkgYW5hbHlzaXMgcmVzdWx0cwpPcGVuQ292ZXIvCgojIEF6dXJlIFN0cmVhbSBBbmFseXRpY3MgbG9jYWwgcnVuIG91dHB1dApBU0FMb2NhbFJ1bi8KCiMgTVNCdWlsZCBCaW5hcnkgYW5kIFN0cnVjdHVyZWQgTG9nCiouYmlubG9nCgojIE5WaWRpYSBOc2lnaHQgR1BVIGRlYnVnZ2VyIGNvbmZpZ3VyYXRpb24gZmlsZQoqLm52dXNlcgoKIyBNRnJhY3RvcnMgKFhhbWFyaW4gcHJvZHVjdGl2aXR5IHRvb2wpIHdvcmtpbmcgZm9sZGVyCi5tZnJhY3Rvci8KCioub3V0CioubwoqLmQKbGliL2xpYmdmeGQvbGliZ2Z4ZC5hCkV4cG9ydGVyVGVzdC9FeHBvcnRlclRlc3QuYQpaQVBEVXRpbHMvWkFQRFV0aWxzLmEKYnVpbGQvCmV4dGVybmFsLwpaQVBEVXRpbHMvYnVpbGQvClpBUEQvQnVpbGRJbmZvLmgKCkRlYnVnT2JqLyoKUmVsZWFzZU9iai8qCi50YWdzCnRhZ3MKKi5vdHIKKi5vMnIKKi5zYXYKc2hpcG9maGFya2luaWFuLmluaQpzaGlwb2ZoYXJraW5pYW4uanNvbgppbWd1aS5pbmkKdGltZXNwbGl0ZGF0YS5qc29uCgojIFN3aXRjaCBTdHVmZgoKKi5ucm8KKi5uYWNwClpBUERUUi9aQVBEVXRpbHMvbGliLyoKIS9zb2gvaWNvbi5qcGcKCiMgWGNvZGUKeGN1c2VyZGF0YS8KKi54Y2NvbmZpZwoqLnhjb2RlcHJvai8qCiEqLnhjb2RlcHJvai9wcm9qZWN0LnBieHByb2oKISoueGNvZGVwcm9qL3hjc2hhcmVkZGF0YS8KISoueGN3b3Jrc3BhY2UvY29udGVudHMueGN3b3Jrc3BhY2VkYXRhCi8qLmdjbm8KKioveGNzaGFyZWRkYXRhL1dvcmtzcGFjZVNldHRpbmdzLnhjc2V0dGluZ3MKCiMgY21ha2UKQ01ha2VMaXN0cy50eHQudXNlcgpDTWFrZUNhY2hlLnR4dApDTWFrZUZpbGVzCkNNYWtlU2NyaXB0cwpUZXN0aW5nCk1ha2VmaWxlCmNtYWtlX2luc3RhbGwuY21ha2UKaW5zdGFsbF9tYW5pZmVzdC50eHQKY29tcGlsZV9jb21tYW5kcy5qc29uCkNUZXN0VGVzdGZpbGUuY21ha2UKX2RlcHMKX3BhY2thZ2VzCiovZXh0cmFjdF9hc3NldHNfY21ha2UqCi9idWlsZCoKCnNvaC9zcmMvYm9vdC9idWlsZC5jCnNvaC9wcm9wZXJ0aWVzLmgKCiMgVG9vbHMKLmNsYW5nZAovY2xhbmctZm9ybWF0Ci9jbGFuZy1mb3JtYXQuZXhlCioubzJyCgovc29oL3Rvb2xzL21vZHMtYXBpCgojIExvY2FsIHJlcG9zaXRvcnkgaW5zdHJ1Y3Rpb25zCkFHRU5UUy5tZAoKIyBBcHByb3ZlZCBVbmJvdW5kIGxhdW5jaGVyIGFydHdvcmsKIS9BbmRyb2lkL2FwcC9zcmMvbWFpbi9yZXMvbWlwbWFwLSovaWNfbGF1bmNoZXIqLnBuZwoKIyBQcml2YXRlIFJlRGVtYWtlIHNvdXJjZSBjaGVja291dCAoQ0kgb25seSwgbmV2ZXIgY29tbWl0dGVkKQoucmVkZW1ha2Utc291cmNlLwo=
+# Cache files
+__pycache__/
+.pyc
+.DS_Store
+.cache/*
+
+# Text editor remnants
+.vscode/*
+!.vscode/tasks.json
+
+.vs/
+.idea/
+cmake-build-**
+venv/
+.cache/
+
+# Project-specific ignores
+build/
+expected/
+notes/
+baserom/
+docs/doxygen/
+*.elf
+*.sra
+*.z64
+*.n64
+*.v64
+*.map
+*.dump
+out.txt
+*.sln
+*.vcxproj
+*.vcxproj.user
+*.vcxproj.filters
+
+# Tool artifacts
+tools/mipspro7.2_compiler/
+tools/overlayhelpers/batchdisasm/output/*
+tools/overlayhelpers/batchdisasm/output2/*
+tools/overlayhelpers/batchdisasm/mipsdisasm/*
+tools/disasm/output/*
+tools/asmsplitter/asm/*
+tools/asmsplitter/c/*
+ctx.c
+tools/*dSYM/
+graphs/
+.netcoredbg_hist
+
+# Assets
+*.png
+*.jpg
+*.mdli
+*.anmi
+*.obj
+*.mtl
+*.fbx
+!*_custom*
+.extracted-assets.json
+
+!OTRExporter/assets/**/*.png
+
+# Docs
+!docs/tutorial/
+
+# Per-user configuration
+.python-version
+
+
+## Ignore Visual Studio temporary files, build results, and
+## files generated by popular Visual Studio add-ons.
+##
+## Get latest from https://github.com/github/gitignore/blob/master/VisualStudio.gitignore
+
+# User-specific files
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# User-specific files (MonoDevelop/Xamarin Studio)
+*.userprefs
+
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+
+# Visual Studio 2015/2017 cache/options directory
+.vs/
+# Uncomment if you have tasks that create the project's static files in wwwroot
+#wwwroot/
+
+# Visual Studio 2017 auto generated files
+Generated\ Files/
+
+# MSTest test Results
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+
+# NUNIT
+*.VisualState.xml
+TestResult.xml
+
+# Build Results of an ATL Project
+[Dd]ebugPS/
+[Rr]eleasePS/
+dlldata.c
+
+# Benchmark Results
+BenchmarkDotNet.Artifacts/
+
+# .NET Core
+project.lock.json
+project.fragment.lock.json
+artifacts/
+**/Properties/launchSettings.json
+
+# StyleCop
+StyleCopReport.xml
+
+# Files built by Visual Studio
+*_i.c
+*_p.c
+*_i.h
+*.ilk
+*.meta
+*.obj
+*.iobj
+*.pch
+*.pdb
+*.ipdb
+*.pgc
+*.pgd
+*.rsp
+*.sbr
+*.tlb
+*.tli
+*.tlh
+*.tmp
+*.tmp_proj
+*.log
+*.vspscc
+*.vssscc
+.builds
+*.pidb
+*.svclog
+*.scc
+
+# Chutzpah Test files
+_Chutzpah*
+
+# Visual C++ cache files
+ipch/
+*.aps
+*.ncb
+*.opendb
+*.opensdf
+*.sdf
+*.cachefile
+*.VC.db
+*.VC.VC.opendb
+
+# Visual Studio profiler
+*.psess
+*.vsp
+*.vspx
+*.sap
+
+# Visual Studio Trace Files
+*.e2e
+
+# TFS 2012 Local Workspace
+$tf/
+
+# Guidance Automation Toolkit
+*.gpState
+
+# ReSharper is a .NET coding add-in
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+
+# JustCode is a .NET coding add-in
+.JustCode
+
+# TeamCity is a build add-in
+_TeamCity*
+
+# DotCover is a Code Coverage Tool
+*.dotCover
+
+# AxoCover is a Code Coverage Tool
+.axoCover/*
+!.axoCover/settings.json
+
+# Visual Studio code coverage results
+*.coverage
+*.coveragexml
+
+# NCrunch
+_NCrunch_*
+.*crunch*.local.xml
+nCrunchTemp_*
+
+# MightyMoose
+*.mm.*
+AutoTest.Net/
+
+# Web workbench (sass)
+.sass-cache/
+
+# Installshield output folder
+[Ee]xpress/
+
+# DocProject is a documentation generator add-in
+DocProject/buildhelp/
+DocProject/Help/*.HxT
+DocProject/Help/*.HxC
+DocProject/Help/*.hhc
+DocProject/Help/*.hhk
+DocProject/Help/*.hhp
+DocProject/Help/Html2
+DocProject/Help/html
+
+# Click-Once directory
+publish/
+
+# Publish Web Output
+*.[Pp]ublish.xml
+*.azurePubxml
+# Note: Comment the next line if you want to checkin your web deploy settings,
+# but database connection strings (with potential passwords) will be unencrypted
+*.pubxml
+*.publishproj
+
+# Microsoft Azure Web App publish settings. Comment the next line if you want to
+# checkin your Azure Web App publish settings, but sensitive information contained
+# in these scripts will be unencrypted
+PublishScripts/
+
+# NuGet Packages
+*.nupkg
+# The packages folder can be ignored because of Package Restore
+**/[Pp]ackages/*
+# except build/, which is used as an MSBuild target.
+!**/[Pp]ackages/build/
+# Uncomment if necessary however generally it will be regenerated when needed
+#!**/[Pp]ackages/repositories.config
+# NuGet v3's project.json files produces more ignorable files
+*.nuget.props
+*.nuget.targets
+
+# Microsoft Azure Build Output
+csx/
+*.build.csdef
+
+# Microsoft Azure Emulator
+ecf/
+rcf/
+
+# Windows Store app package directories and files
+AppPackages/
+BundleArtifacts/
+Package.StoreAssociation.xml
+_pkginfo.txt
+*.appx
+
+# Visual Studio cache files
+# files ending in .cache can be ignored
+*.[Cc]ache
+# but keep track of directories ending in .cache
+!*.[Cc]ache/
+
+# Others
+ClientBin/
+~$*
+*~
+*.dbmdl
+*.dbproj.schemaview
+*.jfm
+*.pfx
+*.publishsettings
+orleans.codegen.cs
+
+# Including strong name files can present a security risk
+# (https://github.com/github/gitignore/pull/2483#issue-259490424)
+#*.snk
+
+# Since there are multiple workflows, uncomment next line to ignore bower_components
+# (https://github.com/github/gitignore/pull/1529#issuecomment-104372622)
+#bower_components/
+
+# RIA/Silverlight projects
+Generated_Code/
+
+# Backup & report files from converting an old project file
+# to a newer Visual Studio version. Backup files are not needed,
+# because we have git ;-)
+_UpgradeReport_Files/
+Backup*/
+UpgradeLog*.XML
+UpgradeLog*.htm
+ServiceFabricBackup/
+*.rptproj.bak
+
+# SQL Server files
+*.mdf
+*.ldf
+*.ndf
+
+# Business Intelligence projects
+*.rdl.data
+*.bim.layout
+*.bim_*.settings
+*.rptproj.rsuser
+
+# Microsoft Fakes
+FakesAssemblies/
+
+# GhostDoc plugin setting file
+*.GhostDoc.xml
+
+# Node.js Tools for Visual Studio
+.ntvs_analysis.dat
+node_modules/
+
+# Visual Studio 6 build log
+*.plg
+
+# Visual Studio 6 workspace options file
+*.opt
+
+# Visual Studio 6 auto-generated workspace file (contains which files were open etc.)
+*.vbw
+
+# Visual Studio LightSwitch build output
+**/*.HTMLClient/GeneratedArtifacts
+**/*.DesktopClient/GeneratedArtifacts
+**/*.DesktopClient/ModelManifest.xml
+**/*.Server/GeneratedArtifacts
+**/*.Server/ModelManifest.xml
+_Pvt_Extensions
+
+# Paket dependency manager
+.paket/paket.exe
+paket-files/
+
+# FAKE - F# Make
+.fake/
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# CodeRush
+.cr/
+
+# Python Tools for Visual Studio (PTVS)
+__pycache__/
+*.pyc
+
+# Cake - Uncomment if you are using it
+# tools/**
+# !tools/packages.config
+
+# Tabs Studio
+*.tss
+
+# Telerik's JustMock configuration file
+*.jmconfig
+
+# BizTalk build output
+*.btp.cs
+*.btm.cs
+*.odx.cs
+*.xsd.cs
+
+# OpenCover UI analysis results
+OpenCover/
+
+# Azure Stream Analytics local run output
+ASALocalRun/
+
+# MSBuild Binary and Structured Log
+*.binlog
+
+# NVidia Nsight GPU debugger configuration file
+*.nvuser
+
+# MFractors (Xamarin productivity tool) working folder
+.mfractor/
+
+*.out
+*.o
+*.d
+lib/libgfxd/libgfxd.a
+ExporterTest/ExporterTest.a
+ZAPDUtils/ZAPDUtils.a
+build/
+external/
+ZAPDUtils/build/
+ZAPD/BuildInfo.h
+
+DebugObj/*
+ReleaseObj/*
+.tags
+tags
+*.otr
+*.o2r
+*.sav
+shipofharkinian.ini
+shipofharkinian.json
+imgui.ini
+timesplitdata.json
+
+# Switch Stuff
+
+*.nro
+*.nacp
+ZAPDTR/ZAPDUtils/lib/*
+!/soh/icon.jpg
+
+# Xcode
+xcuserdata/
+*.xcconfig
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcworkspace/contents.xcworkspacedata
+/*.gcno
+**/xcshareddata/WorkspaceSettings.xcsettings
+
+# cmake
+CMakeLists.txt.user
+CMakeCache.txt
+CMakeFiles
+CMakeScripts
+Testing
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps
+_packages
+*/extract_assets_cmake*
+/build*
+
+soh/src/boot/build.c
+soh/properties.h
+
+# Tools
+.clangd
+/clang-format
+/clang-format.exe
+*.o2r
+
+/soh/tools/mods-api
+
+# Local repository instructions
+AGENTS.md
+
+# Approved Unbound launcher artwork
+!/Android/app/src/main/res/mipmap-*/ic_launcher*.png
+
+# Private ReDemake source checkout (CI only, never committed)
+.redemake-source/
