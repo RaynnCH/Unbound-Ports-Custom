@@ -477,3 +477,5 @@ AGENTS.md
 .redemake-private/
 
 # Build generic hooks batch from private source
+
+# Rebuild generic hooks batch
