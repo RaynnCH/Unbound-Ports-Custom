@@ -2,7 +2,7 @@ name: Mobile builds
 
 on:
   push:
-    branches: [custom/unboundr, 'build/unboundr-*', 'redemake/**']
+    branches: [custom/unboundr, 'build/unboundr-*', 'redemake/**', 'tv/**']
     paths-ignore: ['**/*.md']
   workflow_dispatch:
     inputs:
@@ -134,12 +134,12 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" "cmake;3.31.5" "platforms;android-31" "build-tools;35.0.0"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > Android/local.properties
       - uses: actions/cache@v4
-        if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
+        if: github.ref_name != 'tv/armeabi-v7a' && (github.event_name != 'workflow_dispatch' || inputs.android_vulkan)
         with:
           path: ${{ runner.temp }}/unbound-shaderc
           key: unbound-shaderc-ndk26-${{ hashFiles('scripts/build-android-shaderc.sh') }}
       - name: Build Android Vulkan shader compiler
-        if: github.event_name != 'workflow_dispatch' || inputs.android_vulkan
+        if: github.ref_name != 'tv/armeabi-v7a' && (github.event_name != 'workflow_dispatch' || inputs.android_vulkan)
         run: |
           shaderc="$RUNNER_TEMP/unbound-shaderc/libs/c++_shared/arm64-v8a/libshaderc.a"
           if [ ! -s "$shaderc" ]; then
@@ -149,8 +149,8 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: unbound-arm64-ccache-ndk26-${{ github.run_id }}
-          restore-keys: unbound-arm64-ccache-ndk26-
+          key: unbound-armv7-ccache-ndk26-${{ github.run_id }}
+          restore-keys: unbound-armv7-ccache-ndk26-
       - name: Prepare native compiler cache
         run: |
           sudo apt-get update
@@ -254,7 +254,7 @@ jobs:
 
           print("OK android TV leanback manifest patch applied")
           PYEOF
-      - name: Build update-compatible ARM64 APK
+      - name: Build update-compatible ARMv7 APK
         working-directory: Android
         run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=4
       - name: Verify Android TV leanback in APK
@@ -264,6 +264,8 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           grep -q "android.software.leanback" "$RUNNER_TEMP/badging.txt"
           grep -q "leanback-launchable-activity" "$RUNNER_TEMP/badging.txt"
+          grep -q "native-code: 'armeabi-v7a'" "$RUNNER_TEMP/badging.txt"
+          ! grep -q "native-code:.*arm64-v8a" "$RUNNER_TEMP/badging.txt"
           grep -E "leanback|launchable-activity|native-code" "$RUNNER_TEMP/badging.txt" || true
       - name: Check identity, signing and privacy
         env:
@@ -276,10 +278,10 @@ jobs:
         if: always()
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: unbound-arm64-ccache-ndk26-${{ github.run_id }}
+          key: unbound-armv7-ccache-ndk26-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         with:
-          name: unboundr-android-${{ github.run_number }}_armv64
+          name: unboundr-android-${{ github.run_number }}_armeabi-v7a
           path: |
             dist/*.apk
             dist/*.apk.sha256
