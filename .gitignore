@@ -483,3 +483,5 @@ AGENTS.md
 # Rebuild generic hooks linkage fix
 
 # Rebuild the 32-bit TV mixer NEON fix
+
+# Rebuild the 32-bit TV mod packaging fix
