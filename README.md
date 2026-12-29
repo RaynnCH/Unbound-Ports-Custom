@@ -1,3 +1,59 @@
+# Unboundr — Ship of Harkinian: Unbound with ReDemake
+
+Unboundr is RaynnCH's Android build of [linkzenic's Unbound ports](https://github.com/linkzenic/Unbound-Ports)
+(base: skijer's Unbound mod framework on Harbour Masters' Ship of Harkinian), with the
+**ReDemake** feature set on top: a native-Android feel for Ocarina of Time instead of
+emulator-style controls.
+
+- Package: `com.raynnch.unboundr` · Data folder: `/sdcard/Unboundr` · Mods: `/sdcard/Unboundr/mods/`
+- Bring your own supported Ocarina of Time game data; no ROM or game archive is included.
+- Full feature list and history: [CHANGELOG.md](CHANGELOG.md)
+
+## Downloads — two APK variants, one mod file
+
+| File | What it is | Install |
+| --- | --- | --- |
+| `Unboundr-no-inject_arm64.apk` | Host APK **without** ReDemake built in (`redemake/o2r` branch) | Install the APK, then place `redemake.o2r` in `/sdcard/Unboundr/mods/` and restart. Without the mod file the game is vanilla Unbound (mic permission aside). |
+| `Unboundr-inject_arm64.apk` | Host APK with ReDemake **embedded** (`redemake/apk` branch) | Install the APK only. No mod file needed. |
+| `redemake.o2r` (+ `redemake.o2r.sha256`) | The ReDemake mod file for the no-inject APK | Copy to `/sdcard/Unboundr/mods/`, restart, enable it in the Mod Menu. |
+
+Both APKs carry the same ReDemake features and the same identity; they differ only in
+delivery (separate mod file vs embedded). Do not install the `Unbound-Support` artifact.
+
+## ReDemake features
+
+- **Modern binding** — A interact/roll (hold after roll to sprint), B put away/dodge/back,
+  X attack, Y jump, LT/L2 lock-on with auto shield, RB/R1 manual shield, RT/R2 tap for the
+  corner item and hold to aim, LB quick-switch ring (analog rotates it), D-pad items
+  replacing the C-buttons, Select tap Map / hold Journal, Start tap Pause / hold Debug.
+  Profiles: ReDemake, Classic, GameCube, Custom.
+- **Tabbed pause** in the original ReDemake style, with Journal replacing Options:
+  tap items/equipment to equip, tap Save/Load, contextual Back/OK.
+- **Journal** with Main/Side Quest guides and live collection progress.
+- **Auto HUD** — button glyphs follow the live binding and the Xbox/PlayStation/Switch
+  layout; the corner item slot is RT/R2/ZR, never RS (RS stays camera).
+- **Touch controls** — ReDemake is a fifth touch style beside the linkzenic styles
+  (Classic/N64/GameCube/Modern stay as upstream), with Aim/Map/Journal/Navi buttons and
+  native touch in pause. Edit Layout can move, resize, and hide controls.
+- **Mic ocarina** — hum or play notes live, note by note; settings stay reachable while
+  playing, Back puts the ocarina away. Only the Android system mic indicator is shown.
+- **Sprint**, gold file-select, quick-switch ring, and the ReDemake settings tab beside
+  Enhancements (Settings → Enhancements → ReDemake).
+- **Indonesian language** selectable in Settings → General → Language; Journal, dialog,
+  pause, and file select follow it.
+- **NEI-Store** — skijer's catalog plus linkzenic's verified Android mod catalog are
+  merged in-game, so Android mod updates arrive without a new APK. ReDemake itself is
+  listed in the store as included with Unboundr.
+- **Android TV** leanback launcher entry and banner (arm64; a separate 32-bit TV build
+  lives on the `tv/armeabi-v7a` branch).
+
+Known limits: 60 fps interpolation renders three full sub-frames per 20 Hz tick, so
+40 fps is the smooth setting on most phones (lower the internal resolution, MSAA 1 is
+already off, Match Refresh Rate off). A green CI build proves compile/packaging only;
+device behaviour is confirmed by testing.
+
+---
+
 # Ship of Harkinian: Unbound
 
 Linkzenic’s ports of **Ship of Harkinian: Unbound** for Android, iOS and tvOS.
