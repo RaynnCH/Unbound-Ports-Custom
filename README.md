@@ -1,3 +1,5 @@
+**English** | [Bahasa Indonesia](README.id.md)
+
 # Unboundr — Ship of Harkinian: Unbound with ReDemake
 
 Unboundr is RaynnCH's Android build of [linkzenic's Unbound ports](https://github.com/linkzenic/Unbound-Ports)
@@ -49,16 +51,15 @@ delivery (separate mod file vs embedded). Do not install the `Unbound-Support` a
 
 ## Screenshots
 
-Placeholders for now — each one is replaced by a landscape device capture
-(no notifications/toasts) once the feature is device-proven.
+Device captures from Unboundr. The NEI-Store cell is still a placeholder.
 
 | Auto HUD | Tabbed pause | Journal |
 | --- | --- | --- |
-| ![Auto HUD placeholder](docs/images/hud.svg) | ![Tabbed pause placeholder](docs/images/tabbed-pause.svg) | ![Journal placeholder](docs/images/journal.svg) |
+| ![Auto HUD](docs/images/hud.svg) | ![Tabbed pause](docs/images/tabbed-pause.svg) | ![Journal](docs/images/journal.svg) |
 | **Mic ocarina** | **Touch controls** | **File select** |
-| ![Mic ocarina placeholder](docs/images/mic-ocarina.svg) | ![Touch controls placeholder](docs/images/touch-controls.svg) | ![File select placeholder](docs/images/file-select.svg) |
-| **NEI-Store** | | |
-| ![NEI-Store placeholder](docs/images/nei-store.svg) | | |
+| ![Mic ocarina](docs/images/mic-ocarina.svg) | ![Touch controls](docs/images/touch-controls.svg) | ![File select](docs/images/file-select.svg) |
+| **ReDemake settings** | **Sprint settings** | **NEI-Store** |
+| ![ReDemake settings](docs/images/redemake-settings.svg) | ![Sprint settings](docs/images/sprint-settings.svg) | ![NEI-Store placeholder](docs/images/nei-store.svg) |
 
 Known limits: 60 fps interpolation renders three full sub-frames per 20 Hz tick, so
 40 fps is the smooth setting on most phones (lower the internal resolution, MSAA 1 is
