@@ -47,6 +47,19 @@ delivery (separate mod file vs embedded). Do not install the `Unbound-Support` a
 - **Android TV** leanback launcher entry and banner (arm64; a separate 32-bit TV build
   lives on the `tv/armeabi-v7a` branch).
 
+## Screenshots
+
+Placeholders for now — each one is replaced by a landscape device capture
+(no notifications/toasts) once the feature is device-proven.
+
+| Auto HUD | Tabbed pause | Journal |
+| --- | --- | --- |
+| ![Auto HUD placeholder](docs/images/hud.svg) | ![Tabbed pause placeholder](docs/images/tabbed-pause.svg) | ![Journal placeholder](docs/images/journal.svg) |
+| **Mic ocarina** | **Touch controls** | **File select** |
+| ![Mic ocarina placeholder](docs/images/mic-ocarina.svg) | ![Touch controls placeholder](docs/images/touch-controls.svg) | ![File select placeholder](docs/images/file-select.svg) |
+| **NEI-Store** | | |
+| ![NEI-Store placeholder](docs/images/nei-store.svg) | | |
+
 Known limits: 60 fps interpolation renders three full sub-frames per 20 Hz tick, so
 40 fps is the smooth setting on most phones (lower the internal resolution, MSAA 1 is
 already off, Match Refresh Rate off). A green CI build proves compile/packaging only;

@@ -13,7 +13,11 @@ Release assets: `Unboundr-no-inject_arm64.apk`, `Unboundr-inject_arm64.apk`,
 `redemake.o2r`, `redemake.o2r.sha256`. The `Unbound-Support` CI artifact is a build
 input and is never installed. Bring your own supported Ocarina of Time game data.
 
-## Unreleased — NEI-Store listing and release packaging
+## Unreleased — NEI-Store listing, release packaging, Sprint restart fix
+
+- Sprint no longer dies after a restart while its setting stays on: the player-update
+  hook is always registered and checks the setting every tick, instead of being
+  registered conditionally before the mod had loaded.
 
 - ReDemake is listed in the in-game NEI-Store beside skijer's catalog and linkzenic's
   verified Android mod catalog, which stay merged and update without a new APK.
