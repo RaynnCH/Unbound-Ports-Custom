@@ -1,0 +1,356 @@
+name: Release builds (ReDemake + 60fps)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version label, for example v1.0.0
+        type: string
+        required: true
+        default: v1.0.0
+      include_perf:
+        description: Include the 60fps perf overlay in both APKs
+        type: boolean
+        default: true
+      publish_release:
+        description: Publish a GitHub Release after both APKs succeed
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-builds-${{ inputs.version }}
+  cancel-in-progress: true
+
+jobs:
+  support:
+    if: github.repository == 'RaynnCH/Unbound-Ports-Custom'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: redemake/o2r
+          fetch-depth: 0
+          submodules: recursive
+      - name: Check public source privacy
+        # Before the private overlay: overlay deletions would otherwise
+        # read as missing tracked files, and private source is not public.
+        run: python3 scripts/verify-release-privacy.py --source "$PWD" --report "$RUNNER_TEMP/source-privacy.json"
+      - name: Checkout private ReDemake source
+        uses: actions/checkout@v4
+        with:
+          repository: RaynnCH/Source-redemake
+          ssh-key: ${{ secrets.REDEMAKE_SOURCE_KEY }}
+          path: .redemake-source
+          persist-credentials: false
+      - name: Apply private ReDemake overlay
+        shell: bash
+        run: |
+          bash .redemake-source/apply-overlay.sh "redemake/o2r"
+          rm -rf .redemake-source
+      - name: Check controller regressions
+        run: |
+          cmake -P CMake/ControllerHudInputSupport.cmake
+          cmake -P CMake/DualScreenRenderSupport.cmake
+          python3 tests/controller_hud/mixed_controllers.py --scratch "$RUNNER_TEMP/controllers"
+          python3 tests/controller_hud/touch_items.py --scratch "$RUNNER_TEMP/items"
+          python3 tests/controller_hud/gyro_defaults.py --scratch "$RUNNER_TEMP/gyro-defaults"
+          python3 tests/first_person_gyro/run.py
+          python3 tests/android_touch_hud/ios_face_buttons.py --scratch "$RUNNER_TEMP/touch"
+          c++ -std=c++17 -I. tests/controller_hud/dual_screen.cpp -o "$RUNNER_TEMP/dual-screen-check"
+          "$RUNNER_TEMP/dual-screen-check"
+          python3 tests/controller_hud/dual_screen_renderer.py --scratch "$RUNNER_TEMP/dual-renderer"
+          python3 tests/renderer_model_references/run.py --scratch "$RUNNER_TEMP/model-references"
+          python3 tests/controller_hud/dual_screen_input.py --scratch "$RUNNER_TEMP/dual-input"
+      # Fast build: soh.o2r only changes when the asset sources change.
+      - uses: actions/cache@v4
+        id: support-cache
+        with:
+          path: build-host-tools/soh/soh.o2r
+          key: unbound-support-${{ hashFiles('soh/assets/**', 'torch/**', 'CMakeLists.txt', 'soh/CMakeLists.txt') }}
+      - name: Install host dependencies
+        if: steps.support-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $(cat .github/ci/apt-deps.txt)
+      - name: Generate ROM-free support archive
+        if: steps.support-cache.outputs.cache-hit != 'true'
+        run: |
+          cmake -S . -B build-host-tools -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-host-tools --target GenerateSohOtr --parallel 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Unbound-Support
+          path: build-host-tools/soh/soh.o2r
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    name: Android ${{ matrix.label }}
+    needs: support
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: embedded
+            label: ReDemake APK (built-in)
+            branch: redemake/apk
+            overlay_perf: embedded-perf
+            overlay_plain: embedded
+            artifact: Unboundr-ReDemake-${{ inputs.version }}_arm64
+          - variant: o2r
+            label: Vanilla APK + redemake.o2r
+            branch: redemake/o2r
+            overlay_perf: o2r-perf
+            overlay_plain: o2r
+            artifact: Unboundr-Vanilla-${{ inputs.version }}_arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CCACHE_DIR: /tmp/unbound-ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      # The NDK is pinned: identify the compiler by version so a runner image refresh keeps the cache.
+      CCACHE_COMPILERCHECK: string:ndk-26.0.10792818
+      CCACHE_COMPRESS: 'true'
+      CCACHE_MAXSIZE: 5G
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 0
+          submodules: recursive
+      - name: Checkout private ReDemake source
+        uses: actions/checkout@v4
+        with:
+          repository: RaynnCH/Source-redemake
+          ssh-key: ${{ secrets.REDEMAKE_SOURCE_KEY }}
+          path: .redemake-source
+          persist-credentials: false
+      - name: Apply private ReDemake overlay
+        shell: bash
+        run: |
+          overlay="${{ matrix.overlay_plain }}"
+          if [ "${{ inputs.include_perf }}" = "true" ]; then overlay="${{ matrix.overlay_perf }}"; fi
+          echo "Applying overlay variant: $overlay"
+          bash .redemake-source/apply-overlay.sh "$overlay"
+          rm -rf .redemake-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: Unbound-Support
+          path: build-host-tools/soh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: unbound-gradle-${{ runner.os }}-${{ hashFiles('Android/**/*.gradle', 'Android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: unbound-gradle-${{ runner.os }}-
+      - name: Install Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.0.10792818" "cmake;3.31.5" "platforms;android-31" "build-tools;35.0.0"
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > Android/local.properties
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/unbound-shaderc
+          key: unbound-shaderc-ndk26-${{ hashFiles('scripts/build-android-shaderc.sh') }}
+      - name: Build Android Vulkan shader compiler
+        run: |
+          shaderc="$RUNNER_TEMP/unbound-shaderc/libs/c++_shared/arm64-v8a/libshaderc.a"
+          if [ ! -s "$shaderc" ]; then
+            shaderc=$(bash scripts/build-android-shaderc.sh "$ANDROID_HOME/ndk/26.0.10792818" "$RUNNER_TEMP/unbound-shaderc")
+          fi
+          echo "UNBOUND_VULKAN_SHADERC=$shaderc" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: unbound-arm64-ccache-ndk26-${{ matrix.variant }}-${{ github.run_id }}
+          restore-keys: |
+            unbound-arm64-ccache-ndk26-${{ matrix.variant }}-
+            unbound-arm64-ccache-ndk26-
+      - name: Prepare native compiler cache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache
+          ccache --max-size=5G
+      - name: Prepare matching Android signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          install -d -m 700 "$HOME/.android"
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+      - name: Add Android TV (leanback) support
+        shell: bash
+        run: |
+          python3 - <<'PYEOF'
+          #!/usr/bin/env python3
+          """Add Android TV (leanback) support to the APK manifest, idempotently.
+
+          Safe on phones: leanback is declared required=false, the phone LAUNCHER
+          category stays, and touchscreen stays optional. Run from repo root.
+          """
+          import pathlib
+          import re
+          import sys
+
+          root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+          manifest_path = root / "Android/app/src/main/AndroidManifest.xml"
+          banner_path = root / "Android/app/src/main/res/drawable/tv_banner.xml"
+          xml = manifest_path.read_text()
+
+          # 1. Leanback feature, optional so phones/tablets are not filtered out.
+          if "android.software.leanback" not in xml:
+              xml = xml.replace(
+                  "<!-- Touchscreen support -->",
+                  "<!-- Android TV support (optional: phones must not be filtered out) -->\n"
+                  "    <uses-feature\n"
+                  '        android:name="android.software.leanback"\n'
+                  '        android:required="false" />\n\n'
+                  "    <!-- Touchscreen support -->",
+                  1,
+              )
+
+          # 2. Touchscreen must stay optional or TV boxes without touch are excluded.
+          xml = re.sub(
+              r'(android:name="android\.hardware\.touchscreen"\s*\n\s*android:required=")true(")',
+              r"\g<1>false\g<2>",
+              xml,
+          )
+          assert 'android:name="android.hardware.touchscreen"' in xml
+
+          # 3. TV banner + game flag on <application>.
+          if "android:banner=" not in xml:
+              xml = xml.replace(
+                  'android:appCategory="game"',
+                  'android:appCategory="game"\n'
+                  '        android:isGame="true"\n'
+                  '        android:banner="@drawable/tv_banner"',
+                  1,
+              )
+
+          # 4. Leanback launcher category next to the phone launcher category.
+          if "LEANBACK_LAUNCHER" not in xml:
+              xml = xml.replace(
+                  '<category android:name="android.intent.category.LAUNCHER" />',
+                  '<category android:name="android.intent.category.LAUNCHER" />\n'
+                  '                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />',
+                  1,
+              )
+
+          for needle in ("android.software.leanback", "LEANBACK_LAUNCHER", "@drawable/tv_banner"):
+              assert needle in xml, f"manifest patch failed: {needle} missing"
+          manifest_path.write_text(xml)
+
+          # 5. 320x180-style banner drawable: warm dark background, launcher art centred.
+          if not banner_path.exists():
+              banner_path.write_text(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  "<!-- Android TV banner (shown in the TV launcher row). -->\n"
+                  '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                  "    <item>\n"
+                  "        <shape android:shape=\"rectangle\">\n"
+                  "            <gradient\n"
+                  '                android:startColor="#2A1A08"\n'
+                  '                android:endColor="#5A3A10"\n'
+                  '                android:angle="270" />\n'
+                  "        </shape>\n"
+                  "    </item>\n"
+                  "    <item\n"
+                  '        android:left="110dp"\n'
+                  '        android:right="110dp"\n'
+                  '        android:top="30dp"\n'
+                  '        android:bottom="30dp">\n'
+                  "        <bitmap\n"
+                  '            android:src="@mipmap/ic_launcher"\n'
+                  '            android:gravity="center" />\n'
+                  "    </item>\n"
+                  "</layer-list>\n"
+              )
+
+          print("OK android TV leanback manifest patch applied")
+          PYEOF
+      - name: Build update-compatible ARM64 APK
+        working-directory: Android
+        run: UNBOUND_USE_CCACHE=1 UNBOUND_DEBUG_KEYSTORE="$HOME/.android/debug.keystore" ./gradlew :app:assembleDebug --console=plain --max-workers=4
+      - name: Verify Android TV leanback in APK
+        shell: bash
+        run: |
+          apk=$(ls Android/app/build/outputs/apk/debug/*.apk | head -n1)
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -q "android.software.leanback" "$RUNNER_TEMP/badging.txt"
+          grep -q "leanback-launchable-activity" "$RUNNER_TEMP/badging.txt"
+          grep -E "leanback|launchable-activity|native-code" "$RUNNER_TEMP/badging.txt" || true
+      - name: Check identity, signing and privacy
+        env:
+          PRIVATE_VALUES: ${{ secrets.RELEASE_PRIVACY_VALUES }}
+        run: python3 scripts/ci-package.py android
+      - name: Remove signing key
+        if: always()
+        run: python3 -c "from pathlib import Path; (Path.home()/'.android/debug.keystore').unlink(missing_ok=True)"
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: unbound-arm64-ccache-ndk26-${{ matrix.variant }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/*.apk
+            dist/*.apk.sha256
+            dist/Unbound-Android-ModSdk.zip
+            dist/Unbound-Android-ModSdk.zip.sha256
+            dist/privacy-*.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: matrix.variant == 'o2r'
+        with:
+          name: redemake-o2r-${{ inputs.version }}
+          path: |
+            dist/redemake.o2r
+            dist/redemake.o2r.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: inputs.publish_release
+    needs: android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: false
+      - name: Collect release assets and checksums
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          cp "release-assets/Unboundr-ReDemake-${{ inputs.version }}_arm64/"*.apk "dist-release/Unboundr-ReDemake_arm64.apk"
+          cp "release-assets/Unboundr-Vanilla-${{ inputs.version }}_arm64/"*.apk "dist-release/Unboundr-Vanilla_arm64.apk"
+          cp "release-assets/redemake-o2r-${{ inputs.version }}/redemake.o2r" "dist-release/redemake.o2r"
+          cd dist-release
+          sha256sum Unboundr-ReDemake_arm64.apk Unboundr-Vanilla_arm64.apk redemake.o2r > SHA256SUMS.txt
+          ls -lh
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ inputs.version }}" dist-release/* \
+            --repo "${{ github.repository }}" \
+            --title "Initial Release" \
+            --notes-file release-notes.md
