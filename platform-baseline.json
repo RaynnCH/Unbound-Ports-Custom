@@ -4,9 +4,9 @@
   "release": "v9.3.3-ports.1",
   "commit": "3c7ee260a5f5f30b1a59c7ec06c3b5e475871e1a",
   "release_url": "https://github.com/linkzenic/Shipwright-Ports/releases/tag/v9.3.3-ports.1",
-  "checked_on": "2026-12-19",
+  "checked_on": "2026-12-24",
   "scope": "Shared touch HUD corner swap, gyro source migration and first-person pitch, storage permission and extraction error handling, safe archive replacement, applicable King Zora and Randomizer fixes. Controller HUD artwork and layout were already incorporated. Preserve the Unbound engine and mod ABI, per-ROM setup timings, quest saves and Vulkan dual-screen support. Build 51 passed Android hardware testing on Thor and Odin, and GitHub Actions built and verified Android, iOS and tvOS. The custom model reference correction passed across all five quests and on the dual-screen dashboard; the versioned release candidate is being built independently.",
-  "unbound_engine_commit": "608ebc7b89d985484d43fb2b344f9f072aaaeb16",
+  "unbound_engine_commit": "94fd2e3e09212cde2e7be54c7cf6b942de26fb2d",
   "engine_core_version": "9.3.0",
   "android_platform_release_files": [
     {
@@ -185,9 +185,9 @@
     "icon": "Approved purple ship, sky and water with U sail; shared branding masters with platform exports."
   },
   "application_version": {
-    "version": "0.13.12",
-    "build_number": 47,
-    "channel": "beta.3"
+    "version": "0.13.14",
+    "build_number": 54,
+    "channel": "beta.7"
   },
   "last_platform_update": {
     "release": "v9.3.2-ports.2",
@@ -264,5 +264,16 @@
     "validation": "iOS and tvOS device builds passed; Android resources passed; all icon dimensions/alpha modes verified. Icons are included in source-control visibility rules.",
     "device_installation": "Build 47 artwork verified on iOS and Android; tvOS layered artwork and asset build verified.",
     "build": 47
+  },
+  "engine_update": {
+    "from": "608ebc7b89d985484d43fb2b344f9f072aaaeb16",
+    "to": "94fd2e3e09212cde2e7be54c7cf6b942de26fb2d",
+    "scope": "0.13.13/0.13.14 engine and mod API changes, preserving mobile platform support, bundled Missing Link caller scopes and manual jump button identity",
+    "validation": "ARM64 engine build passed; all 120 Android mods passed build/static validation; Odin signed Turbo update/load and five-save hash preservation passed. Final Java setup and exit-lifecycle APK checks pending."
+  },
+  "android_exit_lifecycle": {
+    "build": 54,
+    "scope": "End the process after an explicit completed SDL shutdown, preserving background/file-picker and configuration paths",
+    "validation": "Production onDestroy regression passed for explicit finish, display/no-display, recreation and incomplete shutdown; Android device checks pending."
   }
 }

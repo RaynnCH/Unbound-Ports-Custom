@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import android_mod_sdk
 
 root = Path(__file__).resolve().parents[1]
 version = json.loads((root / 'port-version.json').read_text())
@@ -46,14 +47,21 @@ else:
         assert info['CFBundleIdentifier'] == f"com.linkzenic.unbound.{platform.lower()}"
         assert info['SOHCloudKitProvisionedBuild'] is False
         assert not any('embedded.mobileprovision' in name or '/_CodeSignature/' in name for name in names)
+targets = [(target, f'privacy-{platform}.json')]
+if platform == 'android':
+    commit = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+    sdk = android_mod_sdk.create(target, out / 'Unbound-Android-ModSdk.zip', commit)
+    targets.append((sdk, 'privacy-android-sdk.json'))
 with tempfile.TemporaryDirectory() as scratch:
-    command = [sys.executable, str(root / 'scripts/verify-release-privacy.py'), str(target),
-               '--report', str(out / f'privacy-{platform}.json')]
+    values_file = Path(scratch) / 'values.json'
     private_values = os.environ.get('PRIVATE_VALUES')
     if private_values:
-        values_file = Path(scratch) / 'values.json'
         values_file.write_text(private_values)
-        command.extend(['--private-values', str(values_file)])
-    subprocess.run(command, check=True)
-(out / (target.name + '.sha256')).write_text(hashlib.sha256(target.read_bytes()).hexdigest() + '  ' + target.name + '\n')
+    for package, report in targets:
+        command = [sys.executable, str(root / 'scripts/verify-release-privacy.py'), str(package),
+                   '--report', str(out / report)]
+        if private_values:
+            command.extend(['--private-values', str(values_file)])
+        subprocess.run(command, check=True)
+        (out / (package.name + '.sha256')).write_text(hashlib.sha256(package.read_bytes()).hexdigest() + '  ' + package.name + '\n')
 print(f'PASS: {platform}, build {version["build_number"]}, identity/signing/privacy verified')

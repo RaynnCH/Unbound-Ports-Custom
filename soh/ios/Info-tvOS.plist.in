@@ -16,6 +16,8 @@
     <string>Unbound</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>UnboundChannel</key>
+    <string>@UNBOUND_PORT_CHANNEL@</string>
     <key>CFBundleShortVersionString</key>
     <string>@SOH_IOS_VERSION@</string>
     <key>CFBundleVersion</key>

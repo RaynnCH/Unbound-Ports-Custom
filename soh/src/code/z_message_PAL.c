@@ -14,12 +14,15 @@
 #include "soh/Enhancements/game-interactor/GameInteractor_Hooks.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
 #include "soh/ModApi/Forms/FormRegistry.h"
+#include "soh/ModApi/OcarinaSongs/OcarinaSongRegistry.h"
 #include "soh/Fleet/FleetForeignItems.h"
 #include "soh/OTRGlobals.h"
 #include "soh/SaveManager.h"
 #include "soh/ResourceManagerHelpers.h"
 #include "soh/z_message_OTR.h"
 #include "soh/Enhancements/savestate_serialize.h"
+
+void AudioOcarina_PlaySongFanfare(u8 song, u16 fanfareSeqId);
 
 // #region SOH [NTSC] - Allows custom messages to work on japanese
 static bool sDisplayNextMessageAsEnglish = false;
@@ -2988,6 +2991,7 @@ void Message_StartOcarina(PlayState* play, u16 ocarinaActionId) {
     osSyncPrintf(VT_RST);
 
     sHasSunsSong = CHECK_QUEST_ITEM(QUEST_SONG_SUN);
+    OcarinaSongRegistry_UnlockOwnedSongs();
     msgCtx->ocarinaStaff = AudioOcarina_GetRecordingStaff();
     msgCtx->ocarinaStaff->pos = sOcarinaButtonIndexBufPos = 0;
     sOcarinaButtonIndexBufLen = 0;
@@ -3200,6 +3204,17 @@ void Message_SetView(View* view) {
     } else {                                                                          \
         target.b += b;                                                                \
     }
+
+// Assumes state is a song: the game's below OCARINA_SONG_MEMORY_GAME, or a registered mod song.
+static bool Message_IsStaffSongOwned(u8 state) {
+    if (state == OCARINA_SONG_SCARECROW_SPAWN) {
+        return true;
+    }
+    if (state >= OCARINA_SONG_CUSTOM_FIRST) {
+        return OcarinaSongRegistry_IsOwned(state);
+    }
+    return CHECK_QUEST_ITEM(QUEST_SONG_MINUET + gOcarinaSongItemMap[state]);
+}
 
 /**
  * Draws the textbox in full and updates ocarina state
@@ -3491,9 +3506,9 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                     }
                 }
                 msgCtx->lastPlayedSong = msgCtx->ocarinaStaff->state;
-                if (msgCtx->ocarinaStaff->state < OCARINA_SONG_MEMORY_GAME) {
-                    if (msgCtx->ocarinaStaff->state == OCARINA_SONG_SCARECROW_SPAWN ||
-                        CHECK_QUEST_ITEM(QUEST_SONG_MINUET + gOcarinaSongItemMap[msgCtx->ocarinaStaff->state])) {
+                if (msgCtx->ocarinaStaff->state < OCARINA_SONG_MEMORY_GAME ||
+                    OcarinaSongRegistry_IsRegistered(msgCtx->ocarinaStaff->state)) {
+                    if (Message_IsStaffSongOwned(msgCtx->ocarinaStaff->state)) {
                         sLastPlayedSong = msgCtx->unk_E3F2 = msgCtx->lastPlayedSong = msgCtx->ocarinaStaff->state;
                         msgCtx->msgMode = MSGMODE_OCARINA_CORRECT_PLAYBACK;
                         msgCtx->stateTimer = 20;
@@ -3696,8 +3711,10 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                     msgCtx->ocarinaStaff = AudioOcarina_GetPlayingStaff();
                     msgCtx->ocarinaStaff->pos = sOcarinaButtonIndexBufPos = 0;
                     Message_ResetOcarinaNoteState();
-                    if (msgCtx->lastPlayedSong >= OCARINA_SONG_SARIAS &&
-                        msgCtx->lastPlayedSong < OCARINA_SONG_MEMORY_GAME) {
+                    if (OcarinaSongRegistry_IsRegistered(msgCtx->lastPlayedSong)) {
+                        OcarinaSongRegistry_Perform(play, msgCtx->lastPlayedSong);
+                    } else if (msgCtx->lastPlayedSong >= OCARINA_SONG_SARIAS &&
+                               msgCtx->lastPlayedSong < OCARINA_SONG_MEMORY_GAME) {
                         Actor_Spawn(&play->actorCtx, play,
                                     sOcarinaEffectActorIds[msgCtx->lastPlayedSong - OCARINA_SONG_SARIAS],
                                     player->actor.world.pos.x, player->actor.world.pos.y, player->actor.world.pos.z, 0,
@@ -3722,10 +3739,10 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                     AudioOcarina_SetInstrument(OCARINA_INSTRUMENT_DEFAULT);
                     AudioOcarina_SetInstrument(Message_GetPlayerOcarinaInstrument());
                 }
-                if (msgCtx->lastPlayedSong != OCARINA_SONG_SCARECROW_SPAWN) {
-                    if (!FormRegistry_PlaySongJingle(msgCtx->lastPlayedSong)) {
-                        Audio_PlayFanfare(sOcarinaSongFanfares[msgCtx->lastPlayedSong]);
-                    }
+                if (OcarinaSongRegistry_IsRegistered(msgCtx->lastPlayedSong)) {
+                    OcarinaSongRegistry_PlayFanfare(msgCtx->lastPlayedSong);
+                } else if (msgCtx->lastPlayedSong != OCARINA_SONG_SCARECROW_SPAWN) {
+                    AudioOcarina_PlaySongFanfare(msgCtx->lastPlayedSong, sOcarinaSongFanfares[msgCtx->lastPlayedSong]);
                     Audio_SetSfxBanksMute(0x20);
                 }
                 play->msgCtx.ocarinaMode = OCARINA_MODE_01;
@@ -3767,7 +3784,11 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                 }
                 break;
             case MSGMODE_DISPLAY_SONG_PLAYED_TEXT_BEGIN:
-                Message_ContinueTextbox(play, msgCtx->lastPlayedSong + 0x893); // You played [song name]
+                if (OcarinaSongRegistry_IsRegistered(msgCtx->lastPlayedSong)) {
+                    Message_ContinueTextbox(play, OcarinaSongRegistry_GetPlayedMessage(msgCtx->lastPlayedSong));
+                } else {
+                    Message_ContinueTextbox(play, msgCtx->lastPlayedSong + 0x893); // You played [song name]
+                }
                 Message_Decode(play);
                 msgCtx->msgMode = MSGMODE_DISPLAY_SONG_PLAYED_TEXT;
 
@@ -3837,6 +3858,8 @@ void Message_DrawMain(PlayState* play, Gfx** p) {
                             if (msgCtx->lastPlayedSong == OCARINA_SONG_SCARECROW_SPAWN) {
                                 play->msgCtx.ocarinaMode = OCARINA_MODE_0B;
                             }
+                        } else if (OcarinaSongRegistry_IsRegistered(msgCtx->lastPlayedSong)) {
+                            play->msgCtx.ocarinaMode = OCARINA_MODE_04;
                         } else if (msgCtx->ocarinaAction >= OCARINA_ACTION_CHECK_MINUET) {
                             osSyncPrintf(VT_FGCOL(YELLOW));
                             osSyncPrintf("Ocarina_PC_Wind=%d(%d) ☆☆☆   ", OCARINA_ACTION_CHECK_MINUET,

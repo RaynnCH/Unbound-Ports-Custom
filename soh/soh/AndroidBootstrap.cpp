@@ -4,6 +4,41 @@
 #include <jni.h>
 #include <ship/Context.h>
 
+#include "MobileRelease.h"
+
+// The release catalog is untrusted. Only pass validated ASCII fields to the installer.
+extern "C" JNIEXPORT jobjectArray JNICALL Java_com_dishii_soh_AppUpdate_selectRelease(
+    JNIEnv* env, jclass, jbyteArray data) {
+#ifdef ANDROID_APP_VERSION_NAME
+    constexpr std::string_view installed = ANDROID_APP_VERSION_NAME;
+    if (!data || installed.substr(0, 7) != "unbound") return nullptr;
+    try {
+        const auto size = env->GetArrayLength(data);
+        if (size <= 0 || static_cast<size_t>(size) > MobileRelease::MaxMetadata) return nullptr;
+        std::string json(size, 0);
+        env->GetByteArrayRegion(data, 0, size, reinterpret_cast<jbyte*>(json.data()));
+        if (env->ExceptionCheck()) return nullptr;
+        auto update = MobileRelease::Find(json, installed.substr(7), MobileRelease::Platform::Android);
+        if (!update) return nullptr;
+        jclass strings = env->FindClass("java/lang/String");
+        if (!strings) return nullptr;
+        auto fields = env->NewObjectArray(4, strings, nullptr);
+        if (!fields) return nullptr;
+        int index = 0;
+        for (const auto& value : { update->tag, update->download, update->sha256, std::to_string(update->bytes) }) {
+            auto field = env->NewStringUTF(value.c_str());
+            if (!field) return nullptr;
+            env->SetObjectArrayElement(fields, index++, field);
+            if (env->ExceptionCheck()) return nullptr;
+        }
+        return fields;
+    } catch (const std::exception&) {
+        // A bad feed should never prevent startup.
+    }
+#endif
+    return nullptr;
+}
+
 void AndroidSetExtractionActive(bool active) {
     auto* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
     if (!env) return;

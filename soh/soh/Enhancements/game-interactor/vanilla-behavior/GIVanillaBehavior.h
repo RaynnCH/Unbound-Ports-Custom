@@ -4276,5 +4276,15 @@ typedef enum {
     // Start the early eyeball frog trade timer once the item is given.
     VB_KING_ZORA_1PT0_TIMER,
 
+    // Set to false to draw the part in your own style: put your display list in draw->displayList.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Actor`
+    // - `*ContainerStyleDraw` (part, style and set of the contents)
+    VB_DRAW_CONTAINER_STYLE,
+
     VB_MOD_BASE = 10000
 } GIVanillaBehavior;

@@ -37,6 +37,9 @@ public final class SetupDiagnosticsTest {
             String error = report.failure(new IOException("Cannot write " + root + "/assets/example.yaml"));
             check(error.contains("<SOH>/assets/example.yaml"));
             check(!report.text().contains(root.getAbsolutePath()));
+            String platformError = report.failure(new IllegalStateException("Provider failed at " + root + "/mods"));
+            check(platformError.contains("IllegalStateException"));
+            check(!report.text().contains(root.getAbsolutePath()));
             File log = new File(root, "setup-diagnostics.log");
             report.write(log);
             check(Files.readString(log.toPath()).contains("Copy extractor support files"));

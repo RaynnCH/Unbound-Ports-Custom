@@ -27,6 +27,7 @@
 #include "soh/ModApi/ModQuests/ModQuests.h"
 #include "soh/ModApi/ModStore/ModStore.h"
 #include "soh/ModApi/ModCounters/ModCounters.h"
+#include "soh/ModApi/ModButtons/ModButtons.h"
 #include "soh/ModApi/CustomItemRegistry/CustomItemRegistry.h"
 #include "soh/ModApi/ActorRegistry/ActorRegistry.h"
 #include "soh/ActorDB.h"
@@ -264,20 +265,20 @@ void GateDrawingOnOtherPlayers(std::unordered_map<std::string, HookBinders>& ent
 std::unordered_map<std::string, HookBinders> BuildHookEntries() {
     std::unordered_map<std::string, HookBinders> entries;
 
-#define DEFINE_HOOK(name, args)                                                                    \
-    entries[#name] = {                                                                             \
-        [](void* callback, const bool* isAwake) {                                                  \
-            GameInteractor::Instance->RegisterGameHook<GameInteractor::name>(                      \
-                GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));               \
-        },                                                                                         \
-        [](int32_t id, void* callback, const bool* isAwake) {                                      \
-            GameInteractor::Instance->RegisterGameHookForID<GameInteractor::name>(                 \
-                id, GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));           \
-        },                                                                                         \
-        [](uintptr_t ptr, void* callback, const bool* isAwake) {                                   \
-            GameInteractor::Instance->RegisterGameHookForPtr<GameInteractor::name>(                \
-                ptr, GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));          \
-        },                                                                                         \
+#define DEFINE_HOOK(name, args)                                                           \
+    entries[#name] = {                                                                    \
+        [](void* callback, const bool* isAwake) {                                         \
+            GameInteractor::Instance->RegisterGameHook<GameInteractor::name>(             \
+                GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));      \
+        },                                                                                \
+        [](int32_t id, void* callback, const bool* isAwake) {                             \
+            GameInteractor::Instance->RegisterGameHookForID<GameInteractor::name>(        \
+                id, GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake));  \
+        },                                                                                \
+        [](uintptr_t ptr, void* callback, const bool* isAwake) {                          \
+            GameInteractor::Instance->RegisterGameHookForPtr<GameInteractor::name>(       \
+                ptr, GateOnQuest<GameInteractor::name>((SOHCb_##name)callback, isAwake)); \
+        },                                                                                \
     };
 #include "soh/Enhancements/game-interactor/GameInteractor_HookTable.h"
 #undef DEFINE_HOOK
@@ -353,12 +354,12 @@ bool RegisterHookForPtrByName(const char* name, uintptr_t ptr, void* callback) {
     return true;
 }
 
-bool RegisterVB(GIVanillaBehavior flag, SOHVbCallback callback) {
+bool BindVB(GIVanillaBehavior flag, SOHVbCallback callback, const void* caller) {
     if (callback == nullptr) {
         return false;
     }
 
-    const bool* isAwake = GetCallerAwakeFlag(MOD_CALLER_ADDRESS(), "");
+    const bool* isAwake = GetCallerAwakeFlag(caller, "");
     const auto builtin = RegisteringBuiltin();
     GameInteractor::Instance->RegisterGameHookForID<GameInteractor::OnModVanillaBehavior>(
         flag, [callback, isAwake, builtin](GIVanillaBehavior, bool* should, va_list originalArgs) {
@@ -372,6 +373,35 @@ bool RegisterVB(GIVanillaBehavior flag, SOHVbCallback callback) {
             va_end(args);
         });
     return true;
+}
+
+bool RegisterVB(GIVanillaBehavior flag, SOHVbCallback callback) {
+    return BindVB(flag, callback, MOD_CALLER_ADDRESS());
+}
+
+const std::unordered_map<std::string, GIVanillaBehavior>& VanillaBehaviorEntries() {
+    static const std::unordered_map<std::string, GIVanillaBehavior> entries = {
+#define UNBOUND_BEHAVIOR(name) { #name, name },
+#include "VanillaBehaviorNames.inc"
+#undef UNBOUND_BEHAVIOR
+    };
+    return entries;
+}
+
+bool HasVanillaBehavior(const char* name) {
+    return name != nullptr && VanillaBehaviorEntries().contains(name);
+}
+
+bool RegisterVBByName(const char* name, SOHVbCallback callback) {
+    if (name == nullptr || callback == nullptr) {
+        return false;
+    }
+    const auto entry = VanillaBehaviorEntries().find(name);
+    return entry != VanillaBehaviorEntries().end() && BindVB(entry->second, callback, MOD_CALLER_ADDRESS());
+}
+
+const char* GetHostGame() {
+    return "oot";
 }
 
 bool HasHook(const char* name) {
@@ -529,6 +559,9 @@ SOHModApi BuildTable() {
     api.CloseMicrophone = Microphone_Close;
     api.PickUserFile = UserFiles_Pick;
     api.FreeUserFile = UserFiles_Free;
+    api.OpenUserFile = UserFiles_Open;
+    api.ReadUserFile = UserFiles_Read;
+    api.CloseUserFile = UserFiles_Close;
     api.SaveToModsFolder = UserFiles_SaveToMods;
     api.ReadModsFolderFiles = UserFiles_ReadMods;
     api.ReadArchiveFiles = O2rExtractor_ReadFiles;
@@ -579,6 +612,25 @@ SOHModApi BuildTable() {
     api.IsGamepadConnected = ModGamepad_IsConnected;
     api.GetGamepadButtons = ModGamepad_GetButtons;
     api.GetGamepadStick = ModGamepad_GetStick;
+    api.RequestMusicDuck = MusicDuck_Request;
+    api.ReleaseMusicDuck = MusicDuck_Release;
+    api.SetCustomItemIconPath = CustomItemRegistry_SetIconPath;
+    api.SetCustomItemNamePath = CustomItemRegistry_SetNamePath;
+    api.HasModArchiveFile = UserFiles_HasModArchiveFile;
+    api.HasVanillaBehavior = HasVanillaBehavior;
+    api.RegisterVBByName = RegisterVBByName;
+    api.GetHostGame = GetHostGame;
+    api.RegisterModifierButton = ModButtons_Register;
+    api.GetShownLayoutPage = ModLayout_GetShownPage;
+    api.DrawPlayerPreview = ModLayout_DrawPlayerPreview;
+    api.RegisterRandoCheck = RandoChecks_Register;
+    api.GetRandoCheckId = RandoChecks_GetId;
+    api.IsRandoCheckObtained = RandoChecks_IsObtained;
+    api.AwardRandoCheck = RandoChecks_Award;
+    api.GetRandoCheckItemCategory = RandoChecks_GetItemCategory;
+    api.DrawRandoItem = RandoItems_DrawAny;
+    api.RegisterOcarinaSong = OcarinaSongRegistry_Register;
+    api.FindOcarinaSong = OcarinaSongRegistry_FindByItem;
     return api;
 }
 
@@ -604,6 +656,7 @@ void ModApi_Init() {
     TimeControl_Init();
     Timers_Init();
     Lens_Init();
+    MusicDuck_Init();
     if (Ship::Context::GetRawInstance()->GetWindow() != nullptr) {
         Microphone_Init();
     }

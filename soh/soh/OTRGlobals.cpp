@@ -22,6 +22,7 @@
 #include "ResourceManagerHelpers.h"
 #if defined(__IOS__)
 #include "ios/SOHiCloudSync.h"
+#include "ios/MobileUpdate.h"
 #endif
 #if defined(__IOS__) && !defined(__TVOS__)
 #include "ios/SOHNearbySync.h"
@@ -382,6 +383,12 @@ static Ship::Context* CreateStandaloneContext() {
         BTN_CUSTOM_OCARINA_PITCH_UP,
         BTN_CUSTOM_OCARINA_PITCH_DOWN,
         BTN_CUSTOM_JUMP,
+        BTN_CUSTOM_MODIFIER3,
+        BTN_CUSTOM_MODIFIER4,
+        BTN_CUSTOM_MODIFIER5,
+        BTN_CUSTOM_MODIFIER6,
+        BTN_CUSTOM_MODIFIER7,
+        BTN_CUSTOM_MODIFIER8,
     }));
     context->InitControlDeck(controlDeck);
 #if defined(__IOS__) && !defined(__TVOS__)
@@ -2123,6 +2130,9 @@ extern "C" void InitOTR(int argc, char* argv[]) {
 #endif
 
     OTRGlobals::Instance->Initialize();
+#if defined(__IOS__)
+    UnboundCheckForUpdate();
+#endif
     CustomMessageManager::Instance = new CustomMessageManager();
     ItemTableManager::Instance = new ItemTableManager();
     GameInteractor::Instance = new GameInteractor();

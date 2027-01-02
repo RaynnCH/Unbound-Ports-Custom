@@ -469,3 +469,17 @@ AGENTS.md
 
 # Approved Unbound launcher artwork
 !/Android/app/src/main/res/mipmap-*/ic_launcher*.png
+
+# Private ReDemake source checkout (CI only, never committed)
+.redemake-source/
+# Generic ModSDK batch 2 build (private 319daf2)
+# ReDemake private source checkout
+.redemake-private/
+
+# Build generic hooks batch from private source
+
+# Rebuild generic hooks batch
+
+# Rebuild generic hooks linkage fix
+
+# Rebuild generic language and touch range fix

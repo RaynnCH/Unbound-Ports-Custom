@@ -39,7 +39,7 @@ namespace {
 constexpr const char* SaveSection = "forms";
 
 // Published by mm_assets, which owns the Majora's Mask voices.
-constexpr const char* SongJingleService = "mm.ocarina.jingle";
+constexpr const char* OcarinaNoteService = "mm.ocarina.note";
 
 struct RegisteredForm {
     std::string owner;
@@ -82,6 +82,27 @@ bool IsFormItemOwned(const RegisteredForm* form) {
 
 const SOHFormDefinition* ActiveDefinition() {
     return sActiveForm == nullptr ? nullptr : &sActiveForm->definition;
+}
+
+// The Majora's Mask synthesizer reads the bend for as long as the note sounds.
+float sSongVoiceBend = 1.0f;
+uint8_t sSongVoicePitch = OCARINA_PITCH_NONE;
+
+bool SingInFormVoice(const SOHFormDefinition& form, uint8_t pitch, float bendFreq) {
+    if (form.singOcarinaNote != nullptr) {
+        form.singOcarinaNote(pitch, bendFreq);
+        return true;
+    }
+    auto sing = reinterpret_cast<bool (*)(uint8_t, uint8_t, float*)>(ModApi_Get()->FindService(OcarinaNoteService));
+    if (form.songVoice == 0 || sing == nullptr) {
+        return false;
+    }
+    sSongVoiceBend = bendFreq;
+    if (pitch != sSongVoicePitch) {
+        sSongVoicePitch = pitch;
+        sing(form.songVoice, pitch, &sSongVoiceBend);
+    }
+    return true;
 }
 
 constexpr int32_t EquipTypeCount = 4;
@@ -704,17 +725,28 @@ uint8_t FormRegistry_GetOcarinaInstrument(void) {
     return sActiveForm == nullptr ? OCARINA_INSTRUMENT_OFF : sActiveForm->definition.ocarinaInstrument;
 }
 
-uint8_t FormRegistry_GetSongVoice(void) {
-    return sActiveForm == nullptr ? 0 : sActiveForm->definition.songVoice;
-}
-
-bool FormRegistry_PlaySongJingle(int32_t song) {
-    const uint8_t voice = FormRegistry_GetSongVoice();
-    if (voice == 0) {
+bool FormRegistry_HasSongVoice(void) {
+    const SOHFormDefinition* form = ActiveDefinition();
+    if (form == nullptr) {
         return false;
     }
-    auto sing = reinterpret_cast<bool (*)(uint8_t, int32_t)>(ModApi_Get()->FindService(SongJingleService));
-    return sing != nullptr && sing(voice, song);
+    return form->singOcarinaNote != nullptr ||
+           (form->songVoice != 0 && ModApi_Get()->FindService(OcarinaNoteService) != nullptr);
+}
+
+bool FormRegistry_SingOcarinaNote(uint8_t pitch, float bendFreq) {
+    const SOHFormDefinition* form = ActiveDefinition();
+    if (form == nullptr || (form->singOcarinaNote == nullptr && form->ocarinaInstrument != OCARINA_INSTRUMENT_OFF)) {
+        return false;
+    }
+    return SingInFormVoice(*form, pitch, bendFreq);
+}
+
+void FormRegistry_SingSongNote(uint8_t pitch, float bendFreq) {
+    const SOHFormDefinition* form = ActiveDefinition();
+    if (form != nullptr) {
+        SingInFormVoice(*form, pitch, bendFreq);
+    }
 }
 
 bool FormRegistry_IsEquipSlotFixed(int32_t equipType) {

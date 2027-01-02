@@ -119,7 +119,8 @@ void Grotto_InitExitAndLoadLists(void) {
 // Fleet's override of RSK_SHUFFLE_GROTTO_ENTRANCES.
 static bool Grotto_IsRandomized(void) {
     return FleetRuntime_EntrancesEnabled() || Randomizer_GetSettingValue(RSK_SHUFFLE_GROTTO_ENTRANCES) ||
-           Randomizer_GetSettingValue(RSK_SHUFFLE_OVERWORLD_SPAWNS) || Randomizer_GetSettingValue(RSK_SHUFFLE_WARP_SONGS);
+           Randomizer_GetSettingValue(RSK_SHUFFLE_OVERWORLD_SPAWNS) ||
+           Randomizer_GetSettingValue(RSK_SHUFFLE_WARP_SONGS);
 }
 
 static bool Grotto_ShouldSetLastEntrance(void) {
@@ -216,6 +217,11 @@ s16 Grotto_OverrideSpecialEntrance(s16 nextEntranceIndex) {
             nextEntranceIndex = composed;
             grottoExit = false;
         }
+    }
+
+    // A grotto entered without Grotto_OverrideActorEntrance has no id; leave the return to the game.
+    if (grottoExit && (grottoId < 0 || grottoId >= NUM_GROTTOS)) {
+        return ENTR_RETURN_GROTTO;
     }
 
     if (grottoExit) {

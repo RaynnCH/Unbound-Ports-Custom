@@ -43,6 +43,9 @@ extern "C" {
 #include "soh/ModApi/Labels/ModLabels.h"
 #include "soh/ModApi/Network/ModNetwork.h"
 #include "soh/ModApi/ModGamepad/ModGamepad.h"
+#include "soh/ModApi/MusicDuck/MusicDuck.h"
+#include "soh/ModApi/ModDungeons/RandoChecks.h"
+#include "soh/ModApi/OcarinaSongs/OcarinaSongRegistry.h"
 
 #ifdef _WIN32
 #define SOH_MOD_EXPORT __declspec(dllexport)
@@ -50,16 +53,24 @@ extern "C" {
 #define SOH_MOD_EXPORT __attribute__((visibility("default")))
 #endif
 
-#define DEFINE_HOOK(name, args) typedef void(*SOHCb_##name) args;
+// SOH_CheckHook_<name> only passes a callback whose type matches the hook, so a wrong signature fails to compile.
+#define DEFINE_HOOK(name, args)                                              \
+    typedef void(*SOHCb_##name) args;                                        \
+    static inline SOHCb_##name SOH_CheckHook_##name(SOHCb_##name callback) { \
+        return callback;                                                     \
+    }
 #include "soh/Enhancements/game-interactor/GameInteractor_HookTable.h"
 #undef DEFINE_HOOK
 
 typedef void (*SOHVbCallback)(bool* should, va_list args);
 
+// Mods built before requiredBehaviors stop at requiredHookCount: the host reads structSize to tell.
 typedef struct {
     uint32_t structSize;
     const char* const* requiredHooks;
     uint32_t requiredHookCount;
+    const char* const* requiredBehaviors;
+    uint32_t requiredBehaviorCount;
 } SOHModRequirements;
 
 typedef struct {
@@ -244,16 +255,43 @@ typedef struct {
     bool (*IsGamepadConnected)(uint8_t port);
     uint32_t (*GetGamepadButtons)(uint8_t port);
     bool (*GetGamepadStick)(uint8_t port, uint8_t stick, float* x, float* y);
+    // Like PickUserFile, but the file stays on disk and the mod reads byte ranges of it until it closes it.
+    bool (*OpenUserFile)(const char* title, const char* filterName, const char* filterPatterns,
+                         SOHUserFileStream* file);
+    bool (*ReadUserFile)(SOHUserFileStream* file, uint64_t offset, void* buffer, uint64_t size);
+    void (*CloseUserFile)(SOHUserFileStream* file);
+    // Lowers the game's BGM (not fanfares or sound effects) while the mod plays music of its own; see MusicDuck.h.
+    bool (*RequestMusicDuck)(const char* owner, float volume, float fadeSeconds);
+    void (*ReleaseMusicDuck)(const char* owner, float fadeSeconds);
+    bool (*SetCustomItemIconPath)(const char* key, const char* path);
+    bool (*SetCustomItemNamePath)(const char* key, const char* path);
+    bool (*HasModArchiveFile)(const char* fileName);
+    // A VB_* by its enum name, so one binary can ask for behaviours only some hosts have; see VanillaBehaviorNames.inc.
+    bool (*HasVanillaBehavior)(const char* name);
+    bool (*RegisterVBByName)(const char* name, SOHVbCallback callback);
+    // "oot" here, "mm" on 2Ship: for code shared between both hosts.
+    const char* (*GetHostGame)(void);
+    uint32_t (*RegisterModifierButton)(const char* key, const char* label);
+    const char* (*GetShownLayoutPage)(void);
+    bool (*DrawPlayerPreview)(struct PlayState* play, const SOHPlayerPreview* preview);
+    int32_t (*RegisterRandoCheck)(const SOHRandoCheckDefinition* definition);
+    int32_t (*GetRandoCheckId)(const char* key);
+    bool (*IsRandoCheckObtained)(int32_t check);
+    bool (*AwardRandoCheck)(int32_t check);
+    uint8_t (*GetRandoCheckItemCategory)(int32_t check);
+    void (*DrawRandoItem)(int32_t randoItem, Actor* actor);
+    int8_t (*RegisterOcarinaSong)(const SOHOcarinaSongDefinition* definition);
+    int8_t (*FindOcarinaSong)(const char* itemKey);
 } SOHModApi;
 
 #define SOH_REGISTER_HOOK_FOR_ID(api, name, id, callback) \
-    ((api)->RegisterHookForIdByName(#name, (id), (void*)(SOHCb_##name)(callback)))
+    ((api)->RegisterHookForIdByName(#name, (id), (void*)SOH_CheckHook_##name(callback)))
 
-#define SOH_REGISTER_HOOK(api, name, callback) ((api)->RegisterHookByName(#name, (void*)(SOHCb_##name)(callback)))
+#define SOH_REGISTER_HOOK(api, name, callback) ((api)->RegisterHookByName(#name, (void*)SOH_CheckHook_##name(callback)))
 // Falls back to SOH_REGISTER_HOOK on a host without mod quests, where every hook already always runs.
-#define SOH_REGISTER_PERSISTENT_HOOK(api, name, callback)                                          \
-    (SOH_MOD_API_HAS(api, RegisterPersistentHookByName)                                            \
-         ? (api)->RegisterPersistentHookByName(#name, (void*)(SOHCb_##name)(callback))             \
+#define SOH_REGISTER_PERSISTENT_HOOK(api, name, callback)                                    \
+    (SOH_MOD_API_HAS(api, RegisterPersistentHookByName)                                      \
+         ? (api)->RegisterPersistentHookByName(#name, (void*)SOH_CheckHook_##name(callback)) \
          : SOH_REGISTER_HOOK(api, name, callback))
 #define SOH_MOD_API_MEMBER_SIZE(member) (offsetof(SOHModApi, member) + sizeof(((SOHModApi*)0)->member))
 #define SOH_MOD_API_MATCHES(api) ((api) != NULL && (api)->tableSize >= SOH_MOD_API_MEMBER_SIZE(HasHook))
