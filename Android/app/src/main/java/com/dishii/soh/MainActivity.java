@@ -111,6 +111,13 @@ public class MainActivity extends SDLActivity{
     private AlertDialog setupProgressDialog;
     private boolean awaitingStorageSettings;
     private boolean startupComplete;
+    private final AppUpdate appUpdate = new AppUpdate(this);
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && appUpdate != null) appUpdate.showPending();
+    }
 
     private static native boolean nativeModStoreDownloadProgress(long received, long total);
 
@@ -840,8 +847,12 @@ public class MainActivity extends SDLActivity{
             saveSetupDiagnostics();
             dismissSetupProgressDialog();
             activitySetupGate.succeed();
-        } catch (IOException | SecurityException e) {
-            setupDiagnostics.add("Available bytes at failure: " + targetRootFolder.getUsableSpace());
+        } catch (IOException | RuntimeException e) {
+            try {
+                setupDiagnostics.add("Available bytes at failure: " + targetRootFolder.getUsableSpace());
+            } catch (RuntimeException unavailable) {
+                setupDiagnostics.add("Available space could not be queried");
+            }
             showSetupFailure(setupDiagnostics.failure(e));
         }
     }
@@ -991,7 +1002,7 @@ public class MainActivity extends SDLActivity{
                         int count;
                         while ((count = in.read(buffer)) != -1) {
                             total += count;
-                            if (total > (1L << 30)) throw new IOException("The selected file exceeds 1 GB");
+                            if (total > (8L << 30)) throw new IOException("The selected file exceeds 8 GB");
                             out.write(buffer, 0, count);
                         }
                     }
@@ -1153,8 +1164,15 @@ public class MainActivity extends SDLActivity{
     @Override
     protected void onDestroy() {
         if (dualScreen != null) dualScreen.pause();
+        appUpdate.close();
         activitySetupGate.close();
         super.onDestroy();
+        // SDL has joined the native game thread and flushed its state. Its engine
+        // globals cannot safely start a second game in this same process.
+        // A real exit needs a fresh process; backgrounding and pickers do not.
+        if (isFinishing() && !isChangingConfigurations()) {
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }
     }
 
     @Override
@@ -1162,6 +1180,7 @@ public class MainActivity extends SDLActivity{
         if (dualScreen != null) dualScreen.pause();
         if (controllerMotion != null) controllerMotion.pause();
         if (integratedTouchView != null) integratedTouchView.suspend();
+        appUpdate.pause();
         super.onPause();
         setItemButtonHeld(false);
         mIsAiming = false;
@@ -1170,6 +1189,7 @@ public class MainActivity extends SDLActivity{
     @Override
     protected void onResume() {
         super.onResume();
+        appUpdate.resume();
         if (controllerMotion == null) controllerMotion = new ControllerMotion(this);
         controllerMotion.resume();
         if (integratedTouchView != null) integratedTouchView.resume();
@@ -1238,6 +1258,7 @@ public class MainActivity extends SDLActivity{
         runOnUiThread(() -> {
             extractionActive = active;
             startupComplete = !active;
+            if (!active) appUpdate.check();
             applyTouchControlsVisibility();
         });
     }

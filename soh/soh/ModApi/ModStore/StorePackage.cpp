@@ -20,7 +20,7 @@ std::string ModStore_AndroidPackageError(const std::filesystem::path& package) {
     if (!manifest.contains("binaries")) return {}; // Data-only manifest.
     const auto& binaries = manifest["binaries"];
     if (!binaries.is_object() || !binaries.contains("android_arm64") || !binaries["android_arm64"].is_string()) {
-        return "This code mod has no Android build. An Android version from its author is needed";
+        return "This code mod has no Android build. An Android build is not available in the catalog yet";
     }
     const auto path = binaries["android_arm64"].get<std::string>();
     if (path.empty() || path.front() == '/' || path.find("..") != std::string::npos || path.find('\\') != std::string::npos) {

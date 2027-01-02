@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import android_mod_sdk
 
 REPO = "linkzenic/Unbound-Ports"
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,6 +81,8 @@ def verify():
     require(metadata["version"] == version and (metadata["channel"] or "") ==
             (f"{channel}.{iteration}" if channel else ""), "Tag does not match the selected build")
     suffix = channel + iteration if channel else version
+    commit = os.environ["RELEASE_COMMIT"]
+    require(re.fullmatch(r"[0-9a-f]{40}", commit), "Expected the Android build's exact source commit")
     values = os.environ.pop("PRIVATE_VALUES")
     patterns = json.loads(values or "{}")
     require(isinstance(patterns, dict) and any(patterns.values()),
@@ -120,6 +123,21 @@ def verify():
                                    .read_text())["passed"] is True, f"{platform} build privacy check failed")
                 shutil.move(package, target)
             checksums.append(f"{digest}  {target.name}\n")
+            if platform == "Android":
+                sdk_target = FILES / f"Unbound-{suffix}-Android-ModSdk.zip"
+                built_sdk = folder / "Unbound-Android-ModSdk.zip"
+                if built_sdk.exists():
+                    sdk_digest = hashlib.sha256(built_sdk.read_bytes()).hexdigest()
+                    require((folder / (built_sdk.name + ".sha256")).read_text().split() == [sdk_digest, built_sdk.name],
+                            "Android SDK checksum failed")
+                    require(json.loads((folder / "privacy-android-sdk.json").read_text())["passed"] is True,
+                            "Android SDK build privacy check failed")
+                    android_mod_sdk.verify(built_sdk, commit, target)
+                    shutil.move(built_sdk, sdk_target)
+                else:
+                    # Older successful build runs predate the SDK artifact. Use their exact APK.
+                    android_mod_sdk.create(target, sdk_target, commit)
+                checksums.append(f"{hashlib.sha256(sdk_target.read_bytes()).hexdigest()}  {sdk_target.name}\n")
         (FILES / "SHA256SUMS.txt").write_text("".join(checksums))
         # Reports can identify a matching file. Keep them on the temporary runner.
         subprocess.run([sys.executable, ROOT / "scripts/verify-release-privacy.py", "--source", "candidate",
@@ -135,7 +153,7 @@ def publish():
     notes = os.environ["RELEASE_NOTES"]
     suffix = channel + iteration if channel else version
     files = {f"Unbound-{p}-{suffix}.{ext}" for p, ext in PLATFORMS.items()}
-    files.add("SHA256SUMS.txt")
+    files.update({"SHA256SUMS.txt", f"Unbound-{suffix}-Android-ModSdk.zip"})
     require({p.name for p in FILES.iterdir()} == files, "Unexpected release assets")
     subprocess.run(["sha256sum", "--check", "SHA256SUMS.txt"], cwd=FILES, check=True)
     hashes = {name: "sha256:" + hashlib.sha256((FILES / name).read_bytes()).hexdigest() for name in files}
@@ -159,8 +177,8 @@ def publish():
         require(notes.startswith(release["body"].rstrip() + "\n"), "Hotfix notes must preserve the existing notes")
         existing = {a["name"]: a["digest"] for a in release["assets"]}
         android = f"Unbound-Android-{suffix}.apk"
-        changed = {android, "SHA256SUMS.txt"}
-        require(existing.keys() == hashes.keys()
+        changed = {android, f"Unbound-{suffix}-Android-ModSdk.zip", "SHA256SUMS.txt"}
+        require(existing.keys() <= hashes.keys() and hashes.keys() - changed <= existing.keys()
                 and all(existing[name] == hashes[name] for name in hashes.keys() - changed),
                 "Existing Apple release assets changed")
         subprocess.run(["gh", "release", "upload", tag, "-R", REPO, "--clobber",

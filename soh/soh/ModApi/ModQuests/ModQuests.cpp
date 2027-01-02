@@ -100,8 +100,8 @@ ModQuest* FindQuest(const std::string& key) {
 }
 
 const ModQuest* FindQuestOfMod(const std::string& mod) {
-    auto quest =
-        std::find_if(sQuests.begin(), sQuests.end(), [&mod](const ModQuest& candidate) { return candidate.owner == mod; });
+    auto quest = std::find_if(sQuests.begin(), sQuests.end(),
+                              [&mod](const ModQuest& candidate) { return candidate.owner == mod; });
     return quest == sQuests.end() ? nullptr : &*quest;
 }
 
@@ -420,6 +420,9 @@ bool ModQuests_Declare(const ModQuestDeclaration& declaration, const std::string
 // Mods mount over the game's files; every world but the title screen's goes under them before anything is drawn.
 // Headless hosts (Fleet's seed workers) have no title screen and stay in the game's world.
 void ModQuests_FinishLoading() {
+    for (auto quest = sQuests.rbegin(); quest != sQuests.rend(); ++quest) {
+        SetAwake(*quest, false);
+    }
     SetWorld(HasWindow() ? GetTitleWorld() : "");
     sHasFinishedLoading = true;
 }
@@ -449,7 +452,6 @@ const char* ModQuests_GetQuestOfMod(const std::string& mod) {
     const ModQuest* quest = FindQuestOfMod(mod);
     return quest != nullptr ? quest->declaration.key.c_str() : nullptr;
 }
-
 
 std::vector<ModQuestWorld> ModQuests_ListTitleChoices() {
     std::vector<ModQuestWorld> choices = { { "", "Last Played" }, { kGameWorldSetting, "Ocarina of Time" } };

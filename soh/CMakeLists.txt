@@ -141,7 +141,7 @@ if(ANDROID)
 endif()
 if(CMAKE_SYSTEM_NAME MATCHES "iOS|tvOS")
     set_source_files_properties(romhacks/dawndusk.recipe PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-    list(APPEND soh__ romhacks/dawndusk.recipe ios/RomHackDownload.mm)
+    list(APPEND soh__ romhacks/dawndusk.recipe ios/RomHackDownload.mm ios/MobileUpdate.mm)
 endif()
 
 # Add specific files that don't match the pattern

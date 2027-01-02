@@ -499,21 +499,48 @@ void SkelAnime_DrawFlexOpa(PlayState* play, void** skeleton, Vec3s* jointTable, 
     CLOSE_DISPS(play->state.gfxCtx);
 }
 
+// Animations can be direct headers or resource names. A missing replacement
+// must leave the current pose intact, even when a caller asks for its length first.
+static void* Animation_ResolveHeader(void* animation) {
+    if (animation != NULL && ResourceMgr_OTRSigCheck(animation) != 0) {
+        animation = ResourceMgr_LoadAnimByName(animation);
+    }
+    return SEGMENTED_TO_VIRTUAL(animation);
+}
+
+static LinkAnimationHeader* LinkAnimation_ResolveHeader(LinkAnimationHeader* animation) {
+    LinkAnimationHeader* header = Animation_ResolveHeader(animation);
+    if (header == NULL || header->segment == NULL || header->common.frameCount <= 0) {
+        return NULL;
+    }
+    return header;
+}
+
+static AnimationHeader* SkelAnime_ResolveHeader(AnimationHeader* animation) {
+    AnimationHeader* header = Animation_ResolveHeader(animation);
+    if (header == NULL || header->common.frameCount <= 0 || header->frameData == NULL ||
+        header->jointIndices == NULL) {
+        return NULL;
+    }
+    return header;
+}
+
 /**
  * Copies frame data from the frame data table, indexed by the joint index table.
  * Indices below limit are copied from that entry in the static frame data table.
  * Indices above limit are offsets to a frame data array indexed by the frame.
  */
 void SkelAnime_GetFrameData(AnimationHeader* animation, s32 frame, s32 limbCount, Vec3s* frameTable) {
-    if (ResourceMgr_OTRSigCheck(animation) != 0)
-        animation = ResourceMgr_LoadAnimByName(animation);
+    animation = SkelAnime_ResolveHeader(animation);
+    if (animation == NULL) {
+        return;
+    }
 
-    AnimationHeader* animHeader = SEGMENTED_TO_VIRTUAL(animation);
-    JointIndex* jointIndices = SEGMENTED_TO_VIRTUAL(animHeader->jointIndices);
-    s16* frameData = SEGMENTED_TO_VIRTUAL(animHeader->frameData);
+    JointIndex* jointIndices = SEGMENTED_TO_VIRTUAL(animation->jointIndices);
+    s16* frameData = SEGMENTED_TO_VIRTUAL(animation->frameData);
     s16* staticData = &frameData[0];
     s16* dynamicData = &frameData[frame];
-    u16 staticIndexMax = animHeader->staticIndexMax;
+    u16 staticIndexMax = animation->staticIndexMax;
     s32 i;
 
     for (i = 0; i < limbCount; i++, frameTable++, jointIndices++) {
@@ -534,20 +561,13 @@ void SkelAnime_GetFrameData(AnimationHeader* animation, s32 frame, s32 limbCount
 }
 
 s16 Animation_GetLength(void* animation) {
-    if (ResourceMgr_OTRSigCheck(animation) != 0)
-        animation = ResourceMgr_LoadAnimByName(animation);
-
-    AnimationHeaderCommon* common = SEGMENTED_TO_VIRTUAL(animation);
-
-    return common->frameCount;
+    AnimationHeaderCommon* common = Animation_ResolveHeader(animation);
+    return common != NULL && common->frameCount > 0 ? common->frameCount : 0;
 }
 
 s16 Animation_GetLastFrame(void* animation) {
-    if (ResourceMgr_OTRSigCheck(animation) != 0)
-        animation = ResourceMgr_LoadAnimByName(animation);
-    AnimationHeaderCommon* common = SEGMENTED_TO_VIRTUAL(animation);
-    // Loads an unsigned half for some reason.
-    return (u16)common->frameCount - 1;
+    s16 length = Animation_GetLength(animation);
+    return length > 0 ? length - 1 : 0;
 }
 
 /**
@@ -888,24 +908,23 @@ AnimationEntry* AnimationContext_AddEntry(AnimationContext* animationCtx, Animat
  */
 void AnimationContext_SetLoadFrame(PlayState* play, LinkAnimationHeader* animation, s32 frame, s32 limbCount,
                                    Vec3s* frameTable) {
+    // Keep the original resource name for hooks, but validate it before allocating an entry.
+    LinkAnimationHeader* resolved = LinkAnimation_ResolveHeader(animation);
+    if (resolved == NULL) {
+        return;
+    }
+
     AnimationEntry* entry = AnimationContext_AddEntry(&play->animationCtx, ANIMENTRY_LOADFRAME);
 
     if (GameInteractor_Should(VB_LOAD_PLAYER_ANIMATION_FRAME, entry != NULL, entry, animation, frame, limbCount,
                               frameTable)) {
-        if (ResourceMgr_OTRSigCheck(animation) != 0)
-            animation = ResourceMgr_LoadAnimByName(animation);
-
         Vec3s* ram = frameTable;
 
-        s16* animData = animation->segment;
+        s16* animData = resolved->segment;
         // SOH [Port] sometimes a HESS can set a negative frame value from a negative playback speed. When converted to
         // a signed value this will cause a crash due to copying way much data.
         if (frame < 0) {
             frame = 0;
-        }
-        // SOH [Alt Assets] Check if animData is null (can happen if animation data segment failed to load)
-        if (animData == NULL) {
-            return;
         }
         memcpy(ram, (const u8*)animData + (((sizeof(Vec3s) * limbCount + 2) * frame)), sizeof(Vec3s) * limbCount + 2);
     }
@@ -1264,12 +1283,12 @@ void LinkAnimation_Change(PlayState* play, SkelAnime* skelAnime, LinkAnimationHe
                           f32 startFrame, f32 endFrame, u8 mode, f32 morphFrames) {
     LinkAnimationHeader* ogAnim = animation;
 
-    if (ResourceMgr_OTRSigCheck(animation) != 0)
-        animation = ResourceMgr_LoadAnimByName(animation);
+    animation = LinkAnimation_ResolveHeader(animation);
+    if (animation == NULL) {
+        return;
+    }
 
-    AnimationHeader* currentAnimation = (AnimationHeader*)skelAnime->animation;
-    if (ResourceMgr_OTRSigCheck(currentAnimation) != 0)
-        currentAnimation = ResourceMgr_LoadAnimByName(currentAnimation);
+    void* currentAnimation = Animation_ResolveHeader(skelAnime->animation);
 
     skelAnime->mode = mode;
     if ((morphFrames != 0.0f) && ((animation != currentAnimation) || (startFrame != skelAnime->curFrame))) {
@@ -1295,7 +1314,7 @@ void LinkAnimation_Change(PlayState* play, SkelAnime* skelAnime, LinkAnimationHe
     skelAnime->startFrame = startFrame;
     skelAnime->curFrame = startFrame;
     skelAnime->endFrame = endFrame;
-    skelAnime->animLength = Animation_GetLength(animation);
+    skelAnime->animLength = animation->common.frameCount;
     skelAnime->playSpeed = playSpeed;
 }
 
@@ -1708,14 +1727,14 @@ s32 SkelAnime_Once(SkelAnime* skelAnime) {
  */
 void Animation_ChangeImpl(SkelAnime* skelAnime, AnimationHeader* animation, f32 playSpeed, f32 startFrame, f32 endFrame,
                           u8 mode, f32 morphFrames, s8 taper) {
-    LinkAnimationHeader* ogAnim = animation;
+    AnimationHeader* ogAnim = animation;
 
-    if (ResourceMgr_OTRSigCheck(animation) != 0)
-        animation = ResourceMgr_LoadAnimByName(animation);
+    animation = SkelAnime_ResolveHeader(animation);
+    if (animation == NULL) {
+        return;
+    }
 
-    AnimationHeader* currentAnimation = (AnimationHeader*)skelAnime->animation;
-    if (ResourceMgr_OTRSigCheck(currentAnimation) != 0)
-        currentAnimation = ResourceMgr_LoadAnimByName(currentAnimation);
+    void* currentAnimation = Animation_ResolveHeader(skelAnime->animation);
 
     skelAnime->mode = mode;
     if ((morphFrames != 0.0f) && ((animation != currentAnimation) || (startFrame != skelAnime->curFrame))) {
@@ -1743,7 +1762,7 @@ void Animation_ChangeImpl(SkelAnime* skelAnime, AnimationHeader* animation, f32 
     skelAnime->animation = ogAnim;
     skelAnime->startFrame = startFrame;
     skelAnime->endFrame = endFrame;
-    skelAnime->animLength = Animation_GetLength(animation);
+    skelAnime->animLength = animation->common.frameCount;
     if (skelAnime->mode >= ANIMMODE_LOOP_PARTIAL) {
         skelAnime->curFrame = 0.0f;
     } else {
@@ -1763,13 +1782,7 @@ void Animation_ChangeImpl(SkelAnime* skelAnime, AnimationHeader* animation, f32 
  */
 void Animation_Change(SkelAnime* skelAnime, AnimationHeader* animation, f32 playSpeed, f32 startFrame, f32 endFrame,
                       u8 mode, f32 morphFrames) {
-    AnimationHeader* ogAnim = animation;
-
-    if (ResourceMgr_OTRSigCheck(animation) != 0)
-        animation = ResourceMgr_LoadAnimByName(animation);
-
     Animation_ChangeImpl(skelAnime, animation, playSpeed, startFrame, endFrame, mode, morphFrames, ANIMTAPER_NONE);
-    skelAnime->animation = ogAnim;
 }
 
 /**

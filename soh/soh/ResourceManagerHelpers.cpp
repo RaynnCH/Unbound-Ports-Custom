@@ -1,5 +1,6 @@
 #include <libultraship/bridge/consolevariablebridge.h>
 #include <fast/interpreter.h>
+#include <fast/AddressChecks.h>
 #include <fast/resource/ResourceType.h>
 #include <fast/resource/type/DisplayList.h>
 #include <libultraship/bridge/resourcebridge.h>
@@ -651,21 +652,7 @@ extern "C" SoundFont* ResourceMgr_LoadAudioSoundFontByName(const char* path) {
 }
 
 extern "C" int ResourceMgr_OTRSigCheck(char* imgData) {
-    uintptr_t i = (uintptr_t)(imgData);
-
-    // if (i == 0xD9000000 || i == 0xE7000000 || (i & 1) == 1)
-    if ((i & 1) == 1)
-        return 0;
-
-    // if ((i & 0xFF000000) != 0xAB000000 && (i & 0xFF000000) != 0xCD000000 && i != 0) {
-    if (i != 0) {
-        if (imgData[0] == '_' && imgData[1] == '_' && imgData[2] == 'O' && imgData[3] == 'T' && imgData[4] == 'R' &&
-            imgData[5] == '_' && imgData[6] == '_') {
-            return 1;
-        }
-    }
-
-    return 0;
+    return Fast::CanCheckOtrSignature((uintptr_t)imgData) && strncmp(imgData, "__OTR__", 7) == 0;
 }
 
 // A model-specific loop is optional. Check every channel it will sample before

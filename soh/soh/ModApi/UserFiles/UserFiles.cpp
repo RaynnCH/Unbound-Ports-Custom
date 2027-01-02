@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -110,40 +112,89 @@ bool IsRomGivenByAssetSetup(const char* filterPatterns) {
            std::strstr(filterPatterns, ".z64") != nullptr;
 }
 
-bool PickFor(const ModIdentity* mod, const char* title, const char* filterName, const char* filterPatterns,
-             SOHUserFile* file) {
-    if (file == nullptr || file->structSize < SOH_USER_FILE_MIN_SIZE || !CanUseFiles(mod)) {
-        return false;
-    }
+// Empty when the player cancels or the platform has no file dialog.
+std::filesystem::path ChooseFile(const ModIdentity* mod, const char* title, const char* filterName,
+                                 const char* filterPatterns) {
     if (IsRomGivenByAssetSetup(filterPatterns)) {
-        if (!ReadPickedFile(AssetSetup_GetOtherGameRom(), file)) {
-            return false;
-        }
-        SPDLOG_INFO("[UserFiles] Fleet's asset setup gave '{}' the ROM '{}'", mod->name, file->name);
-        return true;
+        SPDLOG_INFO("[UserFiles] Fleet's asset setup gave '{}' its ROM", mod->name);
+        return AssetSetup_GetOtherGameRom();
     }
 #ifdef __ANDROID__
     const std::string path = Android_PickModFile(mod->name + ": " + (title != nullptr ? title : "Choose a file"));
-    if (path.empty()) {
-        return false;
-    }
-    const bool read = ReadPickedFile(path, file);
-    std::error_code removeError;
-    std::filesystem::remove(path, removeError);
-    return read;
+    return path;
 #elif defined(USER_FILES_HAS_DIALOGS)
     const std::string dialogTitle = mod->name + ": " + (title != nullptr ? title : "Choose a file to give it");
     const std::vector<std::string> filters = { filterName != nullptr ? filterName : "Files",
                                                filterPatterns != nullptr ? filterPatterns : "*", "All files", "*" };
     const std::vector<std::string> chosen = pfd::open_file(dialogTitle, ".", filters).result();
-    if (chosen.empty() || !ReadPickedFile(chosen[0], file)) {
-        return false;
+    if (chosen.empty()) {
+        return {};
     }
-    SPDLOG_INFO("[UserFiles] The player gave '{}' the file '{}'", mod->name, file->name);
-    return true;
+    SPDLOG_INFO("[UserFiles] The player gave '{}' the file '{}'", mod->name, chosen[0]);
+    return chosen[0];
+#else
+    return {};
+#endif
+}
+
+bool IsTemporaryPickedFile(const std::filesystem::path& path) {
+#ifdef __ANDROID__
+    return !path.empty() && path != AssetSetup_GetOtherGameRom();
 #else
     return false;
 #endif
+}
+
+bool PickFor(const ModIdentity* mod, const char* title, const char* filterName, const char* filterPatterns,
+             SOHUserFile* file) {
+    if (file == nullptr || file->structSize < SOH_USER_FILE_MIN_SIZE || !CanUseFiles(mod)) {
+        return false;
+    }
+    const std::filesystem::path chosen = ChooseFile(mod, title, filterName, filterPatterns);
+    const bool read = !chosen.empty() && ReadPickedFile(chosen, file);
+    if (IsTemporaryPickedFile(chosen)) {
+        std::error_code error;
+        std::filesystem::remove(chosen, error);
+    }
+    return read;
+}
+
+struct OpenedFile {
+    std::ifstream input;
+    std::mutex mutex;
+    std::filesystem::path temporary;
+    ~OpenedFile() {
+        input.close();
+        if (!temporary.empty()) {
+            std::error_code error;
+            std::filesystem::remove(temporary, error);
+        }
+    }
+};
+
+bool OpenFor(const ModIdentity* mod, const char* title, const char* filterName, const char* filterPatterns,
+             SOHUserFileStream* file) {
+    if (file == nullptr || file->structSize < SOH_USER_FILE_STREAM_MIN_SIZE || !CanUseFiles(mod)) {
+        return false;
+    }
+    file->handle = nullptr;
+    const std::filesystem::path chosen = ChooseFile(mod, title, filterName, filterPatterns);
+    if (chosen.empty()) {
+        return false;
+    }
+    std::error_code error;
+    const uint64_t size = std::filesystem::file_size(chosen, error);
+    auto opened = std::make_unique<OpenedFile>();
+    if (IsTemporaryPickedFile(chosen)) opened->temporary = chosen;
+    opened->input.open(chosen, std::ios::binary);
+    if (error || !opened->input.is_open()) {
+        SPDLOG_ERROR("[UserFiles] '{}' cannot be read", chosen.string());
+        return false;
+    }
+    file->size = size;
+    std::snprintf(file->name, sizeof(file->name), "%s", chosen.filename().string().c_str());
+    file->handle = opened.release();
+    return true;
 }
 
 // The player picking the archive in the dialog is the consent; it stays mounted until the game closes.
@@ -280,6 +331,34 @@ extern "C" void UserFiles_Free(SOHUserFile* file) {
     file->size = 0;
 }
 
+extern "C" bool UserFiles_Open(const char* title, const char* filterName, const char* filterPatterns,
+                               SOHUserFileStream* file) {
+    return OpenFor(ModPermissions_FindCaller(MOD_CALLER_ADDRESS()), title, filterName, filterPatterns, file);
+}
+
+// The mutex lets a mod read from several threads; each read seeks, so readers never share a position.
+extern "C" bool UserFiles_Read(SOHUserFileStream* file, uint64_t offset, void* buffer, uint64_t size) {
+    if (file == nullptr || file->handle == nullptr || buffer == nullptr || offset > file->size ||
+        size > file->size - offset) {
+        return false;
+    }
+    auto* opened = static_cast<OpenedFile*>(file->handle);
+    std::lock_guard<std::mutex> lock(opened->mutex);
+    opened->input.clear();
+    opened->input.seekg(static_cast<std::streamoff>(offset));
+    opened->input.read(static_cast<char*>(buffer), static_cast<std::streamsize>(size));
+    return opened->input.gcount() == static_cast<std::streamsize>(size);
+}
+
+extern "C" void UserFiles_Close(SOHUserFileStream* file) {
+    if (file == nullptr || file->handle == nullptr) {
+        return;
+    }
+    delete static_cast<OpenedFile*>(file->handle);
+    file->handle = nullptr;
+    file->size = 0;
+}
+
 extern "C" bool UserFiles_SaveToMods(const char* fileName, const void* data, uint64_t size) {
     return SaveFor(ModPermissions_FindCaller(MOD_CALLER_ADDRESS()), fileName, data, size);
 }
@@ -320,4 +399,12 @@ void UserFiles_ApplyPending(const std::filesystem::path& modsDirectory) {
         }
         SPDLOG_INFO("[UserFiles] Installed '{}'", target.string());
     }
+}
+
+extern "C" bool UserFiles_HasModArchiveFile(const char* fileName) {
+    if (fileName == nullptr || !IsPlainFileName(fileName) || std::filesystem::path(fileName).extension() != ".o2r") {
+        return false;
+    }
+    std::error_code error;
+    return std::filesystem::is_regular_file(ModLoader_GetModsDirectory() / fileName, error);
 }

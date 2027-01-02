@@ -2,6 +2,7 @@
 #include "StoreHttp.h"
 #include "StoreInternal.h"
 #include "StorePackage.h"
+#include "StoreAndroidCatalog.h"
 #include "soh/Enhancements/BundledMlGraphics.h"
 
 #include <algorithm>
@@ -38,6 +39,9 @@ using Json = nlohmann::json;
 namespace fs = std::filesystem;
 
 constexpr const char* CatalogUrl = "https://github.com/skijer/Shipwright/releases/download/mods/catalog.json";
+#ifdef __ANDROID__
+constexpr const char* AndroidCatalogUrl = "https://github.com/linkzenic/Unbound-Android-Mods/releases/download/mods/catalog.json";
+#endif
 constexpr const char* ReleaseUrl = "https://github.com/skijer/Shipwright/releases/latest/download/unbound-release.json";
 constexpr size_t MaxDocumentBytes = 4 * 1024 * 1024;
 constexpr size_t MaxPackageBytes = 512ull * 1024 * 1024;
@@ -547,6 +551,20 @@ void RefreshNow(const std::string& skippedVersion) {
     }
     state["sequence"] = catalog->sequence;
     SaveJsonFile(statePath, state);
+
+#ifdef __ANDROID__
+    std::string androidError;
+    auto androidPayload = DownloadSignedDocument(AndroidCatalogUrl, SignedDocumentKind::AndroidCatalog, androidError);
+    auto android = androidPayload ? ModStore_ParseCatalog(*androidPayload) : std::nullopt;
+    if (!android || android->sequence < state.value("android_sequence", uint64_t(0)) ||
+        !ModStore_MergeAndroidCatalog(*catalog, *android)) {
+        SetStatus("Could not load Android mod updates: " +
+                  (androidError.empty() ? std::string("catalog is invalid or older than the one already seen") : androidError));
+        return;
+    }
+    state["android_sequence"] = android->sequence;
+    SaveJsonFile(statePath, state);
+#endif
 
     const UserCopies copies = FindUserCopies(*catalog);
     ScheduleDuplicateRemoval(copies);

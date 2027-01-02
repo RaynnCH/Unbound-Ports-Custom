@@ -68,12 +68,12 @@ typedef struct {
     int16_t enemyParams;
     int16_t enemySpawnHeight;
     const char* naviHint;
-    const char* soulKey;              /* NULL = this enemy has no soul */
-    SOHLogicKillFunc logicKill;  /* NULL = always killable in logic */
+    const char* soulKey;        /* NULL = this enemy has no soul */
+    SOHLogicKillFunc logicKill; /* NULL = always killable in logic */
     void* logicKillUserData;
     uint8_t enemyCategory;
     uint8_t enemyOrigin;
-    uint8_t dropOnKill;
+    uint8_t dropOnKill; /* Ignored: every non-boss enemy gets a drop check. Kept for the layout. */
     SOHSoulModel soulModel;
     /* Non-zero: soulModel's skeleton and idleAnimation point at the mod's own C data, not resource paths */
     uint8_t isSoulModelInMemory;
@@ -86,7 +86,8 @@ typedef struct {
     (offsetof(SOHActorDefinition, naviHint) + sizeof(((SOHActorDefinition*)0)->naviHint))
 #define SOH_ACTOR_DEFINITION_SOUL_SIZE \
     (offsetof(SOHActorDefinition, logicKillUserData) + sizeof(((SOHActorDefinition*)0)->logicKillUserData))
-#define SOH_ACTOR_DEFINITION_GENERIC_SOUL_SIZE     (offsetof(SOHActorDefinition, soulModel) + sizeof(((SOHActorDefinition*)0)->soulModel))
+#define SOH_ACTOR_DEFINITION_GENERIC_SOUL_SIZE \
+    (offsetof(SOHActorDefinition, soulModel) + sizeof(((SOHActorDefinition*)0)->soulModel))
 #define SOH_ACTOR_DEFINITION_SOUL_MEMORY_SIZE \
     (offsetof(SOHActorDefinition, isSoulModelInMemory) + sizeof(((SOHActorDefinition*)0)->isSoulModelInMemory))
 
@@ -102,7 +103,7 @@ typedef struct {
     void* logicKillUserData;
     // The soul's category, set by the first definition naming the soul; it picks the soul shuffle option.
     uint8_t soulCategory;
-    // The drop check registered for dropOnKill, or RC_UNKNOWN_CHECK.
+    // The enemy's drop check, or RC_UNKNOWN_CHECK for a boss.
     int32_t dropCheck;
 } SOHCustomEnemy;
 

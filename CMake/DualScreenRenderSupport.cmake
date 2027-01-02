@@ -1,6 +1,6 @@
 # Preserve the renderer ABI while adding independent logical/physical HUD framebuffer dimensions.
 find_package(Git REQUIRED)
-foreach(patch_name libultraship-dual-screen libultraship-map-alpha libultraship-duo-metal)
+foreach(patch_name libultraship-dual-screen libultraship-map-alpha libultraship-duo-metal libultraship-fast3d-address)
 set(dual_render_patch "${CMAKE_CURRENT_LIST_DIR}/patches/${patch_name}.patch")
 set(dual_render_root "${CMAKE_SOURCE_DIR}/libultraship")
 execute_process(COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${dual_render_patch}"

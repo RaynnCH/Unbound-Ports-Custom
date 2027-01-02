@@ -111,7 +111,7 @@ Gameplay mods need an Android build compatible with this port. A Windows, Linux,
 
 You can also place compatible Android mod packages in your data folder’s `mods` directory. Close and reopen the app after adding or changing mods.
 
-For mod creators, the [Unbound Mod SDK](mod-sdk/README.md) documents the API and mod structure. Android builds must use the Android toolchain and a matching Unbound host library; the desktop build instructions alone are not sufficient.
+For mod creators, the [Unbound Mod SDK](mod-sdk/README.md) documents the API and mod structure. Android versions are built by our [automatic mod catalog](https://github.com/linkzenic/Unbound-Android-Mods); mod authors do not need an Android toolchain or SDK. Developers working on the Android port can find the matching [Android mod SDK download](https://github.com/linkzenic/Unbound-Android-Mods#android-mod-sdk) in the developer README.
 
 ## Texture and model packs
 

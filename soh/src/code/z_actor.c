@@ -2883,6 +2883,7 @@ void Actor_Draw(PlayState* play, Actor* actor) {
     }
 
     if (GameInteractor_ExecuteOnActorDraw(actor, play)) {
+        GameInteractor_ExecuteOnActorDrawBegin(actor, play);
         actor->draw(actor, play);
     }
 
